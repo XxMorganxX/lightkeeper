@@ -11,6 +11,7 @@ import binascii
 import io
 import os
 import threading
+import time
 from typing import Any, Callable, Dict, Mapping, Optional, Sequence
 
 from lightkeeper import settings as settings_library
@@ -130,6 +131,10 @@ def leave(home: Home, config: Mapping[str, Any], me: Identity, check: Sequence[s
 # ---------------------------------------------------------------- the link
 
 
+class HostSilent(MachineTrouble):
+    """Nothing answers through the link, or not yet."""
+
+
 class HostLink(Link):
     """Brings the host's service here, and says which code to run once it answers. `on_ready(code)` is called
     from this thread each time the host is found, `on_removed()` when it no longer knows this machine."""
@@ -184,7 +189,9 @@ class HostLink(Link):
         """Asks the host again now and then: it may run newer code, which this machine must run too."""
         self._wait_on(forward, self._config["forward_settle_seconds"])
         while not self._stop.is_set():
-            self._greet()
+            self._greet_when_it_answers(forward)
+            if self._stop.is_set():
+                return
             self.connected.set()
             self._on_ready(seen["code"])
             self._tell(words("host_connected", version=seen["version"]))
@@ -196,6 +203,17 @@ class HostLink(Link):
         if not self._forward_lasts(forward, seconds):
             raise forward.trouble()
 
+    def _greet_when_it_answers(self, forward: Forward) -> None:
+        """ssh runs before it is connected, and through a proxy that takes seconds. Until then nothing answers here."""
+        ends = time.monotonic() + self._config["link_wait_seconds"]
+        while not self._stop.is_set():
+            try:
+                return self._greet()
+            except HostSilent:
+                if time.monotonic() >= ends:
+                    raise
+            self._wait_on(forward, self._config["forward_settle_seconds"])
+
     def _greet(self) -> None:
         """The service answers, and it knows this machine by its key."""
         try:
@@ -205,7 +223,7 @@ class HostLink(Link):
         except FileNotFoundError:
             who = {}
         except ServiceUnreachable:
-            raise MachineTrouble(words("host_does_not_answer")) from None
+            raise HostSilent(words("host_does_not_answer")) from None
         except ServiceError as error:
             if error.status != 401:
                 raise MachineTrouble(words("service_says", message=error.message, code=error.code)) from None

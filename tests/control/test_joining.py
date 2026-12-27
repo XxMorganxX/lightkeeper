@@ -59,6 +59,49 @@ class TheLinkToTheHost(unittest.TestCase):
                 self.assertRaises(OSError, link._connect_and_stay)
         forward.return_value.close.assert_called_once_with()
 
+    def link(self, greetings, waits=5):
+        """A link whose forward stays up, and whose service gives these answers one after another."""
+        me = SimpleNamespace(name="desk", host=SimpleNamespace(ssh="buildbox"))
+        config = {"forward_settle_seconds": 0.01, "link_wait_seconds": waits, "socket_timeout_seconds": 1, "loop_seconds": 0.01,
+                  "host_look_seconds": 0.01}
+        self.ready, self.removed = mock.Mock(), mock.Mock()
+        with mock.patch.object(joining, "Host"):
+            link = joining.HostLink(me, mock.MagicMock(), config, (), mock.Mock(), self.ready, self.removed)
+        self.ready.side_effect = lambda _code: link._stop.set()
+        service = mock.Mock()
+        service.json.side_effect = greetings
+        for patched in (mock.patch.object(joining.keys, "read"), mock.patch.object(joining.service_tool, "connection", return_value=service)):
+            patched.start()
+            self.addCleanup(patched.stop)
+        self.forward = mock.Mock()
+        self.forward.is_up.return_value = True
+        self.forward.trouble.return_value = joining.MachineTrouble("ssh ended")
+        return link
+
+    def test_a_link_that_is_slow_to_open_is_waited_for(self):
+        # Through a proxy, ssh runs for seconds before it brings the socket.
+        link = self.link([joining.ServiceUnreachable("not yet")] * 4 + [{"machine": "desk"}])
+        link._stay(self.forward, {"code": "c0de", "version": "1"})
+        self.ready.assert_called_once_with("c0de")
+
+    def test_a_service_that_never_answers_is_said_after_the_wait(self):
+        link = self.link(lambda *_: (_ for _ in ()).throw(joining.ServiceUnreachable("no")), waits=0.1)
+        with self.assertRaisesRegex(joining.MachineTrouble, "does not answer through it"):
+            link._stay(self.forward, {"code": "c0de", "version": "1"})
+        self.ready.assert_not_called()
+
+    def test_an_ssh_that_ends_while_it_is_waited_for_says_why(self):
+        link = self.link(lambda *_: (_ for _ in ()).throw(joining.ServiceUnreachable("no")))
+        self.forward.is_up.side_effect = [True, True, True, False, False, False]
+        with self.assertRaisesRegex(joining.MachineTrouble, "ssh ended"):
+            link._stay(self.forward, {"code": "c0de", "version": "1"})
+
+    def test_a_host_that_does_not_know_this_machine_is_not_asked_again(self):
+        link = self.link([{"machine": "other"}])
+        with self.assertRaises(joining.MachineTrouble):
+            link._stay(self.forward, {"code": "c0de", "version": "1"})
+        self.removed.assert_called_once_with()
+
 
 @unittest.skipUnless(NODE, "the page's programs need node")
 class Join(JoiningCase):
