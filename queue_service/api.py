@@ -24,6 +24,7 @@ from queue_service.jobs import JobService
 from queue_service.delivery_routes import DELIVERY_ROUTES, RESULT_HANDLER, DeliveryHandlers
 from queue_service.key_routes import KEY_ROUTES, Confirmations, KeyHandlers
 from queue_service.scouts import Scouts
+from queue_service.sessions import Sessions
 from queue_service.scout_routes import FILM_HANDLER, SCOUT_ROUTES, TRANSCRIPT_HANDLER, ScoutHandlers
 from queue_service.keys import (APPROVER, READER, READS_ALL, READS_RESULTS, RESEARCHER, ROLES, SENDER, SOURCE, TRIAGER,
                                 WORKER, Caller, KeyRegistry, route_roles)
@@ -75,6 +76,9 @@ ROUTES: List[Tuple[str, str, Tuple[str, ...], str]] = [
     # Live output: the running round's transcript lines, posted as they appear.
     ("POST", r"/v1/jobs/" + JOB + r"/live", (WORKER,), "post_live"),
     ("GET", r"/v1/jobs/" + JOB + r"/live", READS_ALL, "get_live"),
+    # Every session at work and how it is going, for the map in Terminals. The approver only, like the output of
+    # a checked run's step: each answer holds lines of it.
+    ("GET", r"/v1/sessions", (APPROVER,), "list_sessions"),
     ("PUT", r"/v1/jobs/" + JOB + r"/research_report", (WORKER,), "put_research_report"),
     ("GET", r"/v1/jobs/" + JOB + r"/research_report", READS_ALL + (RESEARCHER, WORKER), "get_research_report"),
     ("POST", r"/v1/jobs/" + JOB + r"/approve_plan", (APPROVER,), "approve_plan"),
@@ -221,6 +225,7 @@ class QueueApp(ScoutHandlers, DeliveryHandlers, KeyHandlers):
         self.jobs = jobs
         self.scouts = Scouts(jobs)
         self.films = self.scouts.films
+        self.sessions = Sessions(jobs)
         self.modules = {module.name: module.service()(jobs) for module in modules.installed()}
         self.keys = keys
         self.confirmations = Confirmations(config["keys"], keys.clock)
@@ -346,6 +351,9 @@ class QueueApp(ScoutHandlers, DeliveryHandlers, KeyHandlers):
 
     def h_mark_notifications_seen(self, request: Request):
         return 200, self.jobs.mark_notifications_seen(request.caller, request.json_body())
+
+    def h_list_sessions(self, request: Request):
+        return 200, self.sessions.at_work()
 
     def _own_job(self, request: Request) -> str:
         """The job's id, for a caller that may see it. To a worker another machine's job is not there."""

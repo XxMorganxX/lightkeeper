@@ -88,6 +88,18 @@ export function syncTabs(state, jobs, now, { closeAfterSeconds, maxTabs, watchin
   return { tabs, selected, picked, dismissed };
 }
 
+/** The newest tab of each run that is over. A checked run has had a tab for every step; it is one run all the same. */
+export function endedRuns(state, jobs) {
+  const over = new Map(jobs.filter((job) => !AT_WORK.has(job.status)).map((job) => [job.id, null]));
+  const later = (a, b) => a.attempt - b.attempt || a.round - b.round || (a.execution?.seq || 0) - (b.execution?.seq || 0);
+  for (const tab of state.tabs) {
+    if (tab.endedAt === null || !over.has(tab.jobId)) continue;
+    const held = over.get(tab.jobId);
+    if (!held || later(tab, held) > 0) over.set(tab.jobId, tab);
+  }
+  return [...over.values()].filter(Boolean);
+}
+
 /** The owner chose a tab: it stays open until they choose another or follow the newest again. */
 export function pickTab(state, key) {
   return state.tabs.some((tab) => tab.key === key) ? { ...state, selected: key, picked: true } : state;

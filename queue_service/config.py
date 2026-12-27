@@ -15,7 +15,7 @@ CONFIG_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "config.j
 
 REQUIRED_KEYS = (
     "port", "settings_look_seconds", "database_file", "keys",
-    "transcripts_dir", "live_dir", "trajectory", "trash", "decisions", "live_chunk_max_bytes", "live_read_max_bytes", "sqlite_busy_timeout_ms", "sqlite_synchronous", "lease_seconds",
+    "transcripts_dir", "live_dir", "sessions", "trajectory", "trash", "decisions", "live_chunk_max_bytes", "live_read_max_bytes", "sqlite_busy_timeout_ms", "sqlite_synchronous", "lease_seconds",
     "worker_offline_after_seconds", "lost_run_after_seconds", "merge_retry_seconds", "recovery", "attention", "notifications", "sessions_at_once_max", "machine_preference", "triage_default_mode", "preflight_model", "triage_release_daily_max", "triage_miss", "research_auto_daily_max", "research_watches_max", "plan_check_max", "merge_concerns", "task_checks", "fixes", "scouts", "films", "run_outcomes", "worker_about", "model_calls", "research", "branch_template", "forks", "base_branches",
     "merge_method", "pull_request_look", "delete_branch_on_merge", "delete_branch_on_close", "gh_bin", "gh_timeout_seconds", "gh_error_max_chars",
     "transcript_max_bytes", "max_body_bytes", "source_sync_max_body_bytes", "events_max_body_bytes",

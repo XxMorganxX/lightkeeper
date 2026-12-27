@@ -42,6 +42,8 @@ export default [
     jobId: true,
     methods: { GET: { role: 'approver', query: { attempt: DIGITS, round: DIGITS, seq: DIGITS } } },
   },
+  // Every session at work and how it is going.
+  { pattern: /^\/v1\/sessions$/, build: () => '/v1/sessions', methods: { GET: { role: 'approver', query: {} } } },
   // Live output of a running round: read only. Posting it is the worker's call.
   {
     pattern: /^\/v1\/jobs\/([^/]+)\/live$/,

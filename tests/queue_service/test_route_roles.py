@@ -115,6 +115,7 @@ GET   /v1/task_checks                             ART
 GET   /v1/triage/mode                             ASRT
 GET   /v1/research/watches                        ASRP
 
+GET   /v1/sessions                                A
 POST  /v1/fixes                                   A
 POST  /v1/workers/preferred                       A
 POST  /v1/notifications                           A

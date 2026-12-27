@@ -2,13 +2,17 @@
 // while it happens. The page manages the tabs (lib/terminal_tabs.js) and reads only the open
 // one, by byte offset, from the service's live output. A tab has no input: nothing here leads
 // into a run. Every string shown is untrusted text and goes through el().
+//
+// The page opens on a map of every session at work (lib/session_map.js). Only the view on
+// screen reads anything.
 import { el } from './dom.js';
 import { morphChildren } from './reconcile.js';
 import { api, ApiError } from './api.js';
 import { createTerminalFeed, foldOutput } from './terminal_lines.js';
-import { emptyTabs, syncTabs, pickTab, followNewest, closeTab, pinTab, stepTab, openRun, tabDirection, promptOf, tabWords, liveCount } from './terminal_tabs.js';
+import { emptyTabs, syncTabs, endedRuns, pickTab, followNewest, closeTab, pinTab, stepTab, openRun, tabDirection, promptOf, tabWords, liveCount } from './terminal_tabs.js';
 import { activity, sessionMetrics } from './terminal_status.js';
 import { runFailure } from './terminal_ending.js';
+import { createSessionMap } from './session_map.js';
 import { icon } from './icons.js';
 import { nowSeconds, shortDuration, clockTime, fullTime } from './format.js';
 
@@ -29,7 +33,7 @@ export function createTerminals({ strip, pane, pageConfig, onSessionEnded }) {
   const options = () => ({
     closeAfterSeconds: Number(page.terminal_close_after_seconds) || 600,
     maxTabs: Math.max(1, Number(page.terminal_max_tabs) || 12),
-    watching,
+    watching: watching && view === 'tabs',
   });
 
   let tabs = emptyTabs();
@@ -38,6 +42,7 @@ export function createTerminals({ strip, pane, pageConfig, onSessionEnded }) {
   // The trace as the page holds it, by job: where a failed run's reason is read.
   let events = new Map();
   let watching = false;
+  let view = 'map';
   let reading = false;
   let timer = null;
   // What each tab has read and drawn so far, by tab key. Kept while the tab is open, so
@@ -51,12 +56,12 @@ export function createTerminals({ strip, pane, pageConfig, onSessionEnded }) {
     el('span', { class: 'term-lights', 'aria-hidden': 'true' },
       el('span', { dataset: { light: 'close' } }), el('span', { dataset: { light: 'minimise' } }), el('span', { dataset: { light: 'zoom' } })),
     titleText, el('span', { class: 'term-readonly' }, icon('lock', 13), 'Read only'));
-  const view = el('div', { class: 'term-screen', role: 'log', 'aria-label': 'The run, as it happens', tabindex: '0' });
+  const screenNode = el('div', { class: 'term-screen', role: 'log', 'aria-label': 'The run, as it happens', tabindex: '0' });
   const metrics = el('div', { class: 'term-metrics' });
   const tail = el('div', { class: 'term-tail', 'aria-hidden': 'true' });
   // How a failed run ended and why: the last entry of its screen.
   const ending = el('div', { class: 'term-line term-ending', role: 'status', hidden: true });
-  const windowNode = el('div', { class: 'term-window' }, titlebar, strip, view, metrics);
+  const windowNode = el('div', { class: 'term-window' }, titlebar, strip, screenNode, metrics);
   const step = (by) => {
     change(stepTab(tabs, by));
     strip.querySelector('[aria-selected="true"]')?.focus({ preventScroll: true });
@@ -66,14 +71,40 @@ export function createTerminals({ strip, pane, pageConfig, onSessionEnded }) {
   const keys = el('div', { class: 'term-keys' }, el('span', { text: 'Switch tabs' }),
     el('kbd', { text: /Mac/.test(navigator.platform) ? '⌘' : 'Ctrl' }), el('kbd', { text: '⇧' }),
     arrow(-1, 'Previous tab'), arrow(1, 'Next tab'));
-  pane.parentElement.querySelector('.page-head').append(keys);
   const status = el('div', { class: 'term-status' });
   const foot = el('p', { class: 'term-foot' });
-  const empty = el('div', { class: 'detail-empty term-empty' },
-    el('h2', { text: 'No run is at work' }),
-    el('p', { text: 'A tab opens here when a run starts, and closes itself a while after it ends.' }));
+  const emptyTitle = el('h2');
+  const emptyWords = el('p');
+  const empty = el('div', { class: 'detail-empty term-empty' }, emptyTitle, emptyWords);
   const footer = el('div', { class: 'term-footer' }, foot, status);
-  pane.replaceChildren(windowNode, footer, empty);
+  // A run that just ended, as the map shows it: for as long as it keeps its tab.
+  const endedCards = () => endedRuns(tabs, jobs).map((tab) => {
+    const job = jobOf(tab);
+    const failure = failureOf(tab);
+    const words = tabWords(job, true, tab, failure);
+    return { id: job.id, title: words.title, project: job.repo, planId: job.parent_job && job.block ? job.parent_job : null, planTitle: jobs.find((one) => one.id === job.parent_job)?.title,
+      block: Number(job.block) || 0, order: Number(job.started_at) || 0, machine: job.machine, round: tab.round, lines: [], state: words.state === 'bad' ? 'bad' : 'done', word: words.word, why: failure?.note || '', since: null };
+  });
+  const map = createSessionMap({
+    read: api.sessions, ended: endedCards, onDraw: () => renderView(), pollMs: Math.max(1000, Number(page.map_poll_ms) || 4000),
+    limits: { quietSeconds: Number(page.map_quiet_seconds) || 180, stallingSeconds: Number(page.map_stalling_seconds) || 600, stallingInStepSeconds: Number(page.map_stalling_in_step_seconds) || 1500 },
+    // A scout has no tab; its run is on Activity.
+    open: (card) => { location.hash = !card.scout ? `#terminals=${card.id}` : card.project ? `#activity=${encodeURIComponent(card.project)}?run=${card.id}` : '#scouts=runs'; },
+    onError(err) {
+      const over = err instanceof ApiError && err.sessionEnded;
+      if (over) onSessionEnded();
+      return { over, words: err instanceof ApiError ? err.plain : '' };
+    },
+  });
+  const switchTo = (wanted) => {
+    // An address that names a run is left, so that it can be opened again and Back still works.
+    if (wanted === 'map' && location.hash !== '#terminals') location.hash = '#terminals';
+    else setView(wanted);
+  };
+  const views = [['map', 'Map'], ['tabs', 'Tabs']].map(([name, label]) => el('button', { type: 'button', dataset: { view: name }, on: { click: () => switchTo(name) } }, label));
+  const head = el('div', { class: 'term-head' }, keys, el('div', { class: 'term-views', role: 'group', 'aria-label': 'View' }, views));
+  pane.parentElement.querySelector('.page-head').append(head);
+  pane.replaceChildren(map.node, windowNode, footer, empty);
 
   const jobOf = (tab) => jobs.find((job) => job.id === tab.jobId) || null;
   // A tab still at work has not failed, whatever has arrived: the jobs list ends it first.
@@ -137,7 +168,7 @@ export function createTerminals({ strip, pane, pageConfig, onSessionEnded }) {
     ];
   }
 
-  const following = () => view.scrollHeight - view.scrollTop - view.clientHeight < FOLLOW_SLACK_PX;
+  const following = () => screenNode.scrollHeight - screenNode.scrollTop - screenNode.clientHeight < FOLLOW_SLACK_PX;
 
   function take(tab, screen, got) {
     if (Number(got.after) !== screen.next) return; // an answer to a question this tab no longer asks
@@ -150,18 +181,18 @@ export function createTerminals({ strip, pane, pageConfig, onSessionEnded }) {
     screen.next = Number(got.next) || screen.next;
     screen.size = Number(got.size) || 0;
     screen.source = String(got.source || 'none');
-    if (atFoot) view.scrollTop = view.scrollHeight;
+    if (atFoot) screenNode.scrollTop = screenNode.scrollHeight;
   }
 
   function schedule(delay) {
     if (timer !== null) clearTimeout(timer);
-    timer = watching ? setTimeout(read, delay) : null;
+    timer = watching && view === 'tabs' ? setTimeout(read, delay) : null;
   }
 
   async function read() {
     timer = null;
     const tab = selectedTab();
-    if (!watching || reading || !tab) return;
+    if (!watching || view !== 'tabs' || reading || !tab) return;
     const screen = screenFor(tab);
     if (screen.done) return;
     reading = true;
@@ -219,12 +250,10 @@ export function createTerminals({ strip, pane, pageConfig, onSessionEnded }) {
   let displayed = null;
   function renderPane() {
     const tab = selectedTab();
-    empty.hidden = Boolean(tab);
-    windowNode.hidden = footer.hidden = !tab;
-    keys.hidden = tabs.tabs.length < 2;
+    renderView();
     if (!tab) {
       displayed = null;
-      view.replaceChildren();
+      screenNode.replaceChildren();
       return;
     }
     const job = jobOf(tab);
@@ -239,9 +268,9 @@ export function createTerminals({ strip, pane, pageConfig, onSessionEnded }) {
     morphChildren(titleText, [icon('terminals', 16), el('span', { text: title, title })]);
     const switching = displayed !== screen;
     if (switching) {
-      if (displayed) displayed.scroll = following() ? null : view.scrollTop;
+      if (displayed) displayed.scroll = following() ? null : screenNode.scrollTop;
       metrics.replaceChildren();
-      view.replaceChildren(screen.node, ending, tail);
+      screenNode.replaceChildren(screen.node, ending, tail);
       displayed = screen;
     }
     morphChildren(metrics, sessionMetrics(screen, worker, state, failure ? failure.mode : running, tab.endedAt !== null));
@@ -256,9 +285,9 @@ export function createTerminals({ strip, pane, pageConfig, onSessionEnded }) {
     tail.dataset.state = state.state;
     tail.textContent = waiting ? 'Waiting for the first output…' : state.word;
     if (screen.scroll !== null) {
-      view.scrollTop = screen.scroll;
+      screenNode.scrollTop = screen.scroll;
       screen.scroll = null;
-    } else if (switching || (atFoot && ((hiddenBefore.tail && !tail.hidden) || (hiddenBefore.ending && !ending.hidden)))) view.scrollTop = view.scrollHeight;
+    } else if (switching || (atFoot && ((hiddenBefore.tail && !tail.hidden) || (hiddenBefore.ending && !ending.hidden)))) screenNode.scrollTop = screenNode.scrollHeight;
     morphChildren(status, [
       tabs.picked && liveCount(tabs) > 0
         ? el('button', { type: 'button', class: 'button small', dataset: { key: 'follow' }, title: 'Show whichever run started last', on: { click: () => change(followNewest(tabs)) } }, 'Follow newest')
@@ -277,6 +306,29 @@ export function createTerminals({ strip, pane, pageConfig, onSessionEnded }) {
     else notes.push('Output appears when each step ends.');
     foot.dataset.tone = screen.error ? 'bad' : '';
     foot.textContent = notes.join(' ');
+  }
+
+  // Which of the two views is on screen, or the note that nothing is at work.
+  function renderView() {
+    const onMap = view === 'map';
+    const nothing = onMap ? map.empty(jobs.some((job) => job.status === 'claimed' || job.status === 'running')) : !selectedTab();
+    map.node.hidden = !onMap || nothing;
+    windowNode.hidden = footer.hidden = onMap || nothing;
+    empty.hidden = !nothing;
+    emptyTitle.textContent = onMap ? 'No session is at work' : 'No run is at work';
+    emptyWords.textContent = `A ${onMap ? 'card' : 'tab'} opens here when a run starts, and closes itself a while after it ends.`;
+    keys.hidden = onMap || tabs.tabs.length < 2;
+    for (const button of views) button.setAttribute('aria-pressed', button.dataset.view === view ? 'true' : 'false');
+  }
+
+  function setView(wanted) {
+    if (view !== wanted) {
+      view = wanted;
+      displayed = null; // drawn again from its foot: a screen that was hidden has lost its place
+    }
+    map.setVisible(watching && view === 'map');
+    render();
+    schedule(0);
   }
 
   function render() {
@@ -301,7 +353,7 @@ export function createTerminals({ strip, pane, pageConfig, onSessionEnded }) {
   // Command-Shift-Left and -Right move between tabs, as in Terminal. Only while this
   // page is on screen and no text field has the focus, where the same keys select text.
   window.addEventListener('keydown', (event) => {
-    if (!watching || tabs.tabs.length < 2) return;
+    if (!watching || view !== 'tabs' || tabs.tabs.length < 2) return;
     const by = tabDirection(event, event.target instanceof Node && strip.contains(event.target));
     if (!by) return;
     event.preventDefault();
@@ -318,6 +370,7 @@ export function createTerminals({ strip, pane, pageConfig, onSessionEnded }) {
       tabs = syncTabs(tabs, jobs, nowSeconds(), options());
       for (const key of [...screens.keys()]) if (!tabs.tabs.some((tab) => tab.key === key)) screens.delete(key);
       render();
+      map.draw();
       if (tabs.selected !== before) {
         schedule(0);
       } else if (watching && timer === null && !reading) schedule(0);
@@ -325,6 +378,7 @@ export function createTerminals({ strip, pane, pageConfig, onSessionEnded }) {
     /** Whether Terminals is the page on screen: only then is anything read. */
     setWatching(on) {
       watching = Boolean(on);
+      map.setVisible(watching && view === 'map');
       if (watching) { revealSelected(); schedule(0); }
       else if (timer !== null) {
         clearTimeout(timer);
@@ -334,9 +388,14 @@ export function createTerminals({ strip, pane, pageConfig, onSessionEnded }) {
     /** Show one run's tab. False when it has none: it is not at work, and its tab is gone. */
     show(jobId) {
       const next = openRun(tabs, jobId, jobs, nowSeconds(), options());
-      if (next) change(next);
+      if (next) {
+        setView('tabs');
+        change(next);
+      }
       return Boolean(next);
     },
+    /** The page's own address, without a run: the map. */
+    showMap: () => setView('map'),
     /** Runs at work, whether or not their tab is open. */
     count: () => jobs.filter((job) => job.status === 'claimed' || job.status === 'running').length,
   };

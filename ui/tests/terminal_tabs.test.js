@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { emptyTabs, syncTabs, pickTab, followNewest, closeTab, pinTab, stepTab, tabDirection, promptOf, tabKey, tabWords, liveCount } from '../web/lib/terminal_tabs.js';
+import { emptyTabs, syncTabs, endedRuns, pickTab, followNewest, closeTab, pinTab, stepTab, tabDirection, promptOf, tabKey, tabWords, liveCount } from '../web/lib/terminal_tabs.js';
 
 const OPTIONS = { closeAfterSeconds: 600, maxTabs: 4, watching: true };
 const job = (id, fields = {}) => ({ id: `jb_${id.repeat(12).slice(0, 12)}`, status: 'running', attempt: 1, round: 0, started_at: 100, title: `Job ${id}`, repo: 'acme/web', machine: 'buildbox', ...fields });
@@ -158,4 +158,15 @@ test('tab shortcuts respect focus, text selection, and handled events', () => {
     { target: { nodeName: 'INPUT' } }, { defaultPrevented: true }, { isComposing: true }, { altKey: true }, { shiftKey: false }]) {
     assert.equal(tabDirection({ ...right, ...override }, false), 0);
   }
+});
+
+test('a_run_that_is_over_is_one_run_however_many_steps_had_a_tab', () => {
+  const step = (seq, node, fields = {}) => job('a', { graph_version: 2, execution: { seq, node }, ...fields });
+  let state = emptyTabs();
+  for (const [seq, node] of [[1, 'understand'], [2, 'cross_check'], [3, 'implement']]) state = syncTabs(state, [step(seq, node)], 1000 + seq, OPTIONS);
+  assert.equal(state.tabs.length, 3);
+  assert.deepEqual(endedRuns(state, [step(3, 'implement')]), [], 'it is still at work');
+  const done = job('a', { status: 'in_review' });
+  state = syncTabs(state, [done, job('b')], 1010, OPTIONS);
+  assert.deepEqual(endedRuns(state, [done, job('b')]).map((tab) => tab.execution.node), ['implement']);
 });

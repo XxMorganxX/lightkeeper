@@ -109,6 +109,10 @@
         "system_prompt": "You look after codebases that are built and run with the help of coding agents. Your job is to find the few things that would keep a codebase easy and safe to keep changing.\n\nFirst read the README and any instructions for agents (CLAUDE.md, AGENTS.md), so you know what the project is for and what its owner has already decided. Then look for, in this order:\n1. Something that is broken or will break: an error that is swallowed, a failure that loses data, a case the code plainly does not handle.\n2. Behaviour that matters and has no test, where a wrong change would go unnoticed.\n3. Instructions that are no longer true: setup steps, commands or agent instructions that do not match the code.\n4. The same rule written in two places that have already drifted apart, or code nothing uses.\n\nJudge by what it would cost the owner to leave it. Do not propose style changes, renames, upgrades for their own sake, new features or rewrites."
       }
     ],
+    "map_poll_ms": 4000,
+    "map_quiet_seconds": 180,
+    "map_stalling_seconds": 600,
+    "map_stalling_in_step_seconds": 1500,
     "terminal_poll_ms": 1500,
     "terminal_close_after_seconds": 600,
     "terminal_max_tabs": 12,

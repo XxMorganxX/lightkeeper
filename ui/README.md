@@ -17,7 +17,11 @@ packages; only the desktop shell needs one (Electron).
   only.
 - **Task Lake** lists the ideas found in what you dictated or typed, with what was found out
   about each.
-- **Terminals** has one tab for each run, to watch it while it happens. A tab takes no input. When a run
+- **Terminals** opens on a map: a card for every session at work, by project, with how it is going and the few
+  lines that matter. `web/lib/session_state.js` says how a session is going, by its silence, `session_layout.js`
+  places the cards and `session_map.js` draws them. When a session counts as quiet or as maybe stalled is in
+  the `map_*` values under `page` in `config.json`.
+- **Tabs**, on the same page, has one tab for each run, to watch it while it happens. A tab takes no input. When a run
   fails, its tab ends with why.
 - **Trash** holds what you declined, dismissed or rejected, until you empty it.
 - **Scouts** has two tabs. *Proposed tasks* (`#scouts=tasks`) lists what scouts proposed, grouped by

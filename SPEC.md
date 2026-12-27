@@ -767,6 +767,7 @@ rows the worker must hold the job or run. What each role is for is in [API keys]
 | `GET /v1/jobs/{id}/transcripts` | readers | `{transcripts}`: which are kept |
 | `GET /v1/jobs/{id}/transcript` | readers | `?attempt=&round=&seq=` → the raw lines, the latest by default. A step of a checked run (`seq`) only for the approver |
 | `GET /v1/jobs/{id}/live` | readers | `?attempt=&round=&after=&seq=` → `{attempt, round, after, next, size, text, source, running}`: what a round says while it runs |
+| `GET /v1/sessions` | approver | Every session at work: `{now, sessions: [{kind, id, title, project, machine, state, claimed_at, started_at, lease_until, last_output_at, step, lines, attempt?, round?, block?, parent_job?, parent_title?, job_kind?, node?}]}`. `kind`: `job` or `scout`; only a job has the fields with a `?`. `state`: `starting`, `running`, or `stalled` when the lease ran out. `step`: `{text, since}`, the command or tool that has not returned, or null. `lines`: at most three of `{kind: "say", "command", "change" or "error", text}`. Writes no event |
 
 ### Work for a machine
 
@@ -1446,7 +1447,7 @@ A plain web page, served from this machine by `ui/server.js`. `lightkeeper up` p
 | **Task Lake** | Ideas you said or typed, and what each came to |
 | **Activity** | What runs in the background, one row per project: coding, research and scout runs, their results and what runs next. A view only |
 | **Scouts** | What they proposed; each project, how often it is looked at and whether research watches it. Research is started here |
-| **Terminals** | Each run while it happens. You can watch, not type |
+| **Terminals** | A map of every session at work and how it is going, and each run while it happens. You can watch, not type |
 | **Sources**, **Machines**, **API keys** | Connected software, and triage; your machines; keys |
 | **Trash** | What you said no to |
 | **A job** | Its order, its result with the diff, what checked it, and everything that happened |
@@ -1488,6 +1489,30 @@ page says so if the answer to the release is lost.
 
 The page cannot run commands. Where one is needed it shows it, to copy.
 
+**The map in Terminals.** Terminals opens on a map: a card for every session at work, under its project, with the
+runs of one plan under that plan. Pressing a card opens the run's tab, or for a scout its run on Activity.
+*Tabs* shows the runs one at a time. A run that ended keeps its card as long as its tab. The map fits the window
+until you drag it or zoom, and *Fit* goes back. Cards that would be too small to read leave out their lines and
+keep the title and the state.
+
+| On a card | When |
+|---|---|
+| *Starting* | A machine took the job and has not begun |
+| *Working* | Something was written in the last 3 minutes. Always for a scout, which sends nothing until it ends |
+| *Quiet* | Nothing for 3 minutes |
+| *May be stalled* | Nothing for 10 minutes, or for 25 while a command or a subagent has not returned |
+| *Stalled* | Its machine stopped reporting |
+
+- Silence counts from the last entry of the transcript, or from the start of the round or step when there is none
+  yet. The card says what the session waits on. The times are the `map_*` values in `ui/config.json`.
+- A card has at most three lines: what the agent said, the commands it ran, the files it changed and what failed.
+  What it read and other output are in the tab only.
+- Checks before a job, Task Lake and discussions are not on the map.
+
+One call, `GET /v1/sessions`, answers for all of them. The service keeps the last lines of each session in memory and
+reads only what was added since it was last asked. It does so only when asked, and writes nothing. The page
+asks every four seconds, and only while the map is open and the window can be seen.
+
 **When a press fails** the page says so and keeps it. A read the service could not answer just then is asked
 once more. A write is never sent twice: where the server itself releases a job and the answer is lost, it
 reads the job to see which it was. With the setting `diagnostics.explain_failures`, off unless you turn it
@@ -1514,6 +1539,8 @@ or a bird is out over the page. With reduced motion it is a still picture.
 | `up` sends other machines the programs and the code of its own version, whatever the checkout holds now. | A `git pull` under a running `up` would otherwise mix two versions until the restart. |
 | Merging is on its own page, and Today starts things only. | A press that publishes does not stand in a row of presses that start work. |
 | Approving and accepting are on the page only. | It is the one place that shows what you say yes to. |
+| What the map says of a session is for looking at. It ends and restarts nothing. | Nothing is printed while a model thinks or a long test runs, so silence is no proof. The limits of a run and its lease end it. |
+| The map's call is for the approver only. | Its lines are the output of a run's steps, which no other key may read. |
 | No build step and no packages. | What you read in the repository is what runs, and there is nothing that could be swapped on the way. |
 | The keys stay in the server. | A page can be tricked. It cannot give away what it does not have. |
 | The page does not decide what is allowed. The service answers `can_start`, `why_not` and `ways`. | A rule that is written twice is soon two rules. |

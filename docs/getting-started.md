@@ -135,7 +135,8 @@ has gone through it by hand yet, so tell us where these words and the page disag
    shows it is done, such as the one above, can be held for that alone. Read what the check found, then press
    **Review hold**, **Release** and **Acknowledge and release**, or cancel the job and add it again with a line
    such as `Done when the tests pass.`
-2. **In progress** says how far it is, and **Terminals** shows what the agent does while it does it.
+2. **In progress** says how far it is, and **Terminals** shows what the agent does while it does it: press
+   its card.
 3. When it is done, it is under **Review & merge**. Open it and read the change. You see what the agent says it
    did, what the second agent found on each point, and the change itself. Files that can run by
    themselves come first.

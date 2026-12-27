@@ -46,6 +46,8 @@ other rows were seen on 0.1.0 and not since, but for those that name a later ver
 - **What came with it behind the page,** tested only with a pretend agent and a pretend GitHub: the
   further coding and checking passes of a checked run, the read of open and merged pull requests before a
   job, saving a job on hold, and one job at a time for a ticket.
+- **The map in Terminals** has been seen with made-up sessions only. Whether its limits for *Quiet* and *May be stalled*
+  suit real sessions is not known. It has not been tried by touch.
 - **What stops a merge, read before the press,** with its presses and the `work_branch` setting: only a
   pretend GitHub in the tests, and made-up data on the page. What `gh` answers for required checks, required
   reviews and conflicts has not been seen from a real repository. A branch protected the older way does not

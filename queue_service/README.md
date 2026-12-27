@@ -130,6 +130,10 @@ While a round runs, its worker posts the transcript's new lines as live output. 
 round's transcript is stored. No event is written for a chunk: the copy is for watching, and the
 transcript stays the record.
 
+`GET /v1/sessions` answers how every session at work is going, for the map on the page. `sessions.py` keeps a few lines
+of each in memory (`live_digest.py` picks them) and reads only what was added since it was last asked, at most
+`sessions.tail_bytes` unless one line is longer. It works only when asked, and writes nothing.
+
 ## Run outcomes
 
 Every report leaves a row in `run_outcomes`: what the run said last, the key of its failure, the run's
@@ -188,6 +192,7 @@ may wait on the owner are under `scouts` in `config.json`.
 | `decisions.py` | The decision record (SPEC, The trace): what counts as a decision, and what is kept with it. |
 | `decision_archive.py` | The copy of the record and the trace in a folder you name. |
 | `live_output.py` | A running round's live output: an append-only file per attempt and round, read as whole lines. |
+| `sessions.py`, `live_digest.py` | Every session at work and how it is going, for the map in Terminals. |
 | `validation.py` | Checks for every caller-controlled value that reaches SQL, a path or `gh`. |
 | `results.py`, `deliveries.py`, `delivery_routes.py` | Results, and what you accept: which ways there are, and what a machine is to take out (SPEC, Results and delivery). `states.py` names the states. |
 | `preflight.py`, `premise.py` | The check before a run, and where a problem was seen. |

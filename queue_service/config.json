@@ -23,6 +23,7 @@
     }
   },
   "live_dir": "live",
+  "sessions": {"tail_bytes": 65536, "lines": 3, "line_max": 160},
   "sqlite_busy_timeout_ms": 10000,
   "sqlite_synchronous": "FULL",
 

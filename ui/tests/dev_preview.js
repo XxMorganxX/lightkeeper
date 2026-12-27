@@ -13,6 +13,7 @@
 //
 //   LIGHTKEEPER_UI_PREVIEW_SCOUTS=up|some|down  how many scouts failed: the light is green, yellow or red
 //   LIGHTKEEPER_UI_PREVIEW_STATE=first-run|no-code|one-machine  a Lightkeeper that is new (tests/preview_setup.js)
+//   LIGHTKEEPER_UI_PREVIEW_SESSIONS=<n>  that many more sessions at work on the map in Terminals, to see a busy day
 //   LIGHTKEEPER_UI_PREVIEW_FILM=<mp4>    every plan has this film; without it, a reason for none
 // Everything binds ephemeral ports on 127.0.0.1 and uses a temp folder for its key files.
 // It is not a test (node --test does not pick it up) and must be stopped with Ctrl-C.
@@ -529,6 +530,7 @@ function route(req, res, body) {
     res.writeHead(200, { 'content-type': 'video/mp4' });
     return res.end(fs.readFileSync(FILM));
   }
+  if (p === '/v1/sessions' && req.method === 'GET') return sendJson(res, 200, sessionsAtWork());
   const match = /^\/v1\/jobs\/(jb_[0-9a-f]{12})(?:\/([a-z_]+))?$/.exec(p);
   if (match) {
     const j = jobs.find((x) => x.id === match[1]);
@@ -571,6 +573,26 @@ function route(req, res, body) {
     if (req.method === 'POST') return act(j, match[2], JSON.parse(body || '{}'), res);
   }
   return fail(res, 404, 'not_found', 'No such call.');
+}
+
+// Every session at work, for the map in Terminals: the fixtures' own runs, one of each state, a plan with four
+// blocks, and a scout.
+const SESSION_LINES = [{ kind: 'say', text: 'There is no timeout set today, so I will add one with the retry.' }, { kind: 'change', text: 'server/client.py' }, { kind: 'command', text: 'python3 -m unittest tests.test_client' }];
+function sessionsAtWork() {
+  const at = now();
+  if (isNew) return { now: at, sessions: [] };
+  const one = (id, fields) => ({ kind: 'job', id, title: 'Untitled', project: 'acme/web', machine: 'buildbox', state: 'running', claimed_at: T - 900, started_at: T - 880, lease_until: at + 60, attempt: 1, round: 0,
+    block: null, parent_job: null, parent_title: null, job_kind: 'code', node: null, last_output_at: at - 5, step: null, lines: SESSION_LINES, ...fields });
+  const how = {
+    jb_abababababab: { last_output_at: at - 260, step: { text: 'npm test -- checkout --repeat 50', since: at - 262 } },
+    jb_52525252525a: { last_output_at: at - 1140, lines: [{ kind: 'command', text: 'python3 jobs/timing.py' }, { kind: 'error', text: 'Connection refused' }] },
+  };
+  const own = jobs.filter((j) => j.status === 'running' || j.status === 'claimed').map((j) => one(j.id, { title: j.title, project: j.repo, machine: j.machine, claimed_at: j.started_at || j.updated_at, started_at: j.started_at,
+    state: j.stalled ? 'stalled' : j.status === 'claimed' ? 'starting' : 'running', lease_until: j.lease_until, round: j.round, job_kind: j.kind || 'code', ...(j.status === 'claimed' ? { last_output_at: null, lines: [] } : {}), ...how[j.id] }));
+  const plan = ['Cache the price list for a minute', 'Add a JSON answer to the stock call', 'Ask the warehouse again when it times out', 'Say in the docs how stock is counted'].map((title, i) => one(`jb_c0c0c0c0c0c${i}`, {
+    title, project: 'acme/stock', machine: i % 2 ? 'spare' : 'desk', parent_job: 'jb_c0c0c0c0c0cf', parent_title: 'Research acme/stock: slow answers from the warehouse', block: i + 1, started_at: T - 300 * (i + 1), node: ['understand', 'implement', 'implement', 'verify'][i] }));
+  const more = Array.from({ length: Number(process.env.LIGHTKEEPER_UI_PREVIEW_SESSIONS) || 0 }, (_, i) => one(`jb_${String(i).padStart(12, '0')}`, { title: `Made-up session number ${i + 1}`, project: `acme/project-${i % 9}`, last_output_at: at - (i % 11 ? 9 : 900), started_at: T - i * 40 }));
+  return { now: at, sessions: [...own, ...plan, ...more, one('sr_0123456789ab', { kind: 'scout', title: 'Project scout', project: 'acme/shop', machine: 'spare', last_output_at: null, lines: [] })] };
 }
 
 // Whether the fake service answers. Toggled with SIGUSR2, to look at the page while it is down.

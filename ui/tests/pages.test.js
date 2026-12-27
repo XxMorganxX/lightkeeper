@@ -58,3 +58,22 @@ test('the_address_of_a_page_that_is_gone_opens_what_replaced_it', () => {
   assert.deepEqual(activityRoute('#scouts=runs?project=octo%2Fdemo'), { only: 'scouts', project: 'octo/demo' });
   assert.deepEqual(activityRoute('#activity=%E0%A4%A'), { project: null, run: null });
 });
+
+test('a_run_an_address_names_is_opened_once_the_jobs_are_read', async () => {
+  // A reload, or a link in a new window: the address is read before the first answer of the service.
+  const { parts, state } = await import('../web/core/state.js');
+  const page = PAGES.find((one) => one.name === 'terminals');
+  const asked = [];
+  globalThis.document = { getElementById: () => ({}) };
+  parts.terminals = { sync() {}, count: () => 0, showMap: () => asked.push('map'), show: (id) => asked.push(id) };
+  Object.assign(state, { screen: 'terminals', boardLoaded: false });
+  page.shown('jb_0123456789ab');
+  page.draw();
+  assert.deepEqual(asked, []);
+  state.boardLoaded = true;
+  page.draw();
+  page.draw();
+  assert.deepEqual(asked, ['jb_0123456789ab']);
+  page.shown(null);
+  assert.deepEqual(asked.slice(1), ['map']);
+});

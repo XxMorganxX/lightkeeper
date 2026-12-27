@@ -57,12 +57,26 @@ def history(db, job):
         "SELECT body FROM graph_steps WHERE " + KEY + " ORDER BY seq", identity(job))]
 
 
+def first_node(job):
+    return {"research": "research", "check": "check"}.get(
+        job["kind"], "relevance" if job["graph_version"] == 1 else "understand")
+
+
+def position(db, job):
+    """The step a checked run is at: its node, its number, and when the step before it ended (None for the first).
+    What `assignment` says, from the last step alone."""
+    count, = db.execute("SELECT COUNT(*) FROM graph_steps WHERE " + KEY, identity(job)).fetchone()
+    if not count:
+        return first_node(job), 1, None
+    last = json.loads(db.execute("SELECT body FROM graph_steps WHERE " + KEY + " ORDER BY seq DESC LIMIT 1",
+                                 identity(job)).fetchone()[0])
+    return last["next"], count + 1, last["at"]
+
+
 def assignment(db, job, steps=None):
     require(job["graph_version"] in VERSIONS, "no_graph")
     steps = history(db, job) if steps is None else steps
-    first = {"research": "research", "check": "check"}.get(
-        job["kind"], "relevance" if job["graph_version"] == 1 else "understand")
-    node = steps[-1]["next"] if steps else first
+    node = steps[-1]["next"] if steps else first_node(job)
     digest = sha256_of([job["prompt"], job["feedback"], job["source_keys"], steps])
     return dict(node=node, attempt=job["attempt"], round=job["round"], seq=len(steps)+1,
                 assignment_id=sha256_of([*identity(job), job["session_id"], node, digest]),
