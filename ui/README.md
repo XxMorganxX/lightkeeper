@@ -1,6 +1,6 @@
 # Lightkeeper UI
 
-The window onto the queue (SPEC, The page). It is only a client of the queue service's HTTP API: a small
+The web page of Lightkeeper (SPEC, The page). It is only a client of the queue service's HTTP API: a small
 local server, a plain web page, and an optional desktop shell. There is no build step and there are no
 packages; only the desktop shell needs one (Electron).
 

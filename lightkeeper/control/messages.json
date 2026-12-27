@@ -217,7 +217,7 @@
   "status_jobs": "jobs: {counts}",
   "status_no_jobs": "no jobs yet",
 
-  "help_lightkeeper": "Autonomous agents that keep your codebases healthy, on your own machines.",
+  "help_lightkeeper": "An autonomous agent management system for codebase health and self-healing software.",
   "help_epilog": "No command here approves, accepts or merges. You do that on the page, which shows what you say yes to.",
   "help_init": "set this machine up as the host: name, settings, folders and keys (safe to repeat)",
   "help_dir": "the folder you keep your code in; given again, another one is added",

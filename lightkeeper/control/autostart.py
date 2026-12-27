@@ -59,7 +59,7 @@ class Autostart:
         # KillMode=mixed: only `up` is told to stop, and it stops the rest in order. The default would tell
         # all of them at once, and a worker could not report through a service that has gone.
         return "\n".join([
-            "[Unit]", "Description=Lightkeeper: autonomous agents that keep your codebases healthy", "",
+            "[Unit]", "Description=Lightkeeper: autonomous agent management system", "",
             "[Service]", "Type=exec", "ExecStart=" + " ".join(_unit_word(word) for word in self._argv),
             "WorkingDirectory=" + self._home.root.replace("%", "%%"),
             *("Environment=" + _unit_word("%s=%s" % pair, command=False) for pair in sorted(self._environment.items())),

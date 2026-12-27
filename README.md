@@ -1,12 +1,8 @@
 # Lightkeeper
 
-**Autonomous agents that keep your codebases healthy.**
-
-Code decays while nobody looks: a test starts to fail, two parts drift apart, a promise in the docs stops
-being true. Lightkeeper is a system for managing the agents that look after it. They read your
-repositories, find what is wrong, fix it, and check each other's work, spread over the developer machines
-and the AI subscriptions you already have. The goal is **software that heals itself,** with you deciding
-what it becomes.
+Lightkeeper is an autonomous agent management system. Its goal is to maintain codebase health and create a
+system for self-healing software, distributed across multiple AI subscriptions and multiple developer
+machines.
 
 *Nothing an agent made is published until you accept it: no branch, no pull request, no comment. Until
 then it stays on your own machines.*
@@ -15,32 +11,9 @@ then it stays on your own machines.*
 Beside it is the chosen one: what changed, that a second agent found every point met, and a button to read
 the change.](docs/images/page.png)
 
-> **Early.** The tests pass on one Mac and in Linux containers, with a pretend agent. On the Mac,
-> a real agent has tried to get out of the isolation and could not. Small jobs with real agents went
-> through the whole app there, from the page to a branch, and one was sent back and then rejected,
-> with an assistant pressing the buttons; no person has gone through it by hand
-> yet. Scouts, research and triage, merging in spite of a failed check and checking tasks against the
-> code have met only stand-ins in this version. In a Linux container an earlier version was started and two users joined over
-> `ssh`, but no real agent or sandbox has run on Linux. Nobody has joined two real machines or let
-> it open a real pull request. [Where it stands](docs/where-it-stands.md) has the whole list.
-
-## What it is for
-
-Healing is a loop. Agents do the work in it, and you decide what starts and what is accepted:
-
-| | In Lightkeeper |
-|---|---|
-| **Notice** | *Scouts* read each repository every week or month and look for faults, risks and drift. Your own tools can report problems too, over an [API](#connect-your-other-software). |
-| **Judge** | A session that can only read compares every proposal with the code as it is today. *Research* joins what belongs together into one plan. *Triage* can start small, safe work without you. |
-| **Repair** | An agent does the work in a copy of its own, closed in by the system. |
-| **Prove** | Another agent tests that exact commit against every point. What does not hold goes back. |
-| **Return** | You accept it, and it becomes a branch, a pull request or a merge. When something stops a merge, an agent can be sent to put that right as well. |
-
-**What is there today, and what is the goal.** Every part of the loop is built. It does not close by itself,
-and that is on purpose: scouts and triage are off until you turn them on, and only a person accepts a
-result. The goal is that less and less needs you, and never without your say.
-[Where it stands](docs/where-it-stands.md) tells what has been tried, and the [backlog](docs/backlog.md)
-what comes next.
+> **Early version.** Tested with real agents on one Mac: the isolation check, and a few small jobs from
+> start to finished branch. Not yet tested with real agents: scouts, research, triage, Linux, two real
+> machines, and pull requests on GitHub. [Where it stands](docs/where-it-stands.md) has the details.
 
 ## Start on one machine
 
@@ -80,16 +53,14 @@ Lake** sorts what you say or type into ideas and looks into each. **Research** f
 together and writes one plan. You can **discuss** any of it with an agent before you decide. **Triage**
 may start small work without you, and is off until you turn it on. It can never accept a result.
 
-## Many machines, many subscriptions
+## Multiple machines and subscriptions
 
-Any number of your computers can work together. One of them, whichever you choose, is the *host*: it
-holds the queue and the record. The others reach it over SSH, and each works on the repositories it has.
+You can connect any number of your machines. One is the *host*, which holds the queue and the record. The
+others reach it over SSH, and each works on the repositories it has.
 
-Each machine works with the Claude account that is signed in on it, so the work spreads over as many plans as
-your machines have. A machine whose plan is used up takes nothing new until it has room again, and the
-others that hold the repository go on. The page shows how much of each plan is used. On one machine, all
-work uses one account; sharing it out among several is on the
-[backlog](docs/backlog.md#several-subscriptions-on-one-machine).
+Each machine uses the Claude account signed in on it. When one reaches its plan's limit, it takes no new work
+until the limit resets, and other machines with the same repository continue. Using several accounts on one
+machine is [planned](docs/backlog.md#several-subscriptions-on-one-machine).
 
 ```sh
 lightkeeper join desk --dir ~/code                                # on a computer you sit at; desk is the host

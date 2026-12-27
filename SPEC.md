@@ -20,13 +20,12 @@ every setting in [settings](docs/settings.md), the contract for outside software
 
 ## The idea, and the division
 
-Lightkeeper manages autonomous agents that keep codebases healthy. They notice what is wrong, judge it, repair
-it and prove the repair, spread over your own machines and the AI subscription signed in on each. The goal is
-software that heals itself, with you deciding what it becomes.
+Lightkeeper is an autonomous agent management system. Its goal is to maintain codebase health and create a
+system for self-healing software, distributed across multiple AI subscriptions and multiple developer
+machines.
 
-So agents work without you watching, and the system waits for your yes. You approve a task. An agent works on it
-alone, in a copy of the code, held in by the system. What it made comes back to you as a diff. You say what
-becomes of it.
+You approve a task. An agent works on it alone, in an isolated copy of the code. Another agent checks the
+result. You read the diff and decide what becomes of it.
 
 **The promise:** *Nothing an agent made is published until you accept it: no branch, no pull request, no
 comment. Until then it stays on your own machines.*

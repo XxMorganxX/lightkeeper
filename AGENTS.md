@@ -1,8 +1,8 @@
 # For coding agents working on this repository
 
-Lightkeeper manages autonomous agents that keep codebases healthy, on a person's own machines and AI
-subscriptions. They find, repair and check; the person decides what is accepted. You may be such an agent, now
-changing the code that holds agents in. Read [CONTRIBUTING.md](CONTRIBUTING.md) before you
+Lightkeeper is an autonomous agent management system. Its goal is to maintain codebase health and create a
+system for self-healing software, distributed across multiple AI subscriptions and multiple developer
+machines. You may be one of its agents, now changing the code that isolates agents. Read [CONTRIBUTING.md](CONTRIBUTING.md) before you
 change anything, and [docs/code-tour.md](docs/code-tour.md) to find your way. In a new clone, run this
 first:
 
