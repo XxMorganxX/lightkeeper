@@ -173,3 +173,21 @@ test('in_the_sidebar_untouched_fog_never_counts_as_wiped_and_goes_completely_whe
   let frames = 0;
   while (fog.step(1 / 30, [], 'day', () => {}, null, lamp)) assert.ok((frames += 1) < 60);
 });
+
+test('one_loose_sweep_down_the_sidebar_leaves_no_scraps_and_counts_as_enough', () => {
+  const { fog } = makeColumn();
+  fog.fadeInAt(1);
+  for (let t = 0; t < 4; t += 0.1) fog.step(0.1, [], 'day', () => {}, null, lamp);
+  let from = { x: 10, y: 40 };
+  let most = 0;
+  for (let y = 40, k = 0; y < 640; y += 46, k++)
+    for (let n = 1; n <= 7; n++) {
+      const to = { x: k % 2 ? 215 - (205 * n) / 7 : 10 + (205 * n) / 7, y: y + (46 * n) / 7 };
+      fog.wipe(from, to);
+      fog.step(1 / 30, [], 'day', () => {}, to, lamp);
+      from = to;
+      most = Math.max(most, fog.wiped());
+    }
+  assert.ok(most >= 0.7, `wiped ${most}`);
+  for (let y = 100; y < 500; y += 20) for (const x of [8, 110, 190]) assert.ok(fog.solidAt(x, y) < 0.1, `a scrap at ${x}, ${y}: ${fog.solidAt(x, y)}`);
+});

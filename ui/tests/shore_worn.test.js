@@ -70,3 +70,40 @@ test('the_pointer_is_inside_its_hole_and_not_at_the_edge', () => {
   assert.ok(at(worn, 120, 50) >= 1);
   assert.equal(at(worn, 152, 50), 0);
 });
+
+const settle = (worn, seconds) => {
+  for (let t = 0; t < seconds; t += 1 / 30) worn.loosen(1 / 30, size);
+};
+
+test('a_scrap_left_between_strokes_melts', () => {
+  const worn = make();
+  for (const y of [15, 45, 75]) worn.wipe({ x: 20, y }, { x: 180, y }, size);
+  assert.ok(at(worn, 100, 30) < 0.8);
+  settle(worn, 1.5);
+  assert.ok(at(worn, 100, 30) >= 0.99);
+});
+
+test('one_stroke_does_not_eat_the_fog_beside_it', () => {
+  const worn = make();
+  worn.wipe({ x: 20, y: 50 }, { x: 180, y: 50 }, size);
+  settle(worn, 20);
+  assert.equal(at(worn, 100, 78), 0);
+  assert.equal(at(worn, 100, 22), 0);
+});
+
+test('fog_closes_sooner_at_a_bank_than_in_the_middle_of_cleared_air', () => {
+  const worn = make();
+  for (let y = 10; y < 90; y += 10) worn.wipe({ x: 20, y }, { x: 180, y }, size);
+  worn.cells.forEach((v, k) => (worn.cells[k] = k % 200 < 100 ? 1 : 0));
+  settle(worn, 0.1);
+  const [bank, middle] = [97, 40].map((x) => at(worn, x, 50));
+  worn.heal(4, null, size);
+  assert.ok(bank - at(worn, 97, 50) > (middle - at(worn, 40, 50)) * 1.5);
+});
+
+test('let_go_it_clears_outward_from_a_place', () => {
+  const worn = make();
+  for (let i = 0; i < 30; i += 1) worn.release({ x: 0, y: 50 }, 100, 1 / 30, size);
+  assert.ok(at(worn, 5, 50) >= 1);
+  assert.equal(at(worn, 120, 50), 0);
+});

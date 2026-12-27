@@ -21,11 +21,14 @@ const VEIL = { day: 0.62, night: 0.74 }; // The most the mist hides of the pictu
 const THIN = 0.22; // How much of the mist stays over the picture once the front of the fog has gone on.
 const GAPS = 0.42; // How much mist there must be before it shows: more leaves wider gaps between banks.
 const ALONE = 0.7; // How much of what is around a piece of fog must be gone for it to fade.
-const BULGE = 70; // Pixels between how far the highest and the lowest puffs reach into a hole.
+const BULGE = 50; // Pixels between how far the highest and the lowest puffs reach into a hole.
 const SWELL_SECONDS = 0.11; // The banks follow the stroke a little after the centre opens.
 const PUSH_ASIDE = 0.35; // How far the puffs roll away from the stroke, in brush radii.
 const GLOW = 0.75; // How much the lamp colours the fog right beside it.
 const HOLE_EDGE = 0.55; // How far wiped a place must be to be clear.
+const BANKS = { thin: 0.7, thick: 12, from: 0.45, ragged: 0.35 }; // The fog is thin beside a hole and thickens ever faster away from it, with no line where that starts. Its puffs make it ragged.
+const BRUSH = 1.3; // The brush, for the width that `wipePixels` asks to be clear: its rim only thins the fog.
+const LET_GO = 420; // Pixels a second: how fast the last of it goes, outward from the pointer that cleared the rest.
 const CLOUD = Object.fromEntries(Object.entries(LIGHT).map(([look, { cloud }]) => [look, Object.fromEntries(Object.entries(cloud).map(([part, colour]) => [part, hexRgb(colour)]))]));
 const OUT_RATE = 2.4; // How fast the edge closes on where it is going, per second.
 const BACK_RATE = 2.3;
@@ -66,6 +69,7 @@ export function createFog(container, { wipePixels, inColumn = false }) {
   let reach = 0; // 0 in the sidebar, 1 all the way out.
   let out = false;
   let leaving = 0; // Seconds since it was sent back.
+  let from = null; // Where the pointer was when it had cleared enough.
   let rest = 1; // How far out it is to stop: part of the way while the scene grows by itself.
   let presence = 1; // How much of it has faded in.
   let homeShare = 1; // How much of the full width the sidebar covers.
@@ -74,7 +78,7 @@ export function createFog(container, { wipePixels, inColumn = false }) {
   let wiped = 0; // How much of what covers the page is wiped away, from 0 to 1.
   let owed = 0; // Time the fog has not been moved on for yet.
   const fluid = createFluid({ radius: wipePixels * 1.3, ...FLOW });
-  const worn = createWorn({ columns: MASK.width, rows: MASK.height, radius: wipePixels });
+  const worn = createWorn({ columns: MASK.width, rows: MASK.height, radius: wipePixels * BRUSH });
 
   /** How much of the way out covers the sidebar's own part and nothing else. */
   const startShare = () => (inColumn ? homeHeight : homeShare);
@@ -211,7 +215,7 @@ export function createFog(container, { wipePixels, inColumn = false }) {
           // The flow squeezes the edge of a hole to a line. Each puff there moves it in or out.
           const bulge = (smooth(0.25, 0.75, puff) - 0.5) * BULGE;
           const gone = sample(worn.cells, MASK.width, MASK.height, i - (inX * bulge * MASK.width) / size.width, j - (inY * bulge * MASK.height) / size.height) * 0.6 + around * 0.6;
-          held = Math.min(whole, (HOLE_EDGE - gone) * 2.4 + Math.max(0, 0.3 - gone) * 6);
+          held = Math.min(whole, (HOLE_EDGE + (puff - 0.5) * BANKS.ragged - gone) * BANKS.thin + Math.max(0, BANKS.from - gone) ** 2 * BANKS.thick);
         }
         // Only wisps surrounded by the stroke fade. A bank across the gap keeps drifting.
         const left = held - smooth(ALONE, ALONE + 0.25, around - heaped * 0.12) * 2;
@@ -325,7 +329,9 @@ export function createFog(container, { wipePixels, inColumn = false }) {
     fluid.step(seconds);
     if (fluid.stirred()) worn.carry((from, to) => fluid.carry(from, to, MASK.width, MASK.height, seconds, HOLES_DRIFT), pointer, size);
     worn.gather(seconds);
+    worn.loosen(seconds, size);
     if (out) worn.heal(seconds, pointer, size);
+    else if (from) worn.release(from, leaving * LET_GO, seconds, size);
     shape(seconds, look, lamp);
   }
 
@@ -385,7 +391,9 @@ export function createFog(container, { wipePixels, inColumn = false }) {
       const j = Math.floor(((y - size.top) / size.height) * MASK.height);
       return i < 0 || j < 0 || i >= MASK.width || j >= MASK.height ? 0 : maskData.data[(j * MASK.width + i) * 4 + 3] / 255;
     },
-    recede() {
+    /** Go back. Swept away by a pointer at `place`, what is left also goes outward from there. */
+    recede(place) {
+      from = place ? inside(place) : null;
       out = false;
       leaving = 0;
     },

@@ -167,7 +167,7 @@ export function createLivingShore(container, { sceneMinutes, rareBirdChance, ove
     else if (lie.size !== size) pane.animate([{ opacity: 0 }, { opacity: 1 }], FADE_MS); // The sidebar changed under the fog, and the scene is another size.
   }
 
-  function collapse({ now = false } = {}) {
+  function collapse({ now = false, swept = false } = {}) {
     if (!extended && !(now && fog.reach())) return;
     extended = null;
     document.removeEventListener('pointermove', onPointer);
@@ -179,7 +179,7 @@ export function createLivingShore(container, { sceneMinutes, rareBirdChance, ove
     if (now || still || !visible) {
       fog.clear();
       home();
-    } else fog.recede();
+    } else fog.recede(swept && pointer);
   }
 
   function wipe(from, to) {
@@ -427,7 +427,7 @@ export function createLivingShore(container, { sceneMinutes, rareBirdChance, ove
       if ('extended' in container.dataset && !stepFog(seconds)) home();
     }
     if (!overPage || !extended || fog.reach() < 0.5) edge.step(seconds, current.look, container.getBoundingClientRect(), edgeNow(), EDGE_SECONDS[handled() ? 'busy' : 'calm']);
-    if (extended && fog.wiped() >= wipeShare) collapse();
+    if (extended && fog.wiped() >= wipeShare) collapse({ swept: true });
     growUnused(seconds);
     live(seconds);
     watch.step(seconds);
