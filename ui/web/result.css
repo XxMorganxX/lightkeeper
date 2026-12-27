@@ -1,0 +1,80 @@
+/* A finished result (SPEC, Results and delivery): where it is, what may become of it, and the change itself. */
+
+.actions { display: flex; flex-direction: column; gap: 14px; }
+.actions .action-message { margin-top: 0; }
+.standing { display: flex; flex-direction: column; gap: 8px; max-width: 760px; font-size: 15px; line-height: 1.5; color: var(--ink-2); }
+.standing a, .result-view a { color: var(--accent); font-weight: 500; }
+.standing .quiet, .result-view .quiet, .run-history .quiet, .run-report .quiet { color: var(--muted); font-size: 13px; }
+.missing-ways { display: flex; flex-direction: column; gap: 4px; max-width: 760px; font-size: 13px; color: var(--muted); }
+
+/* A command for a terminal, with the machine it is for said above it. */
+.commands { display: flex; flex-direction: column; gap: 6px; margin-top: 4px; }
+.command { display: grid; grid-template-columns: 92px minmax(0, 1fr) auto; align-items: center; gap: 12px; padding: 6px 6px 6px 14px; background: var(--well); border-radius: 10px; }
+.command code { overflow-x: auto; white-space: pre; font-size: 13px; color: var(--ink); }
+.command .button { min-height: 32px; }
+
+/* The second step of a press. */
+.action-confirm fieldset { margin: 0; padding: 0; border: 0; display: flex; flex-direction: column; gap: 6px; }
+.action-confirm legend { padding: 0; margin-bottom: 6px; font-weight: 500; }
+.step-tasks label, .step-task { display: flex; align-items: flex-start; gap: 10px; overflow-wrap: anywhere; }
+.step-tasks input, .step-task input { flex: none; width: 16px; height: 16px; min-height: 0; padding: 0; margin: 3px 0 0; accent-color: var(--primary); }
+.step-tasks small { color: var(--muted); font-size: 12px; }
+.action-confirm .quiet { font-size: 13px; color: var(--muted); }
+.step-warning, .result-warning { padding-left: 12px; border-left: 3px solid var(--lamp); color: var(--ink); }
+.step-changed { display: flex; flex-direction: column; gap: 8px; padding-left: 12px; border-left: 3px solid var(--lamp); }
+.step-changed summary { cursor: pointer; font-weight: 500; }
+.step-changed ul { margin: 4px 0 0 18px; list-style: disc; }
+
+/* What the run came to, in one line, and the points it was held to. */
+.run-verdict { font-size: 15px; font-weight: 500; }
+.run-verdict::before { content: ""; display: inline-block; width: 9px; height: 9px; margin-right: 10px; border-radius: 50%; background: var(--lamp); }
+.run-verdict[data-tone="good"]::before { background: var(--green); }
+.run-verdict[data-tone="bad"]::before { background: var(--red); }
+.run-report section { margin-top: 14px; }
+.criteria { display: flex; flex-direction: column; gap: 8px; margin-top: 10px; }
+.criteria .result { margin-right: 4px; }
+.criteria .quiet { margin: 2px 0 0 18px; }
+.plain-list { margin: 4px 0 0 18px; list-style: disc; }
+.run-records { margin-top: 12px; }
+.run-records > details { margin-left: 14px; }
+
+/* The change. */
+.result-view { display: flex; flex-direction: column; gap: 28px; padding-top: 22px; }
+.result-view section { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.result-view h3 { font-size: 16px; font-weight: 600; letter-spacing: -.01em; }
+.result-view h4 { margin: 0; font-size: 13.5px; font-weight: 600; }
+.result-view .left-undone { margin-left: 18px; list-style: disc; color: var(--ink-2); }
+.result-totals { color: var(--ink-2); }
+.result-totals code { background: var(--chip); padding: 1px 6px; border-radius: 4px; }
+.commit-message { padding: 10px 12px; border-radius: 8px; background: var(--well); white-space: pre-wrap; overflow-wrap: anywhere; font-size: 12.5px; }
+
+.files { border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
+.file + .file { border-top: 1px solid var(--line); }
+.file > summary { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; padding: 11px 14px; background: var(--canvas); cursor: pointer; list-style: none; }
+.file > summary::-webkit-details-marker { display: none; }
+.file > summary::before { content: ""; flex: none; width: 6px; height: 6px; margin: 0 3px 0 1px; border-right: 1.5px solid var(--muted); border-bottom: 1.5px solid var(--muted); transform: rotate(-45deg); }
+.file[open] > summary::before { transform: rotate(45deg); }
+.file > summary code { min-width: 0; overflow-wrap: anywhere; font-weight: 500; }
+.file .mark { padding: 1px 8px; border-radius: 6px; background: var(--lamp-wash); color: var(--ink); font-size: 12px; font-weight: 500; }
+.file .change-kind { color: var(--muted); font-size: 12px; }
+.file .numbers { margin-left: auto; color: var(--muted); font-size: 12.5px; font-variant-numeric: tabular-nums; }
+.file .plus { color: var(--green); }
+.file .minus { color: var(--red); }
+.file-body > .notice, .file-body > .notes, .file-body > .button { margin: 0; padding: 10px 14px; }
+.file-body > .button { margin: 8px 14px 12px; padding: 0 12px; }
+.file .notes { margin: 0; color: var(--muted); font-size: 12px; white-space: pre-wrap; }
+.diff { margin: 0; max-height: 640px; overflow: auto; border-top: 1px solid var(--line-soft); font-size: 12.5px; line-height: 1.6; white-space: pre; tab-size: 4; }
+/* What is read here is what is accepted, so two characters are never drawn as one. */
+.result-view code, .result-view pre, .command code { font-variant-ligatures: none; }
+.diff code { display: block; width: max-content; min-width: 100%; font-size: 1em; }
+.diff-line { display: block; padding: 0 14px; }
+.diff-line[data-sign="+"] { background: var(--green-wash); }
+.diff-line[data-sign="-"] { background: var(--red-wash); }
+.diff-line[data-sign="@"], .diff-line[data-sign="\\"] { color: var(--muted); }
+.diff-line[data-sign="@"] { padding-block: 4px; background: var(--well); }
+
+@media (max-width: 860px) {
+  .command { grid-template-columns: minmax(0, 1fr) auto; row-gap: 0; }
+  .command .label { grid-column: 1 / -1; }
+  .actions .action-buttons .button { flex: 1 1 auto; }
+}

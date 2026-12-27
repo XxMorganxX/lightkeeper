@@ -1,0 +1,25 @@
+/* The Task Lake page (SPEC, Task Lake), and the mark on every job that came from one. It reads as the
+   Scouts page does, whose classes it uses for a card's body and buttons. */
+.lake { max-width: 1180px; }
+.lake #lake-body { display: flex; flex-direction: column; gap: 36px; }
+.lake > .form-error:empty { display: none; }
+.lake h2 { margin-bottom: 12px; font-size: 18px; font-weight: 600; letter-spacing: -.01em; }
+.lake details > summary > h2 { margin: 0; }
+.lake code, .lake pre { font-family: var(--mono); font-size: 12px; }
+.dump-idea { padding: 12px 0; border-top: 1px solid var(--line-soft); }
+.dump-idea summary { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; min-height: 36px; }
+.dump-idea h5 { font-size: 14px; font-weight: 600; }
+.dump-idea ol { padding-left: 20px; list-style: decimal; }
+.dump-idea blockquote { margin: 4px 0; padding-left: 12px; border-left: 2px solid var(--line); color: var(--ink-2); }
+.dump-idea .scout-task-body p, .dump-idea .scout-task-body li { white-space: pre-line; }
+.dump-lead { font-size: 15px; }
+.dump-note { padding: 10px 12px; border-radius: 8px; background: var(--well); }
+.dump-options { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 230px), 1fr)); gap: 12px; margin-top: 6px; }
+.dump-options > div { display: flex; flex-direction: column; gap: 6px; padding: 12px 14px; border: 1px solid var(--line-soft); border-radius: 10px; }
+.dump-actions, .dump-ask { display: flex; flex-direction: column; gap: 10px; }
+.dump-actions { padding-top: 12px; border-top: 1px solid var(--line-soft); }
+.dump-ask { padding: 14px; border-radius: 10px; background: var(--well); }
+.dump-actions input { width: 100%; min-height: 40px; }
+.dump-text { max-height: 420px; overflow: auto; white-space: pre-wrap; }
+.tag.voice-tag { display: inline-flex; align-items: center; gap: 4px; flex: none; background: var(--lamp-wash, var(--well)); color: var(--ink); font-weight: 600; }
+td .voice-tag { margin-left: 8px; vertical-align: middle; }

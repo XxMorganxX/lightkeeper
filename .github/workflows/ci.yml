@@ -1,0 +1,98 @@
+name: Tests
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: true
+
+# Python 3.9 is the oldest one we support, so it is the one that finds what is too new. The others run in wide.yml.
+jobs:
+  quick:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    outputs:
+      worker: ${{ steps.changed.outputs.worker }}
+    env:
+      # What this run adds: everything between the two. Empty for a push that made the branch.
+      BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+      HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0 # the boundary check reads every commit of the change, not only the last state
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.9"
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "22"
+      - name: Nothing private in any file
+        run: python3 -I tools/boundary.py
+      - name: Nothing private in any commit of this change
+        run: |
+          if git cat-file -e "$BASE^{commit}" 2>/dev/null; then
+            python3 -I tools/boundary.py --range "$BASE..$HEAD"
+          else
+            echo "The commit before this change is not here (a new or rewritten branch), so all commits are read."
+            python3 -I tools/boundary.py --history
+          fi
+      - name: Does the worker have to be tested?
+        id: changed
+        run: |
+          worker=true
+          if git cat-file -e "$BASE^{commit}" 2>/dev/null \
+              && ! git diff --name-only "$BASE" "$HEAD" | grep -qE '^(worker/|lightkeeper/|tests/(worker/|[^/]*\.py$)|\.github/)'; then
+            worker=false
+          fi
+          echo "worker=$worker" | tee -a "$GITHUB_OUTPUT"
+      - name: The Python is no newer than 3.9
+        run: python3 -m compileall -q queue_service worker lightkeeper tools tests examples
+      - name: Page tests
+        working-directory: ui
+        run: node --test
+      - name: Python tests, all but the worker's
+        run: python3 tests/run_shard.py --group quick
+
+  worker:
+    needs: quick
+    if: needs.quick.outputs.worker == 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        part: ["1/3", "2/3", "3/3"]
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.9"
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "22"
+      - run: python3 tests/run_shard.py --group worker --shard ${{ matrix.part }}
+
+  # The one check to require before a merge. A required job that is skipped would hold a pull request up for ever, so
+  # this one always runs, and passes when the others passed or had nothing to do.
+  tests:
+    needs: [quick, worker]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - env:
+          QUICK: ${{ needs.quick.result }}
+          WORKER: ${{ needs.worker.result }}
+        run: |
+          echo "quick: $QUICK, worker: $WORKER"
+          [ "$QUICK" = success ] && { [ "$WORKER" = success ] || [ "$WORKER" = skipped ]; }

@@ -1,0 +1,57 @@
+# Yours, not everyone's: docs/public-and-private.md says where each of these goes instead.
+# Ignoring is only the second net. `python3 tools/boundary.py` refuses them too.
+.env
+.env.*
+!.env.example
+*.env
+*.env.*
+.envrc*
+!*.env.example
+settings*.json
+*settings.json
+*settings*.json.*
+!settings.example.json
+/settings/
+# private/ is for a private copy of this repository (docs/public-and-private.md) and is never in the public one. The
+# entries are ignored, not the folder, so that a private/.gitignore with `!*` can take them back in a private copy.
+/private/*
+/*/**/private/
+private-words*
+state/
+.lightkeeper/
+machine.json
+identity.json
+*.sqlite3
+*.sqlite3-*
+*.db
+*.sock
+*.log
+*.jsonl
+!tests/**/*.jsonl
+*.pem
+*.key
+
+# Notes and settings for your own coding agents
+CLAUDE.local.md
+.claude/settings.local.json
+.mcp.json
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+
+# Node and build results
+node_modules/
+build/
+dist/
+
+# Agent run worktrees
+.worktrees/
+
+# Caches and systems
+.cache/
+.DS_Store
+Thumbs.db

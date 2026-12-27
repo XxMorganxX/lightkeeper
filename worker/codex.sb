@@ -1,0 +1,31 @@
+;; What Codex may do on this machine. It answers a question; it needs no program, no
+;; file of the owner's and nowhere to write but its own folder. Paths come in as parameters.
+(version 1)
+(allow default)
+
+;; No shell and no helper: only Codex itself starts.
+(deny process-exec*)
+(allow process-exec* (literal (param "BIN")))
+
+(deny file-read-data (subpath (param "HOME")))
+(allow file-read-data (subpath (param "CODEX_HOME")) (literal (param "BIN")) (subpath (param "WORK")))
+
+;; The system's caches are here: without them macOS cannot check a certificate.
+(deny file-write*)
+(allow file-write*
+  (subpath (param "CODEX_HOME"))
+  (subpath (param "WORK"))
+  (subpath "/private/var/folders")
+  (subpath "/dev"))
+
+;; The owner's own Codex: their instructions, skills and history stay out of the prompt and unchanged.
+(deny file-read-data file-write*
+  (literal (string-append (param "CODEX_HOME") "/AGENTS.md"))
+  (literal (string-append (param "CODEX_HOME") "/history.jsonl"))
+  (subpath (string-append (param "CODEX_HOME") "/skills"))
+  (subpath (string-append (param "CODEX_HOME") "/plugins"))
+  (subpath (string-append (param "CODEX_HOME") "/memories"))
+  (subpath (string-append (param "CODEX_HOME") "/sessions")))
+
+;; Read, or its account service does not start; a question ignores it. Never changed.
+(deny file-write* (literal (string-append (param "CODEX_HOME") "/config.toml")))

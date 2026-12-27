@@ -1,0 +1,550 @@
+{
+  "//": [
+    "Every key a person may set in settings.json. Both loaders, the checks, docs/settings.md and the tests read this file.",
+    "A key is written section.key; `*` stands for a name the person chooses, whose form is in `names`.",
+    "type      text, whole, number, yes_no, one_of, list, map, object, or a name in `types`. `null` says that null is allowed: \"none\" is a value, \"as shipped\" changes nothing.",
+    "from      who may set it on a machine that joined another: `own` that machine, `host` the host, `both` each of them, `here` nobody, because only the host reads it.",
+    "to        where it goes, as part:key.key in that part's own config. `isolation` is worker/isolation.json. `to_templates` is the same for text that is filled in with str.format.",
+    "rule      replace (when none is given), add, keep, least, most or append. They are explained in docs/settings.md.",
+    "times     the shipped value is in a smaller unit.",
+    "Isolation is not kept by this file alone: strictness.py checks the result again and does not read it."
+  ],
+  "file": "settings.json",
+  "version": 1,
+  "limits": {"settings_file_bytes": 262144, "text_file_bytes": 65536, "shown_chars": 80},
+  "text_file": {"pattern": "(?:[A-Za-z0-9_][A-Za-z0-9 _.-]*/)*[A-Za-z0-9_][A-Za-z0-9 _.-]*\\.(?:md|txt)", "max": 200},
+  "text": "[^\\x00-\\x08\\x0b-\\x1f\\x7f-\\x9f\\u200b\\u200e\\u200f\\u2028\\u2029\\u202a-\\u202e\\u2066-\\u2069\\ufeff]*",
+  "looks_like_a_key": [
+    "(?<![A-Za-z0-9])lk_[0-9a-f]{64}",
+    "(?<![A-Za-z0-9])gh[pousr]_[A-Za-z0-9]{20,}",
+    "(?<![A-Za-z0-9])github_pat_[A-Za-z0-9_]{20,}",
+    "(?<![A-Za-z0-9])sk-[A-Za-z0-9_-]{20,}",
+    "(?<![A-Za-z0-9])xox[abeoprs]-[A-Za-z0-9-]{10,}",
+    "(?<![A-Za-z0-9])AKIA[0-9A-Z]{16}",
+    "(?<![A-Za-z0-9])AIza[A-Za-z0-9_-]{30,}",
+    "-----BEGIN [A-Z ]*PRIVATE KEY-----"
+  ],
+  "owners_rules_heading": [
+    "## The owner's own rules",
+    "",
+    "They never widen what you may do."
+  ],
+  "refused": {
+    "service.host": "only_this_machine",
+    "service.bind": "only_this_machine",
+    "service.address": "only_this_machine",
+    "service.listen": "only_this_machine",
+    "service.url": "only_this_machine",
+    "page.host": "only_this_machine",
+    "page.bind": "only_this_machine",
+    "page.address": "only_this_machine",
+    "page.listen": "only_this_machine",
+    "page.url": "only_this_machine",
+    "sources": "sources_use_keys",
+    "keys": "no_keys_here",
+    "tokens": "no_keys_here"
+  },
+  "refused_values": {
+    "triage.mode": {"act": "act_needs_your_press"}
+  },
+  "names": {"machines": "machine", "projects": "project"},
+  "sections": {
+    "owner": "About you.",
+    "service": "The queue and the record, on the host.",
+    "page": "The page on this machine.",
+    "machine_order": "Which machine comes first.",
+    "machines": "Your machines, by the name each has in Lightkeeper. One machine needs one entry.",
+    "projects": "Your projects, as owner/name, or as a folder's name when there is no repository on GitHub.",
+    "models": "Which Claude model does what. A short name such as opus always means the newest one.",
+    "limits": "How much, and how long.",
+    "isolation": "What agents may not do. These keys can only take away from what the app allows, never add to it. On a joined machine both its own file and the host's count, and the strictest wins.",
+    "triage": "A model that judges new tasks. Off unless you turn it on, and it never accepts a result.",
+    "prompts": "Your own rules, put after the app's own words.",
+    "scouts": "Agents that read a project and propose tasks.",
+    "verified_runs": "Coding jobs that are checked at each step.",
+    "delivery": "What accepting a result does by default.",
+    "films": "Short films that explain a task. Off unless you turn them on, and macOS only.",
+    "notes": "A notes server of your own.",
+    "diagnostics": "Help with what went wrong on a page."
+  },
+  "types": {
+    "machine": {"pattern": "[a-z0-9][a-z0-9_-]*", "max": 40, "must": "a machine's name: small letters, digits, - and _, starting with a letter or a digit"},
+    "repo": {"pattern": "(?!.*\\.\\.)[A-Za-z0-9_][A-Za-z0-9_.-]*/(?:[A-Za-z0-9_]|\\.[A-Za-z0-9_-])[A-Za-z0-9_.-]*", "max": 140, "must": "a repository as owner/name, such as octo/demo", "any_case": true},
+    "repo_or_all": {"pattern": "\\*|(?!.*\\.\\.)[A-Za-z0-9_][A-Za-z0-9_.-]*/(?:[A-Za-z0-9_]|\\.[A-Za-z0-9_-])[A-Za-z0-9_.-]*", "max": 140, "must": "a repository as owner/name, such as octo/demo, or \"*\" for all of them", "any_case": true},
+    "project": {"pattern": "(?!.*\\.\\.)(?:[A-Za-z0-9_][A-Za-z0-9_.-]*/(?:[A-Za-z0-9_]|\\.[A-Za-z0-9_-])[A-Za-z0-9_.-]*|[A-Za-z0-9_][A-Za-z0-9 _.-]*)", "max": 140, "must": "a repository as owner/name, such as octo/demo, or the name of a folder", "any_case": true},
+    "path": {"pattern": "(?!.*/\\.{1,2}(?:/|$))(?:~/|/)[^/*?\\[\\]{}()!\\\\\\x00-\\x1f\\x7f-\\x9f\\u200b\\u200e\\u200f\\u2028\\u2029\\u202a-\\u202e\\u2066-\\u2069\\ufeff][^*?\\[\\]{}()!\\\\\\x00-\\x1f\\x7f-\\x9f\\u200b\\u200e\\u200f\\u2028\\u2029\\u202a-\\u202e\\u2066-\\u2069\\ufeff]*", "max": 300, "must": "a whole path such as /srv/code or ~/code, not / or ~ itself, and without * ? [ ] { } ( ) ! \\ in it (agents could not be kept out of such a path)"},
+    "program": {"pattern": "(?!.*/\\.{1,2}(?:/|$))(?:~/|/)[^/*?\\[\\]{}()!\\\\\\x00-\\x1f\\x7f-\\x9f\\u200b\\u200e\\u200f\\u2028\\u2029\\u202a-\\u202e\\u2066-\\u2069\\ufeff][^*?\\[\\]{}()!\\\\\\x00-\\x1f\\x7f-\\x9f\\u200b\\u200e\\u200f\\u2028\\u2029\\u202a-\\u202e\\u2066-\\u2069\\ufeff]*", "max": 300, "must": "the whole path of a program, such as /usr/local/bin/gh"},
+    "folder_name": {"pattern": "(?!\\.{1,2}$)[^/\\x00-\\x1f\\x7f-\\x9f\\u200b\\u200e\\u200f\\u2028\\u2029\\u202a-\\u202e\\u2066-\\u2069\\ufeff]+", "max": 100, "must": "the name of a folder, without a /"},
+    "line": {"pattern": "[^\\x00-\\x1f\\x7f-\\x9f\\u200b\\u200e\\u200f\\u2028\\u2029\\u202a-\\u202e\\u2066-\\u2069\\ufeff]+", "max": 500, "must": "one line of text"},
+    "person": {"pattern": "[^<>\\x00-\\x1f\\x7f-\\x9f\\u200b\\u200e\\u200f\\u2028\\u2029\\u202a-\\u202e\\u2066-\\u2069\\ufeff]+", "max": 100, "must": "a name, on one line and without < or >"},
+    "email": {"pattern": "[^\\s<>@\\x00-\\x1f\\x7f-\\x9f\\u200b\\u200e\\u200f\\u2028\\u2029\\u202a-\\u202e\\u2066-\\u2069\\ufeff]+@[^\\s<>@\\x00-\\x1f\\x7f-\\x9f\\u200b\\u200e\\u200f\\u2028\\u2029\\u202a-\\u202e\\u2066-\\u2069\\ufeff]+", "max": 200, "must": "an email address"},
+    "model": {"pattern": "[A-Za-z0-9][A-Za-z0-9._:@/\\[\\]-]*", "max": 100, "must": "a model that Claude Code knows, such as opus or sonnet"},
+    "ssh_host": {"pattern": "[A-Za-z0-9_][A-Za-z0-9_.@:-]*", "max": 200, "must": "one word that ssh understands, such as buildbox or you@buildbox.example.com (a port, a key or a jump host goes into ~/.ssh/config)"},
+    "command": {"pattern": "[a-z0-9][a-z0-9._+-]*", "max": 64, "must": "the plain name of a command in small letters, such as terraform"},
+    "subcommand": {"pattern": "[a-z0-9][a-z0-9._:-]*(?: [a-z0-9][a-z0-9._:-]*)*", "max": 100, "must": "the words after the command in small letters, such as apply or workspace delete"},
+    "network_host": {"pattern": "[a-z0-9][a-z0-9.-]*", "max": 253, "must": "the name of a host in small letters, such as pypi.org"},
+    "tool": {"pattern": "[A-Z][A-Za-z]*", "max": 40, "must": "the name of a tool, such as Bash"},
+    "secret_name": {"pattern": "[^/\\x00-\\x1f\\x7f-\\x9f\\u200b\\u200e\\u200f\\u2028\\u2029\\u202a-\\u202e\\u2066-\\u2069\\ufeff]+", "max": 100, "must": "a file name, which may have a * in it, such as *.vault"},
+    "repo_path": {"pattern": "(?!(?:.*/)?\\.{1,2}(?:/|$))[^/\\x00-\\x1f\\x7f-\\x9f\\u200b\\u200e\\u200f\\u2028\\u2029\\u202a-\\u202e\\u2066-\\u2069\\ufeff][^\\x00-\\x1f\\x7f-\\x9f\\u200b\\u200e\\u200f\\u2028\\u2029\\u202a-\\u202e\\u2066-\\u2069\\ufeff]*", "max": 200, "must": "a path inside a repository, such as deploy/ or Makefile"},
+    "notes_server": {"pattern": "[a-z0-9][a-z0-9-]*", "max": 40, "must": "the name you gave the server in Claude Code: small letters, digits and -"},
+    "notes_tool": {"pattern": "[A-Za-z0-9_-]+", "max": 64, "must": "the name of one of the server's tools"},
+    "bundle_id": {"pattern": "[A-Za-z0-9-]+(?:\\.[A-Za-z0-9-]+)+", "max": 100, "must": "a macOS bundle id, such as local.lightkeeper.app"},
+    "github_owner": {"pattern": "[A-Za-z0-9][A-Za-z0-9-]*", "max": 39, "must": "an owner on GitHub, such as octo-corp", "any_case": true}
+  },
+  "keys": {
+    "owner.direction": {
+      "type": "text", "from": "host", "max": 4000, "to": ["worker:owner_direction"],
+      "default": "",
+      "example": {"file": "prompts/direction.md"},
+      "help": "What your work is for and what matters most now. Scouts judge their proposals by it. Never given to an agent whose work can be published."
+    },
+    "owner.about": {
+      "type": "text", "from": "host", "max": 1000, "to": ["worker:owner_about"],
+      "default": "Knows software. Say what happens and why it matters, in plain words.",
+      "example": "Knows software well. Wants what happens and why, not line by line.",
+      "help": "How you like things explained. Used only where the answer stays in the app: discussions, films and Task Lake."
+    },
+    "service.port": {
+      "type": "whole", "from": "here", "null": "none", "min": 1024, "max": 65535, "to": ["service:port", "ui:service_port"],
+      "default": 8747,
+      "example": 8750,
+      "help": "The port on this machine where your own other software reaches Lightkeeper. null opens no port, and only Lightkeeper's own parts can reach the service."
+    },
+    "service.merge_method": {
+      "type": "one_of", "from": "here", "options": ["squash", "merge", "rebase"], "to": ["service:merge_method"],
+      "default": "squash",
+      "example": "rebase",
+      "help": "How GitHub merges a pull request when you say merge."
+    },
+    "service.keep_copy_of_record_in": {
+      "type": "path", "from": "here", "null": "none", "to": ["service:decisions.archive.path"],
+      "default": null,
+      "example": "/srv/backup/lightkeeper",
+      "help": "A folder on another disk that gets a copy of the decision record. Nothing is written while that disk is not there. null keeps no copy."
+    },
+    "page.port": {
+      "type": "whole", "from": "own", "min": 1024, "max": 65535, "to": ["ui:ui_port"],
+      "default": 8748,
+      "example": 8751,
+      "help": "The port on this machine where the page is."
+    },
+    "page.draw_plans": {
+      "type": "yes_no", "from": "here", "to": ["research:visual_reports.enabled"],
+      "default": false,
+      "example": true,
+      "help": "Have Claude draw each research plan: a picture for each run and its text in plainer words. One model call for each plan, on your Claude sign-in."
+    },
+    "page.bundle_id": {
+      "type": "bundle_id", "from": "own", "null": "as shipped", "to": ["ui:app.bundle_id"],
+      "default": null,
+      "example": "local.lightkeeper.app",
+      "help": "The macOS bundle id of the desktop app, if you build one. macOS asks about notifications again when it changes."
+    },
+    "machine_order": {
+      "type": "list", "from": "here", "max_items": 50, "items": {"type": "machine"}, "to": ["service:machine_preference"],
+      "default": [],
+      "example": ["buildbox", "desk"],
+      "help": "Which machine takes a job first when more than one can. Empty: whichever asks first."
+    },
+    "machines.*.folders": {
+      "type": "list", "from": "own", "max_items": 50, "items": {"type": "path"},
+      "default": [],
+      "example": ["~/code"],
+      "help": "The folders that hold your code on this machine. Lightkeeper finds the repositories in them. Agents may never look in them: each works on a copy."
+    },
+    "machines.*.skip": {
+      "type": "list", "from": "own", "max_items": 200, "items": {"type": "folder_name"},
+      "default": [],
+      "example": ["old-stuff"],
+      "help": "Folders in there to leave alone, by name."
+    },
+    "machines.*.sessions_at_once": {
+      "type": "whole", "from": "own", "min": 1, "max": 1000,
+      "default": 2,
+      "example": 4,
+      "help": "How many agents may work on this machine at the same time."
+    },
+    "machines.*.setup_commands": {
+      "type": "map", "from": "own", "max_items": 200, "names": "repo", "values": {"type": "line", "max": 2000},
+      "default": {},
+      "example": {"octo/demo": "npm ci"},
+      "help": "For each repository, a command that makes a fresh copy ready to work in. It runs OUTSIDE the sandbox, as you."
+    },
+    "machines.*.git_identity": {
+      "type": "object", "from": "own", "null": "none",
+      "fields": {
+        "name": {"type": "person", "required": true},
+        "email": {"type": "email", "required": true}
+      },
+      "default": null,
+      "example": {"name": "You", "email": "you@example.com"},
+      "help": "The name and address on commits made here. null: what git says in your own copy of the repository."
+    },
+    "machines.*.programs": {
+      "type": "object", "from": "own",
+      "fields": {
+        "python": {"type": "program"},
+        "git": {"type": "program"},
+        "claude": {"type": "program"},
+        "gh": {"type": "program"},
+        "codex": {"type": "program"},
+        "ffmpeg": {"type": "program"},
+        "node": {"type": "program"}
+      },
+      "default": {},
+      "example": {"gh": "/usr/local/bin/gh"},
+      "help": "Where a program is, when Lightkeeper does not find it by itself."
+    },
+    "machines.*.notes_folder": {
+      "type": "path", "from": "own", "null": "none",
+      "default": null,
+      "example": "~/notes",
+      "help": "A folder of notes that a task may name a file from. Lightkeeper copies the file for that one run."
+    },
+    "machines.*.ssh": {
+      "type": "ssh_host", "from": "own", "null": "none",
+      "default": null,
+      "example": "buildbox",
+      "help": "How this host reaches the machine. Leave it out for the host itself and for machines that joined by themselves."
+    },
+    "machines.*.ssh_check": {
+      "type": "list", "from": "own", "max_items": 50, "items": {"type": "line"},
+      "default": [],
+      "example": ["/usr/bin/true"],
+      "help": "A command, word by word, to run before each ssh. ssh is tried only when it succeeds."
+    },
+    "machines.*.lightkeeper_dir": {
+      "type": "path", "from": "own",
+      "default": "~/.lightkeeper",
+      "example": "~/.lightkeeper-two",
+      "help": "Lightkeeper's own folder on that machine."
+    },
+    "projects.*.fork": {
+      "type": "repo", "from": "here", "null": "none", "to": ["service:forks"],
+      "default": null,
+      "example": "forker/demo",
+      "help": "Push to this repository and open the pull request from it, when you may not push to the project itself."
+    },
+    "projects.*.work_branch": {
+      "type": "object", "from": "here", "null": "none", "lower": true, "to": ["service:base_branches"],
+      "fields": {
+        "branch": {"type": "line", "required": true},
+        "never": {"type": "list", "items": {"type": "line"}, "max_items": 20}
+      },
+      "default": null,
+      "example": {"branch": "stage", "never": ["main"]},
+      "help": "The branch this project's work goes into. A task that names no branch, or one listed in `never`, is built from and merged into this one."
+    },
+    "projects.*.scouts": {
+      "type": "object", "from": "here", "null": "none", "lower": true, "to": ["service:scouts.project_starts"],
+      "fields": {
+        "level": {"type": "one_of", "options": ["weekly", "monthly", "off"], "required": true},
+        "intentions": {"type": "list", "items": {"type": "one_of", "options": ["fault_tolerance", "error_handling", "security", "optimization", "efficiency", "user_flow", "aesthetic"]}, "max_items": 7},
+        "why": {"type": "line"}
+      },
+      "default": null,
+      "example": {"level": "weekly", "intentions": ["security"], "why": "People depend on it every day."},
+      "help": "What scout is suggested for this project: how often, for what, and why. `weekly` is every seven days since its last look, and also when something happens there; `monthly` is every 30 days, and after a failed run. It cannot name a day or an hour. Nothing runs until you press on the page, and a project that already has a level there keeps it."
+    },
+    "models.coding": {
+      "type": "model", "from": "host", "to": ["worker:model"],
+      "default": "sonnet",
+      "example": "opus",
+      "help": "The model for the agent that does a job."
+    },
+    "models.fix": {
+      "type": "model", "from": "host", "to": ["worker:fix_model"],
+      "default": "sonnet",
+      "example": "opus",
+      "help": "The model for the agent that repairs pull requests."
+    },
+    "models.plan_check": {
+      "type": "model", "from": "host", "to": ["worker:check_model"],
+      "default": "sonnet",
+      "example": "opus",
+      "help": "The model for the agent that checks finished work against its plan."
+    },
+    "models.research": {
+      "type": "model", "from": "host", "to": ["worker:research_model"],
+      "default": "sonnet",
+      "example": "opus",
+      "help": "The model for the agent that researches and writes a plan."
+    },
+    "models.check_before_run": {
+      "type": "model", "from": "here", "to": ["service:preflight_model"],
+      "default": "opus",
+      "example": "sonnet",
+      "help": "The model for the check of a job before any agent starts on it. Without this model on your Claude plan, no coding job starts."
+    },
+    "models.triage": {
+      "type": "model", "from": "here", "to": ["triage:classifier.model"],
+      "default": "opus",
+      "example": "sonnet",
+      "help": "The model for triage, when it is on."
+    },
+    "models.proposer": {
+      "type": "model", "from": "here", "to": ["research:proposer.model.model"],
+      "default": "sonnet",
+      "example": "opus",
+      "help": "The model for proposing which tasks to research together."
+    },
+    "models.plan_page": {
+      "type": "model", "from": "here", "to": ["research:visual_reports.model"],
+      "default": "sonnet",
+      "example": "opus",
+      "help": "The model for drawing a plan as a page."
+    },
+    "models.discussion": {
+      "type": "model", "from": "here", "to": ["service:discussions.model"],
+      "default": "opus",
+      "example": "sonnet",
+      "help": "The model for talking about a task or a project."
+    },
+    "models.dump_sort": {
+      "type": "model", "from": "here", "to": ["service:task_lake.models.sort"],
+      "default": "sonnet",
+      "example": "opus",
+      "help": "The model for finding the ideas in a brain dump."
+    },
+    "models.dump_research": {
+      "type": "model", "from": "here", "to": ["service:task_lake.models.research"],
+      "default": "sonnet",
+      "example": "opus",
+      "help": "The model for looking into a small idea."
+    },
+    "models.dump_survey": {
+      "type": "model", "from": "here", "to": ["service:task_lake.models.survey"],
+      "default": "opus",
+      "example": "sonnet",
+      "help": "The model for looking into a large idea."
+    },
+    "models.explain_failures": {
+      "type": "model", "from": "here", "to": ["ui:action_diagnostics.model"],
+      "default": "sonnet",
+      "example": "opus",
+      "help": "The model that says why a press failed, when `diagnostics.explain_failures` is on."
+    },
+    "limits.turn_minutes": {
+      "type": "whole", "from": "host", "min": 5, "max": 480, "times": 60, "to": ["worker:turn_timeout_seconds", "worker:fix_turn_timeout_seconds", "worker:check_turn_timeout_seconds"],
+      "default": 60,
+      "example": 90,
+      "help": "The longest one turn of a coding, fixing or checking agent may take."
+    },
+    "limits.research_minutes": {
+      "type": "whole", "from": "host", "min": 5, "max": 480, "times": 60, "to": ["worker:research_turn_timeout_seconds"],
+      "default": 40,
+      "example": 60,
+      "help": "The longest one turn of research may take."
+    },
+    "limits.run_dollars": {
+      "type": "whole", "from": "both", "joined": "least", "min": 1, "max": 1000, "to": ["service:graph.max_cost_usd", "worker:graph_cost_limit_usd"],
+      "default": 10,
+      "example": 5,
+      "help": "No further step of a run starts once it has cost this many dollars, as Claude Code counts them. A machine that joined may set less for itself, never more."
+    },
+    "limits.login_check_minutes": {
+      "type": "whole", "from": "host", "min": 5, "max": 1440, "times": 60, "to": ["worker:claude_logins.ready_for_seconds"],
+      "default": 60,
+      "example": 240,
+      "help": "How long a Claude login that worked is taken to work still, before one more word is asked of it. Nothing is asked while the machine may take no work."
+    },
+    "limits.research_runs_per_day": {
+      "type": "whole", "from": "here", "min": 0, "max": 100, "to": ["service:research_auto_daily_max"],
+      "default": 3,
+      "example": 1,
+      "help": "How many pieces of research may start by themselves in a day."
+    },
+    "limits.discussion_turns_per_day": {
+      "type": "whole", "from": "here", "min": 0, "max": 5000, "to": ["service:discussions.turns_daily_max"],
+      "default": 200,
+      "example": 50,
+      "help": "How many answers discussions may give in a day."
+    },
+    "limits.dumps_per_day": {
+      "type": "whole", "from": "here", "min": 0, "max": 1000, "to": ["service:task_lake.dumps_daily_max"],
+      "default": 40,
+      "example": 10,
+      "help": "How many brain dumps may be sorted in a day."
+    },
+    "limits.memory_free_percent": {
+      "type": "whole", "from": "host", "min": 5, "max": 90, "to": ["worker:room.memory_free_percent_min"],
+      "default": 20,
+      "example": 30,
+      "help": "A machine takes no new work with less of its memory free than this."
+    },
+    "limits.disk_free_gb": {
+      "type": "whole", "from": "host", "min": 1, "max": 10000, "to": ["worker:room.disk_free_gb_min"],
+      "default": 10,
+      "example": 25,
+      "help": "A machine takes no new work with less disk free than this, in GB."
+    },
+    "isolation.deny_read": {
+      "type": "list", "rule": "add", "from": "both", "max_items": 200, "items": {"type": "path"}, "to": ["isolation:denied_read_paths"],
+      "default": [],
+      "example": ["~/finance"],
+      "help": "More files and folders that no agent may read."
+    },
+    "isolation.allow_domains": {
+      "type": "list", "rule": "keep", "from": "both", "null": "as shipped", "max_items": 200, "items": {"type": "network_host"}, "things": "hosts", "to": ["isolation:allowed_domains"],
+      "default": null,
+      "example": ["pypi.org", "files.pythonhosted.org"],
+      "help": "The only hosts an agent may reach. Each must be one the app allows; [] closes the network. null: all that the app allows."
+    },
+    "isolation.block_commands": {
+      "type": "list", "rule": "add", "from": "both", "max_items": 200, "items": {"type": "command"}, "to": ["isolation:bash_blocklist.commands"],
+      "default": [],
+      "example": ["terraform"],
+      "help": "More commands an agent may not run."
+    },
+    "isolation.block_subcommands": {
+      "type": "map", "rule": "add", "from": "both", "max_items": 100, "names": "command", "values": {"type": "list", "items": {"type": "subcommand"}, "max_items": 100}, "to": ["isolation:bash_blocklist.subcommands"],
+      "default": {},
+      "example": {"npm": ["run deploy"]},
+      "help": "For a command that agents may run, the parts of it they may not."
+    },
+    "isolation.secret_names": {
+      "type": "list", "rule": "add", "from": "both", "max_items": 200, "items": {"type": "secret_name"}, "to": ["worker:source_secret_names"],
+      "default": [],
+      "example": ["*.vault"],
+      "help": "More file names that are secrets. Such files are never copied to where an agent can read."
+    },
+    "isolation.ci_paths": {
+      "type": "list", "rule": "add", "from": "both", "max_items": 200, "items": {"type": "repo_path"}, "to": ["worker:ci_protected_paths"],
+      "default": [],
+      "example": ["deploy/"],
+      "help": "More paths in a repository that an agent's work may not change, beside those of the usual build services."
+    },
+    "isolation.sandbox_tools": {
+      "type": "list", "rule": "keep", "from": "both", "null": "as shipped", "max_items": 20, "items": {"type": "tool"}, "things": "tools", "must_keep": "Read", "to": ["isolation:work_tools"],
+      "default": null,
+      "example": ["Read", "Edit", "Write", "Glob", "Grep"],
+      "help": "The only tools a coding agent has. Read must stay. Without Bash it cannot run tests. null: all that the app gives."
+    },
+    "triage.mode": {
+      "type": "one_of", "from": "here", "options": ["off", "shadow"], "to": ["service:triage_default_mode"],
+      "default": "off",
+      "example": "shadow",
+      "help": "off calls no model. shadow says what it would start and starts nothing. Letting it start work takes your own press on the page."
+    },
+    "triage.starts_per_day": {
+      "type": "whole", "from": "here", "null": "none", "min": 0, "max": 50, "to": ["service:triage_release_daily_max"],
+      "default": 5,
+      "example": 3,
+      "help": "How many jobs triage may start in a day, once you let it. 0 starts none. null sets no limit."
+    },
+    "triage.checks_per_day": {
+      "type": "whole", "from": "here", "min": 0, "max": 100, "to": ["service:task_checks.daily_max"],
+      "default": 12,
+      "example": 6,
+      "help": "How many waiting tasks are read against the code in a day, while triage shadows or acts. Each is a session on your plan. 0 checks none."
+    },
+    "triage.min_confidence": {
+      "type": "number", "rule": "most", "from": "here", "min": 0, "max": 1, "to": ["triage:min_confidence"],
+      "default": 0.8,
+      "example": 0.9,
+      "help": "How sure the model must be, from 0 to 1."
+    },
+    "triage.sizes": {
+      "type": "list", "rule": "keep", "from": "here", "min_items": 1, "max_items": 3, "items": {"type": "one_of", "options": ["small", "medium", "large"]}, "things": "sizes", "to": ["triage:run_sizes"],
+      "default": ["small", "medium"],
+      "example": ["small"],
+      "help": "The sizes of job that triage may start."
+    },
+    "triage.rules": {
+      "type": "list", "rule": "append", "from": "here", "max_items": 50, "items": {"type": "line"}, "to": ["triage:system_prompt"],
+      "default": [],
+      "example": ["Ask when it sends or posts a message."],
+      "help": "Your own rules for what triage must leave to you, one line each."
+    },
+    "prompts.coding.append": {
+      "type": "text", "rule": "append", "from": "host", "max": 4000, "to_templates": ["worker:work_order_template", "worker:feedback_template", "worker:fix_work_order_template"],
+      "default": "",
+      "example": {"file": "prompts/coding.md"},
+      "help": "Your own rules for agents that write code. An agent may repeat it in a commit or a pull request, so put nothing private in it. They cannot allow anything."
+    },
+    "prompts.research.append": {
+      "type": "text", "rule": "append", "from": "host", "max": 4000, "to_templates": ["worker:research_work_order_template"],
+      "default": "",
+      "example": "Name the two best other ways.",
+      "help": "Your own rules for agents that research and write a plan. They cannot allow anything."
+    },
+    "prompts.scouts.append": {
+      "type": "text", "rule": "append", "from": "host", "max": 4000, "to_templates": ["worker:scout_system_template", "worker:scout_look_template"],
+      "default": "",
+      "example": "Leave the look of the page alone.",
+      "help": "Your own rules for scouts. They cannot allow anything."
+    },
+    "prompts.discussion.append": {
+      "type": "text", "rule": "append", "from": "host", "max": 4000, "to": ["worker:discussions.system"],
+      "default": "",
+      "example": "Short answers first.",
+      "help": "Your own rules for the agent you discuss a task or a project with. They cannot allow anything."
+    },
+    "prompts.film.append": {
+      "type": "text", "rule": "append", "from": "host", "max": 4000, "to_templates": ["worker:film_prompt", "worker:film_plan_prompt"],
+      "default": "",
+      "example": "No jokes.",
+      "help": "Your own rules for the agent that writes a film's script. They cannot allow anything."
+    },
+    "scouts.presets": {
+      "type": "list", "rule": "add", "from": "own", "max_items": 20, "items": {"type": "object", "fields": {"name": {"type": "line", "max": 60, "required": true}, "by_project": {"type": "yes_no"}, "machine": {"type": "machine"}, "path": {"type": "path"}, "exclude": {"type": "list", "items": {"type": "folder_name"}, "max_items": 40}, "model": {"type": "model"}, "every_hours": {"type": "whole", "min": 1, "max": 720}, "projects_max": {"type": "whole", "min": 1, "max": 5}, "active_days": {"type": "whole", "min": 1, "max": 90}, "tasks_max": {"type": "whole", "min": 1, "max": 5}, "scouts_max": {"type": "whole", "min": 1, "max": 4}, "film": {"type": "yes_no"}, "request": {"type": "text", "max": 4000, "required": true}, "system_prompt": {"type": "text", "max": 8000, "required": true}}}, "same_by": "name", "to": ["ui:page.scout_presets"],
+      "default": [],
+      "example": [{"name": "Docs keeper", "by_project": true, "model": "sonnet", "projects_max": 1, "active_days": 14, "tasks_max": 2, "request": "Which instructions no longer match the code?", "system_prompt": "You look for documents that are no longer true."}],
+      "help": "Your own ready-made scouts, offered beside the app's when you add one. The same name replaces the app's."
+    },
+    "verified_runs.repos": {
+      "type": "list", "from": "here", "max_items": 200, "items": {"type": "repo_or_all"}, "alone": "*", "to": ["service:graph.repos"],
+      "default": ["*"],
+      "example": ["octo/demo"],
+      "help": "The repositories where a coding job goes step by step and is checked at each step. [\"*\"] is all of them."
+    },
+    "delivery.default_how": {
+      "type": "one_of", "from": "here", "null": "none", "options": ["branch", "pull_request", "merge"], "to": ["service:delivery.default_how"],
+      "default": null,
+      "example": "pull_request",
+      "help": "Which button is chosen beforehand when you accept a result. You still press it."
+    },
+    "delivery.repos": {
+      "type": "map", "from": "here", "max_items": 200, "names": "repo", "values": {"type": "one_of", "options": ["branch", "pull_request", "merge"]}, "to": ["service:delivery.repos"],
+      "default": {},
+      "example": {"octo/demo": "branch"},
+      "help": "The same for single repositories."
+    },
+    "films.on": {
+      "type": "yes_no", "from": "host", "to": ["worker:films_on"],
+      "default": false,
+      "example": true,
+      "help": "Make short films that explain tasks and plans. A film sends the task's text to OpenAI, through Codex, before you decide on it."
+    },
+    "films.voice": {
+      "type": "line", "from": "host", "null": "none", "max": 60, "to": ["worker:film_voice"],
+      "default": null,
+      "example": "Samantha",
+      "help": "The macOS voice that reads them. null: the system's own."
+    },
+    "films.never_send": {
+      "type": "list", "rule": "add", "from": "host", "max_items": 100, "items": {"type": "github_owner"}, "to": ["worker:film_skip_owners"],
+      "default": [],
+      "example": ["octo-corp"],
+      "help": "Owners on GitHub whose tasks never become a film."
+    },
+    "notes": {
+      "type": "object", "from": "host", "null": "none", "to": ["worker:notes"],
+      "fields": {
+        "server": {"type": "notes_server", "required": true},
+        "tools": {"type": "list", "items": {"type": "notes_tool"}, "min_items": 1, "max_items": 20, "required": true},
+        "hide_tools": {"type": "list", "items": {"type": "notes_tool"}, "max_items": 100, "default": []},
+        "guidance": {"type": "text", "max": 2000, "default": ""}
+      },
+      "default": null,
+      "example": {"server": "notes", "tools": ["search", "read"], "hide_tools": ["write"], "guidance": "Search for the project's name first."},
+      "help": "A notes server that agents may search, which you have already added to Claude Code under this name. Lightkeeper cannot prove that a tool only reads, so list only tools that do. What an agent searches for reaches that server. null: none."
+    },
+    "diagnostics.explain_failures": {
+      "type": "yes_no", "from": "here", "to": ["ui:action_diagnostics.enabled"],
+      "default": false,
+      "example": true,
+      "help": "When a press of yours fails, a session on your plan says in plain words why. Off unless you turn it on."
+    }
+  }
+}

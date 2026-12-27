@@ -1,0 +1,3 @@
+- Write the test first, and say in the summary what it showed.
+- Use what the project already has before you add a dependency.
+- Put nothing in a commit message that would not help somebody who reads it in a year.

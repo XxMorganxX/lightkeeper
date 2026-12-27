@@ -1,0 +1,69 @@
+{
+  "settings": {
+    "model": "opus",
+    "turns_daily_max": 200,
+    "lease_seconds": 60,
+    "listening_seconds": 30,
+    "idle_hours": 12,
+    "discussions_shown": 60,
+    "history_max_chars": 60000,
+    "repo_jobs_shown": 40,
+    "repo_jobs_days": 60,
+    "limits": {
+      "title_max": 200,
+      "about_max": 24000,
+      "plan_about_max": 80000,
+      "question_max": 8000,
+      "answer_max": 20000,
+      "detail_max": 600,
+      "suggested_max": 5,
+      "details_per_job_max": 20,
+      "doing_max": 200,
+      "note_max": 500,
+      "model_max": 60
+    },
+    "lease_note": "The machine stopped answering. Ask again.",
+    "stop_note": "Stopped.",
+    "plan_run": "=== Run {number} of {count} ===\n\n{order}",
+    "plan_cut": "\n\n[The plan is longer than this. The rest is left out here.]",
+    "order_part": "\n\n## Settled with the owner\n\nThe owner talked this through before sending it and picked these points. Where one differs from the order above, it wins. If one rules out a \"done when\" item, that item is met by leaving it out and saying so.\n\n{details}\n"
+  },
+  "event_summaries": {
+    "discussions.opened": "{actor} opened {ref} about {title}",
+    "discussions.about_changed": "{ref}: what it is about has changed",
+    "discussions.asked": "{actor} asked something in {ref}",
+    "discussions.turn_started": "{on_machine} is answering in {ref}",
+    "discussions.answered": "{ref} was answered",
+    "discussions.turn_failed": "A question in {ref} was not answered: {note}",
+    "discussions.turn_stopped": "{actor} stopped the answer in {ref}",
+    "discussions.detail_added": "{actor} wrote a detail in {ref}",
+    "discussions.detail_kept": "{actor} kept detail {detail} of {ref}",
+    "discussions.detail_dropped": "{actor} dropped detail {detail} of {ref}",
+    "discussions.closed": "{actor} closed {ref}",
+    "discussions.transcript_stored": "Transcript of an answer in {ref} stored ({bytes} bytes)"
+  },
+  "error_messages": {
+    "discussion_not_found": "No discussion has that number.",
+    "discussion_closed": "This discussion is closed. Open a new one to go on.",
+    "discussion_busy": "Claude is still answering. Wait for it, or stop it.",
+    "discussion_idle": "Nothing is being answered.",
+    "discussion_cap_reached": "{limit} questions were asked in the last 24 hours, the most Lightkeeper takes.",
+    "discussion_job_not_held": "Only a coding job that has not been released, or a plan waiting for approval, can be discussed. This one is {status}.",
+    "discussion_plan_empty": "This plan has no runs to discuss.",
+    "discussion_turn_not_found": "No turn has that id.",
+    "not_discussion_turn_owner": "This turn is not this machine's.",
+    "discussion_turn_over": "This turn is {state}: nothing more can be done with it.",
+    "discussion_record_conflict": "Something else is already stored for this turn.",
+    "details_malformed": "Details are named by number, each once, at most {limit}.",
+    "detail_not_found": "No detail has that number.",
+    "detail_not_kept": "One of the details is {state}, not picked. Look at the discussion again.",
+    "detail_not_about_this": "Those details belong to another task or project.",
+    "detail_sent": "That detail is already in a job, so it stays as it is.",
+    "details_too_long": "With the picked details the work order is too long. Pick fewer, or shorten them.",
+    "details_on_hold": "The text of this job was already checked as it stands, so details cannot be added to it. Release it without them, or cancel it and send it again.",
+    "being_discussed": "You are discussing this, so it waits for your press."
+  },
+  "refusal_reasons": {
+    "not_discussion_turn_owner": "discussion turn belongs to another machine"
+  }
+}

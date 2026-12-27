@@ -1,0 +1,23 @@
+#!/bin/sh
+# Runs Lightkeeper from this checkout; nothing needs to be installed.
+#
+# Not `python3 -m lightkeeper`: that puts the folder you are standing in first on Python's path, so a
+# `json.py` in someone else's repo would run as you. Isolated mode (-I) leaves that folder out.
+#
+# It may be run through a link in a folder on PATH, so links are followed to the checkout first. By hand,
+# because `readlink -f` is not on every macOS.
+self=$0
+while [ -L "$self" ]; do
+  to=$(readlink "$self") || exit 1
+  case $to in
+    /*) self=$to ;;
+    *) self=$(dirname "$self")/$to ;;
+  esac
+done
+# -P, or `..` after a linked folder would lead beside the link and not beside what it points to.
+here=$(CDPATH= cd -P "$(dirname "$self")/.." && pwd) || exit 1
+exec "${LIGHTKEEPER_PYTHON:-python3}" -I -c '
+import sys
+sys.path.insert(0, sys.argv.pop(1))
+from lightkeeper.control.cli import main
+sys.exit(main())' "$here" "$@"

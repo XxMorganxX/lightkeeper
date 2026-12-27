@@ -1,0 +1,20 @@
+{
+  "name": "lightkeeper-page",
+  "private": true,
+  "license": "Apache-2.0",
+  "description": "Lightkeeper's UI: a local server that forwards a fixed list of queue-service calls, a plain web app, and an Electron shell.",
+  "type": "module",
+  "main": "electron/main.js",
+  "engines": {
+    "node": ">=18.2"
+  },
+  "scripts": {
+    "start": "electron .",
+    "web": "node server.js",
+    "install-app": "sh app/install.sh",
+    "test": "node --test"
+  },
+  "devDependencies": {
+    "electron": "45.3.2"
+  }
+}

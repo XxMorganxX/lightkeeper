@@ -1,0 +1,49 @@
+name: Every system
+
+# Slow, and minutes on a Mac cost ten times as much, so this runs once a week, before a version, and by hand.
+on:
+  schedule:
+    - cron: "17 5 * * 1"
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: wide-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-latest, python: "3.13" }
+          - { os: macos-latest, python: "3.13" }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: ${{ matrix.python }}
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "22"
+      - name: Nothing private in any file
+        run: python3 -I tools/boundary.py
+      - name: Page tests
+        working-directory: ui
+        run: node --test
+      - name: Python tests
+        run: python3 tests/run_shard.py
+      - name: The real ssh path, against a private sshd
+        if: runner.os == 'Linux' && hashFiles('tests/end_to_end/test_ssh.py') != ''
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -yqq openssh-server
+          LIGHTKEEPER_TEST_SSHD=1 python3 -m unittest tests.end_to_end.test_ssh

@@ -1,0 +1,6 @@
+# What tools/boundary.py may let through, one a line, with two spaces between the parts:
+#
+#   rule  path  text  # reason
+#
+# The exact path, the exact text, and why it is no secret and no one person's own. For a picture, a size or a link the
+# text is -. Keys, private words, and settings and state files can never be allowed. Every new line needs a review.

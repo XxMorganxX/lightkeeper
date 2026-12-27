@@ -1,0 +1,15 @@
+/* Needs attention (SPEC, When something fails). */
+.attention { max-width: 980px; }
+.attention > .form-error:empty { display: none; }
+#nav-attention[data-waiting="false"]:not([aria-current]) { display: none; }
+#nav-attention[data-waiting="true"] .count { background: var(--red-wash); color: var(--red); }
+.attention-list { display: flex; flex-direction: column; margin-top: 16px; list-style: none; }
+.attention-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; gap: 8px 20px; padding: 14px 0; border-top: 1px solid var(--line-soft); }
+.attention-words { display: flex; flex-direction: column; gap: 4px; min-width: 0; overflow-wrap: anywhere; }
+.attention-head { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; }
+.attention-what { color: var(--ink); }
+.attention-why { padding-left: 10px; border-left: 2px solid var(--line-strong); color: var(--ink-2); font-size: .93em; }
+.attention-buttons { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
+@media (max-width: 760px) { .attention-row { grid-template-columns: minmax(0, 1fr); } .attention-buttons { justify-content: flex-start; } }
+.attention-reason { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; margin-top: 6px; }
+.attention-reason .field { width: min(100%, 420px); }

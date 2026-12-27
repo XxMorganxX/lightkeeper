@@ -1,0 +1,16 @@
+name: An idea
+description: Something Lightkeeper should be able to do
+body:
+  - type: textarea
+    id: need
+    attributes:
+      label: What do you want to do that you cannot do now?
+    validations:
+      required: true
+  - type: textarea
+    id: general
+    attributes:
+      label: Which part would everyone use, and which part is only yours?
+      description: >-
+        "Take tasks from any issue tracker" is for everyone. "Take tasks from our tracker" is a connector of your own, and may
+        need nothing new here. See docs/public-and-private.md.

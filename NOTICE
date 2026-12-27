@@ -1,0 +1,8 @@
+Lightkeeper
+
+This product includes fonts under the SIL Open Font License 1.1, in ui/web/fonts/:
+
+  Inter            Copyright 2016 The Inter Project Authors (https://github.com/rsms/inter)
+  JetBrains Mono   Copyright 2020 The JetBrains Mono Project Authors (https://github.com/JetBrains/JetBrainsMono)
+
+The license is in ui/web/fonts/OFL.txt. It covers the fonts only.

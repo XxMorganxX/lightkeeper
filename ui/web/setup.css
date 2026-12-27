@@ -1,0 +1,97 @@
+/* The pages about setting up: Sources, API keys, the commands on Machines, and the first steps over Today. */
+.sources, .keys { max-width: 980px; }
+.sources > .form-error:empty, .keys > .form-error:empty { display: none; }
+.setup-body { display: flex; flex-direction: column; gap: 30px; margin-top: 12px; }
+.setup-section { display: flex; flex-direction: column; gap: 10px; }
+.setup-section h2, .setup-fold h2 { font-size: 18px; font-weight: 600; letter-spacing: -.01em; }
+.setup-section > p { max-width: 760px; line-height: 1.55; }
+.setup-section > .empty, .setup-list + .empty { padding: 4px 0; }
+.setup-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; gap: 10px 24px; padding: 14px 0; border-top: 1px solid var(--line-soft); }
+.setup-words { display: flex; flex-direction: column; gap: 4px; min-width: 0; line-height: 1.5; overflow-wrap: anywhere; }
+.setup-name { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; font-size: 15px; font-weight: 500; }
+.setup-name strong { font-weight: 500; }
+.setup-buttons { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.setup-choice { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--muted); }
+.setup-choice select { width: auto; min-height: 36px; padding: 6px 10px; font-size: 13px; }
+.setup-note { max-width: 760px; padding: 10px 14px; border-radius: 10px; background: var(--well); font-size: 13px; }
+.setup-part { display: flex; flex-direction: column; gap: 10px; }
+.setup-part h3 { font-size: 15px; font-weight: 600; }
+.setup-fold > summary, .setup-way > summary { display: flex; align-items: center; gap: 8px; min-height: 40px; }
+.setup-ways { display: flex; flex-direction: column; }
+.setup-way { padding: 4px 0 10px; border-top: 1px solid var(--line-soft); }
+.setup-way > summary { flex-wrap: wrap; gap: 2px 8px; padding: 8px 0; }
+.setup-way > summary .label { flex-basis: 100%; padding-left: 18px; font-weight: 400; }
+.setup-way .setup-steps { margin: 6px 0 0 18px; }
+.setup-way > summary strong { font-size: 15px; font-weight: 500; }
+.setup-way:not([open]) { padding-bottom: 4px; }
+.setup-steps { display: flex; flex-direction: column; gap: 14px; counter-reset: step; }
+.setup-steps li { position: relative; display: flex; flex-direction: column; align-items: flex-start; gap: 8px; min-width: 0; padding-left: 30px; line-height: 1.5; counter-increment: step; }
+.setup-steps li::before { content: counter(step); position: absolute; left: 0; top: 1px; min-width: 20px; border-radius: 6px; background: var(--chip); font-size: 12px; font-weight: 600; line-height: 20px; text-align: center; font-variant-numeric: tabular-nums; }
+.copyable { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; gap: 10px; width: 100%; max-width: 760px; padding: 8px 8px 8px 14px; border-radius: 10px; background: var(--well); }
+.copyable pre { margin: 0; padding: 7px 0; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 12.5px; line-height: 1.6; }
+.copyable .button { min-height: 32px; box-shadow: none; }
+.side-group h2 a:hover { color: var(--ink); }
+.side-more { margin-top: 2px; }
+.side-more .glyph { color: var(--ink-2); }
+
+.dump-write { display: flex; flex-direction: column; gap: 10px; }
+.dump-write h2 { margin-bottom: 0; }
+
+/* Making a key. */
+.key-says { display: flex; flex-direction: column; gap: 6px; padding-left: 18px; list-style: disc; line-height: 1.5; }
+.key-can > div { flex-direction: column; gap: 2px; }
+.add-job fieldset, .add-job .label { line-height: 1.5; }
+
+/* Machines. */
+.machines > .prose { margin-top: 8px; }
+.machine-card header { flex-wrap: wrap; gap: 6px 10px; }
+.machine-card h2 { flex: 0 1 auto; }
+.machine-card > header > .machine-state { margin-left: auto; }
+.machine-trouble { gap: 8px; }
+.machine-trouble h3 { color: var(--ink); font-size: 13px; font-weight: 600; }
+.machine-trouble .copyable { padding-left: 10px; background: var(--ground); }
+.machine-why { line-height: 1.5; overflow-wrap: anywhere; }
+.machine-repos li { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; }
+.machine-repos li .label { flex-basis: 100%; font-size: 12px; }
+.machine-problem { flex-basis: 100%; color: var(--red); font-size: 12px; }
+
+/* Triage's three modes, beside the presses that change it. */
+.triage-modes { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 250px), 1fr)); gap: 14px; margin-top: 6px; }
+.triage-modes > div { display: flex; flex-direction: column; gap: 6px; padding: 14px 16px; border: 1px solid var(--line); border-radius: 12px; font-size: 13px; line-height: 1.5; }
+.triage-modes > div[data-on="true"] { border-color: var(--active-border); background: var(--ground); }
+.triage-modes dt { display: flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 600; }
+.triage-modes dd { color: var(--ink-2); }
+
+/* The first steps. */
+.first-run { display: flex; flex-direction: column; gap: 14px; max-width: 860px; margin-top: 24px; padding: 22px 24px 24px; background: var(--ground); border: 1px solid var(--line); border-radius: 14px; box-shadow: var(--shadow); }
+.first-run header { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.first-run h2 { font-size: 18px; font-weight: 600; letter-spacing: -.01em; }
+.first-run-promise { max-width: 680px; font-size: 15px; line-height: 1.55; color: var(--ink-2); }
+.first-run ol { display: flex; flex-direction: column; }
+.first-run li { display: grid; grid-template-columns: 24px minmax(0, 1fr); gap: 14px; padding: 14px 0; border-top: 1px solid var(--line-soft); }
+.first-run li:last-child { padding-bottom: 0; }
+.first-run-mark { display: grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; background: var(--chip); color: var(--muted); font-size: 12px; font-weight: 600; }
+.first-run li[data-state="done"] .first-run-mark { background: var(--green-wash); color: var(--green); }
+.first-run li[data-state="next"] .first-run-mark { background: var(--lamp); color: #16202E; }
+.first-run-words { display: flex; flex-direction: column; gap: 8px; min-width: 0; line-height: 1.5; overflow-wrap: anywhere; }
+.first-run-words h3 { font-size: 15px; font-weight: 600; line-height: 24px; }
+.first-run li[data-state="later"] { color: var(--muted); }
+/* Over lists with something in them there is no room for what is done already. */
+#today[data-lists="shown"] .first-run li[data-state="done"] { display: none; }
+#today[data-lists="none"] > :not(.page-head, #first-run) { display: none; }
+
+/* A page with nothing to show yet: only what it is for. */
+.new-page { display: flex; flex-direction: column; gap: 16px; margin-top: 14px; }
+/* Whatever a page draws of its own has its own display, and none of it is wanted now. */
+.screen[data-new] > :not(.page-head, .new-page-place, dialog), .screen[data-new] > .page-head > :not(h1, .day-title) { display: none !important; }
+
+@media (max-width: 860px) {
+  /* The titles lead to pages now, so they stay beside their lists. */
+  .side-group h2 { display: block; padding: 0 4px 0 6px; line-height: 32px; }
+  .nav { flex-wrap: wrap; }
+  .nav a { white-space: nowrap; }
+}
+@media (max-width: 720px) {
+  .setup-row { grid-template-columns: minmax(0, 1fr); }
+  .first-run { padding: 18px 16px; }
+}

@@ -1,0 +1,10 @@
+/* The Trash page (SPEC, Trash, bell and what needs you). */
+.trash { max-width: 980px; }
+.trash > .form-error:empty { display: none; }
+.trash-list { display: flex; flex-direction: column; margin-top: 16px; list-style: none; }
+.trash-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; gap: 8px 16px; padding: 10px 0; border-top: 1px solid var(--line-soft); }
+.trash-row summary { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; min-height: 36px; cursor: pointer; }
+.trash-title { font-weight: 500; overflow-wrap: anywhere; }
+.trash-text { display: flex; flex-direction: column; gap: 8px; max-height: 320px; overflow: auto; padding: 8px 0; white-space: pre-line; overflow-wrap: anywhere; }
+.trash-buttons { display: flex; gap: 8px; }
+@media (max-width: 640px) { .trash-row { grid-template-columns: minmax(0, 1fr); } }

@@ -1,0 +1,395 @@
+"""Execute only the current service assignment. The model never decides transitions."""
+from __future__ import annotations
+
+import copy
+import json
+import math
+import time
+import uuid
+
+from . import again, caches, premise, results
+from .claude_runner import TurnRequest, TurnResult
+from .git_workspace import GitError, WorktreeRecord
+from .loop import PreparedRun, RoundFailed, LeaseLost
+from .run_folder import RunFolder
+from .service_client import ServiceError, ServiceUnreachable
+
+
+READ_ONLY = {"understand", "cross_check", "relevance", "challenge", "reinvestigate", "define", "research", "plan_challenge"}
+NODES = {"code": {"understand", "cross_check",
+                  "relevance", "challenge", "reinvestigate", "define", "implement", "verify"},
+         "check": {"check"}, "research": {"research", "plan_challenge"}}
+# The steps that judge whether the problem is still there: they are told where to look first.
+PREMISE_NODES = ("relevance", "challenge", "reinvestigate", "understand", "cross_check")
+ORDER_NODES = ("define", "understand")
+# What the service refuses a step's receipt for when the answer did not hold what was asked.
+EVIDENCE_ERRORS = ("invalid_node_result", "duplicate_criterion", "missing_ticket_coverage", "omitted_requirement",
+                   "missing_criteria")
+FINDINGS = ["confirmed", "partially_resolved", "uncertain", "resolved", "duplicate", "superseded",
+            "changed_requirements"]
+TEXT = {"type": "string", "minLength": 1}
+BOOL = {"type": "boolean"}
+
+
+def fields(**properties):
+    return {"type": "object", "properties": properties, "required": list(properties), "additionalProperties": False}
+
+
+def array(items):
+    return {"type": "array", "items": items}
+
+
+def schema(config, node):
+    if node == "implement":
+        return config["run_report_schema"]
+    if node == "verify":
+        result = dict(TEXT, enum=["met", "unmet", "unverified"])
+        return fields(criteria=array(fields(id=TEXT, result=result, evidence=TEXT)), summary=TEXT, high_alert=BOOL)
+    if node in ORDER_NODES:
+        # An understanding that finds nothing left to do has no order to give.
+        text = TEXT if node == "define" else {"type": "string"}
+        order = dict(problem=text, approach=text, scope=text, risks=array(TEXT), ready=BOOL, evidence=TEXT,
+                     criteria=array(fields(id=TEXT, ref=TEXT, expected=TEXT, method=TEXT)))
+        return fields(**(order if node == "define" else dict(verdict=dict(TEXT, enum=FINDINGS), **order)))
+    if node == "cross_check":
+        return fields(verdict=dict(TEXT, enum=FINDINGS), order_holds=BOOL, evidence=TEXT)
+    if node == "plan_challenge":
+        return fields(verdict=dict(TEXT, enum=["sound", "revise", "park"]), evidence=TEXT,
+                      independence={"type": "string"}, independent_blocks=array({"type": "integer", "minimum": 1}))
+    if node in ("research", "check"):
+        report = copy.deepcopy(config[node + "_report_schema"])
+        if node == "research":
+            additions = dict(ticket_findings=array(fields(ref=TEXT, verdict=dict(TEXT, enum=FINDINGS), evidence=TEXT)),
+                             shared_checks=array(TEXT))
+        else:
+            criterion = report["properties"]["runs"]["items"]["properties"]["criteria"]["items"]
+            additions = dict(shared_results=array(criterion))
+        report["properties"].update(additions)
+        report["required"].extend(additions)
+        return report
+    return fields(verdict=dict(TEXT, enum=FINDINGS), evidence=TEXT)
+
+
+class GraphRunner:
+    def __init__(self, worker, prepared: PreparedRun):
+        self.worker = worker
+        self.run_info = prepared
+        self.job = prepared.job
+        self.config = worker.config
+        self.git = worker.git
+        self.client = worker.client
+        self.root = prepared.folder
+        self.base = self.root.read_meta()["base_sha"]
+        self.round = prepared.round_number
+        # What earlier attempts of an automatic retry used counts against this one. Feedback is its own budget.
+        self.recovery = (self.job.get("recovery") or {}) if not self.round else {}
+        self.prefix = "round-%d-" % self.round
+
+    def fail(self, reason):
+        raise RoundFailed(self.worker.note("graph_failed", reason=reason))
+
+    def run(self):
+        run = self.run_info
+        try:
+            self._drive()
+        except LeaseLost:
+            self.worker.lease_lost(run)
+        except RoundFailed as error:
+            if not self.worker.lease_lost(run):
+                self.worker.report_failed(run, error.note)
+        except (GitError, ServiceError, ServiceUnreachable) as error:
+            if not self.worker.lease_lost(run):
+                reason = error.code if isinstance(error, ServiceError) else type(error).__name__
+                key = "graph_evidence_missing" if reason in EVIDENCE_ERRORS else "graph_failed"
+                self.worker.report_failed(run, self.worker.note(key, reason=reason))
+
+    def _drive(self):
+        run = self.run_info
+        meta = self.root.read_meta()
+        if meta.get("disposable"):
+            self.remove_disposable(WorktreeRecord.from_dict(meta["disposable"]))
+        if meta.get("graph_round") != self.round:
+            self.root.update_meta(graph_round=self.round, graph_start=time.time(), cost=0, duration=0,
+                                  candidate=None, verified=None, implementation=None)
+        assignment = self.asking(lambda: self.client.assignment(run.job_id))
+        while not run.stop_turn.is_set():
+            if (assignment.get("attempt") != self.job["attempt"] or assignment.get("round") != self.round
+                    or type(assignment.get("seq")) is not int or assignment["seq"] < 1):
+                self.fail("Invalid assignment or stale run.")
+            node = assignment["node"]
+            if node not in NODES[run.kind]:
+                return self.finish(assignment)
+            body = self.execute(assignment)
+            if run.stop_turn.is_set():
+                break
+            self.worker.flush()
+            assignment = self.asking(lambda: self.client.node_result(run.job_id, body))
+            if assignment.get("seq", 0) <= body["seq"]:
+                self.fail("The service did not advance the assignment.")
+        raise LeaseLost()
+
+    def asking(self, call):
+        """The service may restart at any time, and what it is asked here may be asked twice: a step's
+        receipt is on disk and a repeated one is known by its digest."""
+        def wait(seconds):
+            if self.run_info.stop_turn.wait(seconds):
+                raise LeaseLost()
+            try:
+                self.client.renew(self.run_info.job_id)  # an outage can outlast the lease, and a step needs a live one
+            except (ServiceUnreachable, ServiceError):
+                pass  # the call itself says what is wrong
+        return again.trying(call, (ServiceUnreachable, ServiceError), self.config["service_wait_seconds"], wait,
+                            passing=lambda error: isinstance(error, ServiceUnreachable) or error.transient)
+
+    def check_base(self, candidate):
+        """The base may have moved during the run: others are merged meanwhile."""
+        run = self.run_info
+        try:
+            source = self.worker.repos.clone(self.job["repo"])
+            self.git.fetch(source)
+            now = self.git.remote_branch_sha(source, run.base_branch)
+        except GitError as error:
+            # Nobody answers. The result is as good as it was, and a merge looks at the base again.
+            self.worker.record("worker.error", run.job_id, step="base", reason=str(error))
+            return
+        if now == self.base:
+            return
+        if not self.git.has_commit(run.record.clone, now):
+            self.git.fetch_base(run.record.clone, source, run.base_branch)
+        if self.git.merge_in_order(run.record.clone, now, [(1, candidate)])["conflicts"]:
+            raise RoundFailed(self.worker.note("base_changed"))
+        self.worker.record("worker.base_moved", run.job_id, base_sha=now, was=self.base, candidate=candidate)
+
+    def require_clean(self, run, sha):
+        self.worker.check_workspace(run)
+        if not sha or self.git.head_sha(run.record) != sha or self.git.is_dirty(run.record):
+            self.fail("The checkout differs from the expected commit.")
+
+    def prompt(self, assignment, step, meta):
+        node = assignment["node"]
+        refs = self.job.get("ticket_refs") or [self.job.get("task_ref") or self.job["id"]]
+        context = dict(original=self.job["prompt"], feedback=self.run_info.feedback, refs=refs, base=self.base,
+                       candidate=meta.get("candidate"), required_checks=self.job.get("required_checks", []),
+                       history=assignment["history"])
+        if self.recovery:
+            context["recovery"] = {k: self.recovery.get(k) for k in ("retry", "limit", "failure_mode", "guidance")}
+        review = self.job.get("preflight")
+        if (node in PREMISE_NODES and review
+                and review.get("decision") != "sound" and review.get("mode") == "enforce"):
+            context["preflight_finding_to_check_independently"] = review["reason"]
+        if node in PREMISE_NODES:
+            points = premise.starting_points(self.worker, self.job, self.run_info.record.clone, self.base)
+            if points:
+                context["starting_points"] = points
+        extra = ""
+        if node in ("research", "check"):
+            extra = self.root.turn_path(self.round, "prompt").read_text()
+            context["shared_checks"] = meta.get("shared_checks", [])
+        elif node == "implement":
+            extra = self.config["work_order_template"].format(worktree=step.record.path, title=self.job["title"],
+                                                              prompt=self.job["prompt"], branch=step.record.branch)
+        elif node in READ_ONLY:
+            extra = self.config["graph_read_only_words"]
+            if node == "plan_challenge":
+                context["reading"] = meta.get("reading_dir")
+        return self.config["graph_step_template"].format(
+            order=extra, step=node, worktree=step.record.path, instructions=self.config["graph_instructions"][node],
+            evidence=json.dumps(context, ensure_ascii=False))
+
+    def execute(self, assignment):
+        run = self.run_info
+        node, seq = assignment["node"], assignment["seq"]
+        folder = RunFolder(self.root.path / (self.prefix + "node-%d" % seq))
+        receipt = folder.path / "node-result.json"
+        if receipt.exists():
+            body = json.loads(receipt.read_text())
+            if any(body[k] != assignment[k] for k in ("assignment_id", "node", "input_digest")):
+                self.fail("Stored node no longer matches the assignment.")
+            return body
+        if folder.exists():
+            self.worker.recover_turn(self.job, folder, folder.read_meta()["session_id"], seq)
+            self.worker.upload_transcript(run.job_id, folder, folder.read_meta()["session_id"], self.round)
+            self.fail("Interrupted turn. Preserved existing work for inspection.")
+        meta = self.root.read_meta()
+        deadline = (meta["graph_start"] + self.config["graph_timeout_seconds"]
+                    - (self.recovery.get("elapsed_seconds") or 0))
+        spent = meta["cost"] + (self.recovery.get("spent_usd") or 0)
+        if time.time() >= deadline or spent >= self.config["graph_cost_limit_usd"]:
+            self.fail("Execution budget exhausted.")
+        history = assignment["history"]
+        if node == "implement":
+            orders = [h["output"] for h in history if h["node"] in ORDER_NODES]
+            if not orders or orders[-1].get("ready") is not True or not orders[-1].get("criteria"):
+                self.fail("No ready work order.")
+            criteria = orders[-1]["criteria"]
+            expected = {c["expected"] for c in criteria}
+            refs = self.job.get("ticket_refs") or [self.job.get("task_ref") or self.job["id"]]
+            if (not set(self.job.get("required_checks") or []) <= expected
+                    or {c["ref"] for c in criteria} != set(refs)):
+                self.fail("Work order omits an approved requirement.")
+            self.require_clean(run, meta["candidate"] or run.since_sha)
+            if not meta["candidate"] and not self.round:
+                failure = self.worker.run_setup(run, deadline=deadline)
+                if time.time() >= deadline:
+                    self.fail("Execution budget exhausted during setup.")
+                if failure:
+                    raise RoundFailed(failure)
+        record = run.record
+        if node in READ_ONLY and self.round:
+            self.require_clean(run, run.since_sha)
+            path = record.path + "-evaluate-%d-%d" % (self.round, seq)
+            record = self.git.create_detached_worktree(record.clone, path, self.base)
+        if node == "verify":
+            self.require_clean(run, meta["candidate"])
+            path = record.path + "-verify-%d-%d" % (self.round, seq)
+            record = self.git.create_detached_worktree(record.clone, path, meta["candidate"])
+        try:
+            if record != run.record:
+                self.root.update_meta(disposable=record.to_dict())
+            role = "research" if node in READ_ONLY else ("code" if node == "implement" else "check")
+            session = str(uuid.uuid4())
+            folder.create()
+            folder.write_meta(dict(job_id=run.job_id, attempt=self.job["attempt"], round=self.round, seq=seq,
+                                   session_id=session, node=node, kind=role, worktree=record.path,
+                                   outbox_path=str(self.worker.outbox.path), read_roots=meta.get("read_roots", [])))
+            step = PreparedRun(dict(self.job, kind=role), folder, record, session, False, run.base_branch,
+                               meta["candidate"] or run.since_sha, run.feedback)
+            step.execution = dict(attempt=self.job["attempt"], seq=seq, session_id=session)
+            step.renewer, step.stop_turn = run.renewer, run.stop_turn
+            tools = self.config["read_tools"] if step.is_research else None
+            self.worker.write_round_files(step, self.prompt(assignment, step, meta), tools, meta.get("read_roots", []))
+            prefix = step.answers["config"] if step.answers else ""
+            # Git, setup and the copies all count against the one deadline.
+            timeout = min(deadline - time.time(), self.config[prefix + "turn_timeout_seconds"])
+            if timeout <= 0:
+                self.fail("Execution budget exhausted.")
+            request = TurnRequest(record.path, session, False, str(folder.path), self.round, str(folder.settings_path),
+                                  self.config[prefix + "model"], timeout, tools=tools, json_schema=schema(self.config, node))
+            if run.stop_turn.is_set():
+                raise LeaseLost()
+            turn, capture, failure = self.worker.execute_turn(step, request)
+            # A turn is paid for even if its evidence cannot be used or the service refuses the receipt.
+            cost = self.worker._cost(turn)
+            cost["duration_ms"] = int(turn.duration_seconds * 1000)
+            amount = cost["cost_usd"]
+            valid_cost = type(amount) in (int, float) and math.isfinite(amount) and amount >= 0
+            self.root.update_meta(cost=meta["cost"] + (amount if valid_cost else 0),
+                                  duration=meta["duration"] + cost["duration_ms"])
+            commands = []
+            for attempt in range(self.config["report_retry_attempts"]):
+                if self.worker.upload_transcript(run.job_id, folder, session, self.round, commands=commands):
+                    break
+                if attempt + 1 == self.config["report_retry_attempts"]:
+                    self.fail("The execution transcript could not be uploaded.")
+                if run.stop_turn.wait(self.config["report_retry_seconds"]):
+                    raise LeaseLost()
+            if run.stop_turn.is_set():
+                raise LeaseLost()
+            if failure:
+                raise RoundFailed(failure)
+            if not valid_cost:
+                self.fail("No usable cost returned.")
+            if capture == "pending":
+                # A lost chunk acknowledgement is replayable at the same cursor. Keep the
+                # assignment until the original is safe, even when the model turn finished.
+                for _ in range(self.config["report_retry_attempts"] - 1):
+                    if run.stop_turn.wait(self.config["report_retry_seconds"]):
+                        raise LeaseLost()
+                    capture = self.worker.spool.retry(self.job, seq)
+                    if capture != "pending":
+                        folder.update_meta(capture=capture)
+                        break
+            if capture == "missing":
+                raise RoundFailed(self.worker.note("graph_evidence_missing", reason="No answer was captured."))
+            if capture != "stored":
+                self.fail("The original answer is %s." % capture)
+            output = turn.result.get("structured_output")
+            if not isinstance(output, dict):
+                raise RoundFailed(self.worker.note("graph_evidence_missing", reason="No structured answer."))
+            # A refused call does not end the step: it did not happen, it is in the trace, and what the agent made
+            # is checked by itself (its files, its git folder, its commit).
+            head = None
+            if node == "implement":
+                done = output.get("status") == "done"
+                # A repair pass may only have to prove what the candidate already holds.
+                allow_unchanged = not done or bool(self.round or meta["candidate"])
+                head, changed = results.freeze(self.worker, step, output, allow_unchanged=allow_unchanged)
+                if not changed and done and head != step.since_sha:
+                    self.fail("The checked out revision does not match the submitted candidate.")
+                if done and not self.git.is_ancestor(record.git_dir, self.base, "HEAD"):
+                    self.fail("Candidate does not include the evaluated base.")
+                if not changed and not done and not meta["candidate"]:
+                    head = None
+                if head:
+                    self.require_clean(step, head)
+                self.root.update_meta(candidate=head, verified=None, implementation=seq)
+                output = self.worker.run_facts("code", turn)["self_report"]
+            elif node == "verify":
+                head = meta["candidate"]
+                self.require_clean(step, head)
+                self.require_clean(run, head)
+                self.root.update_meta(verified=head if verified(history, output) else None)
+            elif node == "check":
+                output = dict(output, merge_conflicts=meta["check_merge_conflicts"])
+            else:
+                self.require_clean(step, self.base)
+            body = {k: assignment[k] for k in ("attempt", "round", "seq", "node", "assignment_id", "input_digest")}
+            # The service reads the full output from the sealed answer. Avoid sending large
+            # text again or expanding the ordinary request limit.
+            body.update(session_id=session, base_sha=self.base, head_sha=head, output=output, commands=commands[:256],
+                        **cost)
+            if len(json.dumps(body, ensure_ascii=False).encode()) > 250 * 1024:
+                body["output"] = {"merge_conflicts": meta["check_merge_conflicts"]} if node == "check" else {}
+            folder.write_text(receipt, json.dumps(body))
+            return body
+        finally:
+            if record != run.record:
+                self.remove_disposable(record)
+
+    def remove_disposable(self, record):
+        """A step's own copy, with the package caches it had."""
+        self.git.remove_worktree(record, self.worker.machine.worktrees_dir)
+        caches.remove(record.path)
+        self.root.update_meta(disposable=None)
+
+    def finish(self, assignment):
+        run = self.run_info
+        node = assignment["node"]
+        meta = self.root.read_meta()
+        history = assignment["history"]
+        if node in ("research_report", "check_report") and node == run.kind + "_report":
+            output = next(h["output"] for h in reversed(history) if h["node"] == run.kind)
+            return self.worker.deliver_research(run, self.report_turn(output, meta))
+        implementation = next((h["output"] for h in reversed(history) if h["node"] == "implement"), None)
+        turn = self.report_turn(implementation, meta)
+        if node == "deliver" and run.kind == "code":
+            if (not meta["candidate"] or meta["verified"] != meta["candidate"] or not implementation
+                    or implementation.get("status") != "done" or history[-1]["node"] != "verify"):
+                self.fail("The candidate lacks independent verification.")
+            self.check_base(meta["verified"])
+            self.require_clean(run, meta["verified"])  # nothing was added after it was verified
+            self.asking(lambda: self.client.renew(run.job_id))
+            return self.worker.hand_in(run, meta["verified"], turn, implementation)
+        elif node not in ("parked", "partial", "no_change"):
+            self.fail("Unknown terminal assignment.")
+        note = None
+        if node == "partial" and meta.get("candidate"):
+            note = ("Candidate %s retained on the worker until cleanup or a new attempt. "
+                    "It is no result, because it was not verified." % meta["candidate"])
+        body = dict(outcome=node, note=note, run=self.worker.run_facts(run.kind, turn),
+                    **self.worker._cost(turn))
+        self.worker._report(run.job_id, body, prepared=run)
+
+    @staticmethod
+    def report_turn(output, meta):
+        return TurnResult(0, dict(structured_output=output, total_cost_usd=meta["cost"], duration_ms=meta["duration"]),
+                          False, False, 0)
+
+
+def verified(history, output):
+    order = next((h["output"] for h in reversed(history) if h["node"] in ORDER_NODES), {})
+    required = [c["id"] for c in order.get("criteria", [])]
+    results = output.get("criteria", [])
+    return (bool(required) and len(required) == len(set(required)) == len(results)
+            and set(required) == {r["id"] for r in results} and output.get("high_alert") is False
+            and all(r["result"] == "met" and r["evidence"].strip() for r in results))

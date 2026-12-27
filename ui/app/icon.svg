@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <!-- Lightkeeper's app icon: the page's mark (web/icon.svg) drawn large, on the macOS icon
+       grid (an 824 px rounded square inside 1024), with the lamp's beam across the night. -->
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#16294A"/>
+      <stop offset="1" stop-color="#0B1524"/>
+    </linearGradient>
+    <linearGradient id="beam-left" x1="1" y1="0" x2="0" y2="0">
+      <stop offset="0" stop-color="#F4B740" stop-opacity=".55"/>
+      <stop offset="1" stop-color="#F4B740" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="beam-right" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#F4B740" stop-opacity=".55"/>
+      <stop offset="1" stop-color="#F4B740" stop-opacity="0"/>
+    </linearGradient>
+    <clipPath id="tile"><rect x="100" y="100" width="824" height="824" rx="185"/></clipPath>
+  </defs>
+  <rect x="100" y="100" width="824" height="824" rx="185" fill="url(#sky)"/>
+  <g clip-path="url(#tile)">
+    <path d="M512 424 L100 318 L100 506 Z" fill="url(#beam-left)"/>
+    <path d="M512 424 L924 352 L924 540 Z" fill="url(#beam-right)"/>
+    <path d="M100 846 Q 300 812 512 830 T 924 822 V 924 H 100 Z" fill="#0E1D33"/>
+  </g>
+  <path d="M512 250 L616 362 H408 Z" fill="#93A7BE"/>
+  <rect x="440" y="372" width="144" height="104" rx="14" fill="#F4B740"/>
+  <rect x="418" y="476" width="188" height="20" rx="7" fill="#93A7BE"/>
+  <path d="M440 496 H584 L632 790 H392 Z" fill="#EAF0F5"/>
+  <path d="M423 600 H601 L614 676 H410 Z" fill="#C8323C"/>
+  <rect x="330" y="786" width="364" height="30" rx="15" fill="#93A7BE"/>
+</svg>

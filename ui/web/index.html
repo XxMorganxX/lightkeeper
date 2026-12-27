@@ -1,0 +1,423 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <title>Lightkeeper</title>
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="dashboard.css">
+  <link rel="stylesheet" href="consolidation.css">
+  <link rel="stylesheet" href="terminals.css">
+  <link rel="stylesheet" href="machines.css">
+  <link rel="stylesheet" href="scouts.css">
+  <link rel="stylesheet" href="task_lake.css">
+  <link rel="stylesheet" href="trash.css">
+  <link rel="stylesheet" href="attention.css">
+  <link rel="stylesheet" href="result.css">
+  <link rel="stylesheet" href="bell.css">
+  <link rel="stylesheet" href="discussions.css">
+  <link rel="stylesheet" href="setup.css">
+  <link rel="stylesheet" href="action_diagnostic.css">
+  <link rel="stylesheet" href="activity.css">
+  <!-- Sets day or night before the first paint; modules run too late for that. -->
+  <script src="zone_places.js"></script>
+  <script src="daylight.js"></script>
+  <script src="theme_boot.js"></script>
+  <script type="module" src="app.js"></script>
+</head>
+<body>
+  <!-- Shapes the page reuses: the mark, and the hatch that tells "failed" from "rejected" in the chart. -->
+  <svg class="defs" width="0" height="0" aria-hidden="true" focusable="false">
+    <defs>
+      <symbol id="lk-mark" viewBox="0 0 30 30">
+        <path class="mk-ink" d="M15 3.5 L19 8 H11 Z"/>
+        <rect class="mk-lamp" x="12" y="8" width="6" height="4.5" rx="1"/>
+        <path class="mk-body" d="M11.6 12.5 H18.4 L20 26 H10 Z"/>
+        <path class="mk-band" d="M11.1 17 H18.9 L19.4 21 H10.6 Z"/>
+        <path class="mk-base" d="M7 26 H23"/>
+      </symbol>
+      <pattern id="lk-hatch" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+        <rect class="hatch-ground" width="6" height="6"/>
+        <rect class="hatch-line" width="3" height="6"/>
+      </pattern>
+    </defs>
+  </svg>
+
+  <div class="app" id="masthead" data-connection="connecting">
+    <aside class="sidebar">
+      <div class="brand-row">
+        <a class="brand" href="#today">
+          <svg class="brand-mark" width="32" height="32" aria-hidden="true"><use href="#lk-mark"/></svg>
+          <span>Lightkeeper</span>
+        </a>
+        <!-- What is open and what happened (SPEC, Trash, bell and what needs you). -->
+        <button type="button" class="bell" id="bell" popovertarget="bell-panel" aria-label="Notifications"><span class="bell-count" id="bell-count"></span></button>
+      </div>
+
+      <button type="button" id="nav-toggle" class="button small" aria-controls="nav" aria-expanded="false">Menu</button>
+      <!-- Filled from pages/index.js. -->
+      <nav class="nav" id="nav" aria-label="Screens"></nav>
+
+      <nav class="side-group" aria-labelledby="side-sources-title">
+        <h2 id="side-sources-title"><a href="#sources">Sources</a></h2>
+        <ul class="side-list" id="side-sources"></ul>
+      </nav>
+
+      <div class="side-group">
+        <h2 id="side-machines-title"><a href="#machines">Machines</a></h2>
+        <ul class="side-list" id="side-machines" aria-labelledby="side-machines-title"></ul>
+        <ul class="side-list side-more"><li><a href="#keys" id="side-keys">API keys</a></li></ul>
+      </div>
+
+      <div class="side-foot">
+        <!-- Confirmed batches still being applied, or done and not yet read. -->
+        <button type="button" class="batch-chip" id="batch-chip" aria-haspopup="dialog" aria-controls="selection-dialog" hidden>
+          <span class="batch-chip-words" id="batch-chip-words" role="status"></span>
+          <span class="batch-chip-now" id="batch-chip-now"></span>
+          <progress id="batch-chip-progress" aria-hidden="true"></progress>
+        </button>
+        <div class="connection-line">
+          <p class="connection" id="connection" role="status" aria-live="polite">Connecting</p>
+          <button type="button" class="button small" id="retry-now" hidden>Retry now</button>
+        </div>
+        <p class="whoami" id="whoami"></p>
+        <div class="side-buttons">
+          <button type="button" class="button small" id="notify-toggle" hidden>Notify me</button>
+        </div>
+      </div>
+      <div class="coast" id="coast"></div>
+    </aside>
+    <div class="side-handle" id="side-handle" role="separator" aria-orientation="vertical" aria-label="Sidebar width" tabindex="0"></div>
+
+    <div class="session-ended" id="session-ended" hidden>
+      <h2>This window's session ended</h2>
+      <p id="session-ended-text"></p>
+    </div>
+
+    <main id="harbour">
+      <div class="screen today" id="today">
+        <header class="page-head with-side">
+          <div class="day-title"><h1 id="board-title">Today</h1><time id="today-date"></time></div>
+          <div class="tools" id="today-tools">
+            <details class="triage-chip" id="triage-chip" hidden>
+              <summary id="triage-chip-text"></summary>
+              <div class="triage-line" id="triage-line"></div>
+            </details>
+            <button type="button" class="button" id="discuss-open">Discuss</button>
+            <button type="button" class="button primary" id="add-job-open">New job</button>
+          </div>
+        </header>
+        <div id="first-run" hidden></div>
+        <p class="lede" id="board-lede" hidden>Results to read and pull requests to merge. Nothing is published before you accept it.</p>
+        <div class="switches" id="queue-tabs" role="group" aria-label="Today lists">
+          <button type="button" data-view="needs">Run requests <span></span></button>
+          <button type="button" data-view="work">In progress <span></span></button>
+          <button type="button" data-view="agent">Agent approvals <span></span></button>
+          <select id="more-lists" aria-label="More lists">
+            <option value="" disabled>More lists</option>
+            <option value="blocked">Can’t be started now</option>
+            <option value="ideas">Ideas and questions</option>
+          </select>
+        </div>
+        <div class="switches" id="merge-tabs" role="group" aria-label="Result filters" hidden>
+          <button type="button" data-filter="">All <span></span></button>
+          <button type="button" data-filter="review">Needs review <span></span></button>
+          <button type="button" data-filter="merge">Ready to merge <span></span></button>
+          <button type="button" data-filter="attention">Needs attention <span></span></button>
+        </div>
+        <p class="source-note" id="ready-note" hidden></p>
+        <p id="queue-hint" aria-live="polite" hidden></p>
+        <div class="board">
+          <div class="today-main">
+            <div class="queue-filters">
+              <label class="search"><input id="find-task" type="search" autocomplete="off" placeholder="Find a task or repo" aria-label="Find in this list"></label>
+              <select id="list-filter" aria-label="Filter this list" hidden></select>
+            </div>
+            <div class="selection-bar" id="selection-bar" role="group" aria-label="Selection actions">
+              <label><input type="checkbox" id="select-visible" aria-label="Select all visible rows" title="Select all visible rows"><span id="selection-count" aria-live="polite">Select all</span></label>
+              <span id="selection-hint">Shift-click for a range</span>
+              <button type="button" id="selection-clear" hidden>Clear</button>
+              <div class="selection-buttons">
+                <button type="button" class="button danger" id="selection-delete" hidden>Decline selected</button>
+                <button type="button" class="button primary" id="selection-approve" hidden>Review selection</button>
+              </div>
+            </div>
+            <div id="queue"></div>
+          </div>
+          <aside class="pane" id="pane" aria-label="The selected task or job" tabindex="-1" hidden>
+            <button type="button" class="back-to-list" id="back-to-list">Back to list</button>
+            <div id="pane-content"></div>
+          </aside>
+        </div>
+      </div>
+
+      <div class="screen job-page" id="job-page" hidden>
+        <a class="back" id="job-back" href="#today">Today</a>
+        <section id="lantern-room" aria-label="The job" tabindex="-1">
+          <div class="detail-empty" id="lantern-empty">
+            <h2>Nothing selected</h2>
+            <p>Pick a job to follow it.</p>
+          </div>
+          <div class="detail-job" id="lantern-job" hidden></div>
+        </section>
+      </div>
+
+      <!-- Terminals: a tab per run, to watch it while it happens. Watch only. -->
+      <div class="screen terminals" id="terminals" hidden>
+        <header class="page-head"><h1>Terminals</h1></header>
+        <div class="term-tabs" id="term-tabs" role="tablist" aria-label="Runs" hidden></div>
+        <section class="term-pane" id="term-pane" aria-label="The selected run"></section>
+      </div>
+
+      <!-- Activity: one row per project over coding, research and scout runs. A view only. -->
+      <div class="screen" id="activity" hidden>
+        <a class="back" id="activity-back" href="#activity" hidden>Activity</a>
+        <header class="page-head with-side">
+          <div class="activity-heading"><h1 id="activity-title">Activity</h1><span class="quiet" id="activity-about"></span></div>
+          <a class="button small" id="activity-settings" hidden>Scout and research settings</a>
+        </header>
+        <section class="work-summary" aria-label="Outcomes">
+          <ul id="activity-stats"></ul>
+          <div id="activity-chart"></div>
+          <select id="activity-days" aria-label="Range">
+            <option value="7">7 days</option>
+            <option value="30">30 days</option>
+            <option value="all">All time</option>
+          </select>
+        </section>
+        <div class="work-tools">
+          <select id="activity-lane" aria-label="Kind of run">
+            <option value="">All runs</option>
+            <option value="coding">Coding</option>
+            <option value="research">Research</option>
+            <option value="scouts">Scouts</option>
+          </select>
+          <select id="activity-order" aria-label="Order">
+            <option value="recent">Most recent first</option>
+            <option value="failed">Most failed first</option>
+            <option value="open">Most open first</option>
+            <option value="name">By name</option>
+          </select>
+          <label class="search" id="activity-search"><input id="find-activity" type="search" autocomplete="off" placeholder="Find a project or run" aria-label="Find a project or run"></label>
+          <p class="activity-legend"><span class="activity-rows">Rows: coding, research, scouts</span><span><i data-day="ran"></i>Ran</span><span><i data-day="failed"></i>Failed</span><span><i data-day="none"></i>No run</span></p>
+        </div>
+        <p class="label" id="activity-note" role="status"></p>
+        <div id="activity-list"></div>
+      </div>
+
+      <!-- Machines: each worker, and the Claude account its runs use. -->
+      <div class="screen machines" id="machines" hidden>
+        <header class="page-head with-side"><h1>Machines</h1><button type="button" class="button primary" id="add-machine">Add a machine</button></header>
+        <p class="prose" id="machines-about"></p>
+        <ul class="machine-cards" id="machine-cards"></ul>
+        <!-- Where a repo that several machines hold is worked on. -->
+        <section class="machine-preferred" id="machine-preferred" hidden>
+          <h2>Preferred machine</h2>
+          <p class="label">For projects on more than one machine. Work goes to the one you pick. If it is off or has no room, another takes it.</p>
+          <ul id="machine-preferred-list"></ul>
+        </section>
+      </div>
+
+      <!-- Scouts (SPEC, Scouts): what they proposed, the registry, and every run. -->
+      <div class="screen scouts" id="scouts" hidden>
+        <header class="page-head with-side">
+          <h1>Scouts</h1>
+          <div class="tools">
+            <a class="button" href="#scouts=setup" id="scout-settings">Settings</a>
+            <button type="button" class="button primary" id="new-research">New research</button>
+          </div>
+        </header>
+        <nav class="tabs scout-pages" id="scout-pages" aria-label="Scout pages"></nav>
+        <p class="form-error" id="scouts-error" role="alert"></p>
+        <div id="scout-filters" class="scout-filters"></div>
+        <div id="scout-start"></div>
+        <section id="scout-tasks-part" aria-label="Proposed tasks"><div id="scout-tasks" class="proposal-board"></div></section>
+        <section id="scout-projects-part" aria-label="Projects"><div class="project-list" id="project-list"></div></section>
+        <section id="scout-cards-part" aria-labelledby="scout-cards-title">
+          <header class="projects-head"><h2 id="scout-cards-title">Scouts</h2><button type="button" class="button small" id="new-scout">New scout</button></header>
+          <ul class="scout-cards" id="scout-cards"></ul>
+        </section>
+        <section id="scout-folder-part" aria-labelledby="project-folder-title">
+          <h2 id="project-folder-title">Where projects come from</h2>
+          <p class="label" id="project-folder-note"></p>
+        </section>
+        <dialog class="add-job" id="research-dialog" aria-labelledby="research-start-title">
+          <div class="dialog-head"><h2 id="research-start-title">Read-only research</h2><button class="button small" id="research-cancel">Close</button></div>
+          <form class="research-form" id="research-form" novalidate>
+            <label class="field"><span>Repo</span><select name="repo" id="research-repo"></select></label>
+            <p class="label" id="research-repo-note"></p>
+            <label class="field"><span>Topic <span class="quiet">(optional for a watch)</span></span><input name="topic" id="research-topic" type="text" maxlength="200" autocomplete="off" placeholder="e.g. Login and sessions"></label>
+            <p class="form-error" id="research-error" role="alert"></p>
+            <div class="action-buttons">
+              <button type="submit" class="button primary" id="research-now">Research now</button>
+              <button type="button" class="button" id="research-watch">Watch repo</button>
+            </div>
+            <p class="label">Research reads code and task notes once. Watching a repo repeats that check for new groups of related tasks within the daily limit. Both wait for approval before coding.</p>
+          </form>
+        </dialog>
+      </div>
+
+      <!-- Task Lake (SPEC, Task Lake): what the owner dictated or typed, and what each idea came to. -->
+      <div class="screen scouts lake" id="lake" hidden>
+        <header class="page-head with-side"><h1>Task Lake</h1><span class="quiet" id="lake-score"></span></header>
+        <p class="form-error" id="lake-error" role="alert"></p>
+        <div id="lake-body"></div>
+      </div>
+
+      <!-- Needs attention (SPEC, When something fails): what failed and waits on the owner. -->
+      <div class="screen attention" id="attention" hidden>
+        <header class="page-head"><h1>Needs attention</h1></header>
+        <p class="form-error" id="attention-error" role="alert"></p>
+        <div id="attention-body"></div>
+      </div>
+
+      <!-- The Trash (SPEC, Trash, bell and what needs you): what the owner said no to, until it is restored or emptied. -->
+      <div class="screen trash" id="trash" hidden>
+        <header class="page-head with-side"><h1>Trash</h1><button type="button" class="button small danger" id="trash-empty" hidden>Empty Trash</button></header>
+        <p class="quiet">What you declined, dismissed or rejected. It stays here until you empty it. Restoring starts nothing.</p>
+        <p class="form-error" id="trash-error" role="alert"></p>
+        <div id="trash-body"></div>
+      </div>
+
+      <!-- API keys (SPEC, API keys): every key, its limits and its end, and making one. -->
+      <div class="screen keys" id="keys" hidden>
+        <header class="page-head with-side"><h1>API keys</h1><button type="button" class="button primary" id="new-key">New key</button></header>
+        <p class="form-error" id="keys-error" role="alert"></p>
+        <div class="setup-body" id="keys-body"></div>
+      </div>
+
+      <!-- Sources (docs/connections.md): what sends tasks here, what triage may do with them, and how to connect one. -->
+      <div class="screen sources" id="sources" hidden>
+        <header class="page-head"><h1>Sources</h1></header>
+        <p class="form-error" id="sources-error" role="alert"></p>
+        <div class="setup-body" id="sources-body"></div>
+      </div>
+
+      <div class="screen source" id="source" hidden><div id="source-head"></div><div id="source-list"></div></div>
+    </main>
+  </div>
+
+  <div class="bell-panel" id="bell-panel" role="dialog" aria-label="Notifications" popover="auto"></div>
+
+  <!-- Which scouts are looking now and when the others look next. -->
+  <div class="scouts-panel" id="scouts-panel" role="tooltip" popover="manual"></div>
+
+  <dialog id="selection-dialog" class="add-job" aria-labelledby="selection-title" aria-describedby="selection-summary">
+    <header>
+      <h2 id="selection-title">Confirm selected actions</h2>
+      <p id="selection-summary" role="status"></p>
+      <p id="selection-warning" hidden></p>
+    </header>
+    <ol id="selection-actions"></ol>
+    <footer>
+      <button type="button" class="button" id="selection-cancel" autofocus>Cancel</button>
+      <button type="button" class="button primary" id="selection-confirm">Confirm</button>
+    </footer>
+  </dialog>
+
+  <!-- Discuss (SPEC, Discussions): ask about a ticket or a project, and pick what the coding agent is told. -->
+  <dialog class="talk" id="talk-dialog" aria-labelledby="talk-title">
+    <header class="talk-head">
+      <div><h2 id="talk-title">Discuss</h2><p class="quiet" id="talk-facts"></p></div>
+      <button type="button" class="button small" id="talk-close">Close</button>
+    </header>
+    <p class="form-error" id="talk-error" role="alert"></p>
+    <div id="talk-body"></div>
+  </dialog>
+
+  <dialog id="flow-dialog" aria-labelledby="flow-title">
+    <div id="flow-content"></div>
+    <div id="flow-message" role="status" hidden></div>
+  </dialog>
+
+  <dialog class="add-job" id="scout-dialog" aria-labelledby="scout-form-title">
+    <form id="scout-form" novalidate>
+      <header>
+        <h2 id="scout-form-title">New scout</h2>
+        <p>It reads copies of your projects and proposes tasks. No agent works on one until you approve it.</p>
+      </header>
+      <label class="field" id="scout-preset"><span>Start from</span><select name="preset"></select></label>
+      <div class="field-row">
+        <label class="field"><span>Name</span><input name="name" maxlength="60" autocomplete="off"></label>
+        <label class="field"><span>Looks at</span><select name="by_project"></select></label>
+      </div>
+      <label class="field"><span>System prompt</span><textarea name="system_prompt" maxlength="8000" rows="7" placeholder="Who the scout is and how it judges"></textarea></label>
+      <label class="field"><span>Request</span><textarea name="request" maxlength="4000" rows="2" placeholder="The one thing it is asked of each project"></textarea></label>
+      <div class="field-row three" data-folder-only>
+        <label class="field"><span>Machine</span><select name="machine"></select></label>
+        <label class="field"><span>Folder <em>optional: a repo, or a folder of them</em></span><input name="path" maxlength="300" autocomplete="off" placeholder="~/code"></label>
+        <label class="field"><span>Skip folders <em>optional</em></span><input name="exclude" autocomplete="off" placeholder="names, with commas"></label>
+      </div>
+      <div class="field-row">
+        <label class="field" data-folder-only><span>Runs</span><select name="every_hours"></select></label>
+        <label class="field"><span>Model</span><select name="model"></select></label>
+      </div>
+      <fieldset class="scout-checks" data-folder-only><legend>Look for <em>each run takes the next few, one look for each</em></legend><div id="scout-intentions"></div></fieldset>
+      <fieldset class="scout-checks"><legend data-folder-only>Also run when <em>on top of the schedule</em></legend><div id="scout-events"></div></fieldset>
+      <div class="field-row three scout-numbers">
+        <label class="field"><span>Looks per project</span><input name="scouts_max" type="number" min="1" max="4"></label>
+        <label class="field" data-folder-only><span>Projects per run</span><input name="projects_max" type="number" min="1" max="5"></label>
+        <label class="field" data-folder-only><span>Active days</span><input name="active_days" type="number" min="1" max="90"></label>
+        <label class="field"><span>Tasks per project</span><input name="tasks_max" type="number" min="1" max="5"></label>
+      </div>
+      <p class="form-error" id="scout-form-error" role="alert"></p>
+      <footer>
+        <button type="button" class="button" id="scout-cancel">Close</button>
+        <button type="submit" class="button primary" id="scout-save">Register</button>
+      </footer>
+    </form>
+  </dialog>
+
+  <dialog class="add-job" id="add-job" aria-labelledby="add-job-title">
+    <form id="add-job-form" novalidate>
+      <header>
+        <h2 id="add-job-title">New job</h2>
+        <p>A session that can only read compares it with your code first. Create and run queues it unless that check holds it. Save on hold waits until you release it. You read the result before anything leaves the machine.</p>
+      </header>
+      <label class="field">
+        <span>Title</span>
+        <input name="title" required maxlength="200" autocomplete="off" placeholder="The outcome, in plain words">
+      </label>
+      <label class="field">
+        <span>Work order</span>
+        <textarea name="prompt" required maxlength="20000" rows="8" placeholder="What the agent is asked to do"></textarea>
+      </label>
+      <div class="field-row">
+        <label class="field">
+          <span>Repo</span>
+          <input name="repo" required autocomplete="off" placeholder="owner/name" list="known-repos" pattern="[A-Za-z0-9_.\-]+/[A-Za-z0-9_.\-]+">
+        </label>
+        <label class="field">
+          <span>Task <em>optional</em></span>
+          <input name="task_ref" autocomplete="off" placeholder="where this came from">
+        </label>
+      </div>
+      <details class="fold" id="add-job-more">
+        <summary>Branch and machine</summary>
+        <div class="field-row">
+          <label class="field">
+            <span>Base branch <em>optional</em></span>
+            <input name="base_branch" autocomplete="off" placeholder="the repo's default">
+          </label>
+          <label class="field" id="add-job-machine">
+            <span>Machine <em>optional</em></span>
+            <input name="pin_machine" autocomplete="off" placeholder="any" list="known-machines">
+          </label>
+        </div>
+      </details>
+      <p class="label" id="add-job-no-repo" hidden>No machine has a repository yet, so a job would wait. <a class="link" href="#machines">Look at your machines</a></p>
+      <datalist id="known-repos"></datalist>
+      <datalist id="known-machines"></datalist>
+      <p class="label" id="add-job-details" hidden></p>
+      <p class="form-error" id="add-job-error" role="alert"></p>
+      <footer>
+        <button type="button" class="button" id="add-job-cancel">Close</button>
+        <button type="submit" class="button" name="how" value="hold">Save on hold</button>
+        <button type="submit" class="button primary" name="how" value="run">Create and run</button>
+      </footer>
+    </form>
+  </dialog>
+</body>
+</html>

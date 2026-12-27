@@ -1,0 +1,16 @@
+{
+  "machine": "buildbox",
+  "service": "unix:/home/you/.lightkeeper/state/service/queue.sock",
+  "key_file": "/home/you/.lightkeeper/state/keys/worker.env",
+  "folders": ["/home/you/code"],
+  "skip": ["old-stuff"],
+  "repos_dir": "/home/you/.lightkeeper/work/repos",
+  "worktrees_dir": "/home/you/.lightkeeper/work/worktrees",
+  "settings_folder": "/home/you/.lightkeeper/settings",
+  "sessions_at_once": 2,
+  "setup_commands": {},
+  "git_identity": null,
+  "notes_root": null,
+  "tools": {"python": "/usr/bin/python3", "git": "/usr/bin/git", "claude": "/home/you/.local/bin/claude", "gh": null},
+  "path": ["/home/you/.local/bin", "/usr/bin", "/bin"]
+}

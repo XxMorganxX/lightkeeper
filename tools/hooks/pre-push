@@ -1,0 +1,3 @@
+#!/bin/sh
+# Stops a push if any commit in it added something private, even one that a later commit took out. Installed by: python3 tools/boundary.py install
+exec python3 -I "$(git rev-parse --show-toplevel)/tools/boundary.py" --push "$1" "$2"

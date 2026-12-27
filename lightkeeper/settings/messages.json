@@ -1,0 +1,77 @@
+{
+  "//": "Every text the settings say. {file} is settings.json, {where} a dotted key. A value a person wrote is shown only through `shown`, which hides anything that looks like a key.",
+
+  "must_be": "{file}: {where} must be {must}.",
+  "bad_name": "{file}: {where} has the name {name}. It must be {must}.",
+  "unknown": "{file}: {where} is not a setting. Settings here: {known}.",
+  "unknown_near": "{file}: {where} is not a setting. Did you mean {near}?",
+  "missing": "{file}: {where} is missing. It must be {must}.",
+  "twice": "{file} has \"{name}\" twice in one place. Keep one.",
+  "same_name": "{file}: {where} is there twice, written with other capitals. Keep one.",
+  "not_json": "{file} line {line}: a comma, a quote or a bracket is missing here or just before, or there is one too many.",
+  "not_json_no_line": "{file} is not JSON: a comma, a quote or a bracket is missing, or there is one too many.",
+  "version": "{file} is written for version {version} of the settings, and this Lightkeeper reads version {known}. Update Lightkeeper.",
+  "broken_character": "{file}: {where} holds a broken character. Type it again.",
+
+  "looks_like_a_key": "{file}: {where} looks like a key or holds one. Keys belong in the state folder, never in your settings. If this file was ever shared, make a new key and revoke this one.",
+  "only_this_machine": "{file}: {where} is not a setting. Lightkeeper only listens on this machine. Other machines reach it over ssh.",
+  "sources_use_keys": "{file}: {where} is not a setting. Other software connects with an API key of its own, which you make on the API keys page.",
+  "no_keys_here": "{file}: {where} is not a setting. Keys belong in the state folder, never in your settings.",
+  "act_needs_your_press": "{file}: {where} cannot be act. Letting a model start work takes your own press on the page, so that it is on the record.",
+
+  "not_allowed": "{file}: {where} names {value}, which the app does not allow. Settings can only take {things} away.",
+  "must_keep": "{file}: {where} must keep {value}.",
+  "too_high": "{file}: {where} is {value}. The app's own limit is {shipped}, and settings can only make it lower.",
+  "too_low": "{file}: {where} is {value}. The app's own limit is {shipped}, and settings can only make it higher.",
+  "stands_alone": "{file}: {where} has {value} beside other entries. It already means all of them, so keep it alone or leave it out.",
+
+  "fork_needs_repo": "{file}: {where} needs a project written as owner/name. A folder without a repository on GitHub has no fork.",
+  "fork_is_itself": "{file}: {where} names the project itself. A fork is another repository.",
+  "level_needs_intentions": "{file}: {where} needs at least one intention, unless level is off.",
+  "folder_holds_lightkeeper": "{file}: {where} holds Lightkeeper's own folder, {own}, or lies inside it. Agents are kept out of your code folders, and their work lies in Lightkeeper's, so choose another.",
+
+  "file_name": "{file}: {where} must name a .md or .txt file in your settings folder, such as prompts/direction.md.",
+  "file_missing": "{file}: {where} names {name}, which is not in your settings folder.",
+  "file_link": "{file}: {where} names {name}, which is a link out of your settings folder. Put the text itself there.",
+  "file_not_plain": "{file}: {where} names {name}, which is not a file.",
+  "file_too_large": "{file}: {where} names {name}, which is larger than {most} KB.",
+  "file_not_text": "{file}: {where} names {name}, which is not plain UTF-8 text.",
+  "file_unreadable": "{file}: {where} names {name}, which cannot be read.",
+  "file_elsewhere": "{file}: {where} names a file, and there is no settings folder here to find it in.",
+
+  "folder_not_whole": "{named_by} must be a whole path, such as ~/my-settings.",
+  "folder_missing": "The settings folder {folder} is not there. {named_by} names it, so nothing starts without it: your own limits for agents are in it.",
+  "folder_empty": "There is no {file} in {folder}, which {named_by} names. If you want no settings of your own, put {\"version\": 1} in it.",
+  "settings_link": "{file} is a link out of {folder}. Agents are kept out of that folder, not out of where the link leads. Put the file itself there, or name the other folder.",
+  "settings_not_plain": "{file} in {folder} is not a file.",
+  "settings_too_large": "{file} is larger than {most} KB.",
+  "settings_not_text": "{file} is not plain UTF-8 text.",
+  "settings_unreadable": "{file} in {folder} cannot be read.",
+  "not_yours": "{path} belongs to another account, and it may name commands that Lightkeeper runs. It must be yours.",
+  "others_can_change": "Others can change {path}, and it may name commands that Lightkeeper runs. Run: chmod o-w {path}",
+
+  "from_host_not_yours_to_set": "The host may not set {where} for this machine.",
+  "from_host_too_new": "This machine's Lightkeeper is older than the host's settings: it does not know {where}, which limits what agents may do.",
+  "from_host_broken": "The host sent settings that are not in the right form.",
+
+  "or_null": "null, or {must}",
+  "types": {
+    "text": "text of at most {max} characters",
+    "text_or_file": "text of at most {max} characters, or {\"file\": \"prompts/name.md\"}",
+    "whole": "a whole number from {min} to {max}",
+    "number": "a number from {min} to {max}",
+    "yes_no": "true or false",
+    "one_of": "one of {options}",
+    "list": "a list of at most {max_items} entries",
+    "list_not_empty": "a list of {min_items} to {max_items} entries",
+    "map": "an object with at most {max_items} entries",
+    "object": "an object",
+    "section": "an object: {\"name\": value}"
+  },
+
+  "named_by": {
+    "argument": "The --settings option",
+    "environment": "LIGHTKEEPER_SETTINGS",
+    "remembered": "{path}"
+  }
+}

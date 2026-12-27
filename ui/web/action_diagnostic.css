@@ -1,0 +1,23 @@
+.action-diagnostic {
+  position: fixed;
+  z-index: 24;
+  right: 18px;
+  bottom: 88px;
+  width: min(390px, calc(100vw - 36px));
+  max-height: 40vh;
+  overflow: auto;
+  overflow-wrap: anywhere;
+  padding: 15px 16px;
+  background: var(--ground);
+  border: 1px solid var(--line-strong);
+  border-left: 4px solid var(--lamp);
+  border-radius: 12px;
+  box-shadow: 0 10px 30px -16px var(--shade);
+  color: var(--ink);
+  font: 14px/1.5 var(--text);
+  text-align: left;
+}
+.action-diagnostic > button { float: right; margin: -2px 0 4px 10px; }
+.action-diagnostic p { margin: 7px 0 0; }
+.action-diagnostic p:empty { display: none; }
+.action-diagnostic .diagnostic-original { color: var(--ink-2); }

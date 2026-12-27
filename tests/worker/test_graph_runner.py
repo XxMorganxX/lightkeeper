@@ -1,0 +1,526 @@
+"""Graph turns with scratch git, a fake queue and the real headless worker."""
+import json
+import time
+from unittest.mock import patch
+
+from tests.worker.helpers import push_from_seed
+from tests.worker import fake_claude
+from tests.worker.test_loop import JOB, LoopTestCase
+
+CONFIRMED = dict(verdict="confirmed", evidence="README.md lacks a greeting")
+ORDER = dict(problem="Missing greeting", approach="Add it", scope="GREETING", risks=[], ready=True,
+             evidence="See README", criteria=[dict(id="A", ref="ABC-1", expected="hello", method="read")])
+IMPLEMENT = dict(status="done", summary="Added greeting", explanation="Private account", remaining_work=[],
+                 tests=["read file"], actions=[], blockers=[], risks=[], follow_ups=[])
+PASS = dict(criteria=[dict(id="A", result="met", evidence="read greeting")], high_alert=False, summary="checked")
+UNDERSTOOD = dict(CONFIRMED, **ORDER)
+HOLDS = dict(CONFIRMED, order_holds=True)
+READY = [("relevance", CONFIRMED), ("challenge", CONFIRMED), ("define", ORDER)]
+BUILD = [("implement", IMPLEMENT), ("verify", PASS), ("deliver", None)]
+SUCCESS = READY + BUILD  # version 1
+SUCCESS_2 = [("understand", UNDERSTOOD), ("cross_check", HOLDS)] + BUILD
+
+
+def script(case, steps):
+    results = []
+    def assignment(job_id):
+        seq = len(results) + 1
+        return dict(node=steps[seq-1][0], attempt=1, round=case.service.jobs[job_id]["round"], seq=seq,
+                    input_digest="a"*64, assignment_id="id%d" % seq,
+                    history=[dict(node=r["node"], output=r["output"]) for r in results])
+
+    def result(job_id, body):
+        step = assignment(job_id)
+        case.assertEqual(body["seq"], step["seq"])
+        case.assertEqual(body["node"], step["node"])
+        case.assertEqual(case.service.answers[-1][1], step["seq"])
+        results.append(body)
+        return assignment(job_id)
+
+    original = case.worker.runner.run_turn
+    def turn(request, stop):
+        node, output = steps[len(results)]
+        case.scenario(commit=node == "implement", structured_output=output)
+        return original(request, stop)
+    case.worker.runner.run_turn = turn
+    case.service.assignment = assignment
+    case.service.node_result = result
+    return results
+
+
+class GraphTests(LoopTestCase):
+    def test_fresh_read_only_sessions_then_distinct_verified_checkout(self):
+        results = script(self, SUCCESS)
+        job = self.queue_job(graph_version=1)
+        self.worker.run_once()
+        report = self.report()
+        self.assertEqual(report["outcome"], "ready", report)
+        self.assertEqual(report["session_id"], job["session_id"])
+        self.assertEqual(report["attempt"], 1)
+        self.assertEqual(len({r["session_id"] for r in results}), 5)
+        calls = fake_claude.calls(self.bin)
+        for call in calls[:3]:
+            args = call["argv"]
+            self.assertEqual(args[args.index("--tools")+1].split(","), self.config["read_tools"])
+        self.assertNotEqual(calls[-1]["cwd"], calls[-2]["cwd"])
+        self.assertEqual(len({call["argv"][call["argv"].index("--settings")+1] for call in calls}), 5)
+        self.assertEqual(len(self.service.transcripts), 5)
+        self.assertEqual((results[-1]["head_sha"], results[-2]["head_sha"]), (self.result_sha(),) * 2)
+        self.deliver()
+        self.assertNotIn("Private account", json.dumps([self.prs.created, self.service.events, list(self.service.results.values())]))
+
+    def test_recovery_context_and_completion_instructions_reach_all_steps(self):
+        script(self, SUCCESS_2)
+        self.queue_job(graph_version=2, recovery=dict(failure_mode="graph_evidence_missing", retry=1, limit=1,
+                                                     guidance="Recheck each missing criterion."))
+        self.worker.run_once()
+        self.assertEqual(self.report()["outcome"], "ready", self.report())
+        for call in fake_claude.calls(self.bin):
+            self.assertIn("Recheck each missing criterion.", call["stdin"])
+            self.assertIn(self.config["completion_prompt"],
+                          call["argv"][call["argv"].index("--append-system-prompt") + 1])
+
+    def test_recovery_cannot_reset_the_money_or_the_time(self):
+        for spent in (dict(spent_usd="graph_cost_limit_usd"), dict(elapsed_seconds="graph_timeout_seconds")):
+            with self.subTest(spent=spent):
+                self.tearDown()
+                self.setUp()
+                script(self, SUCCESS_2)
+                self.queue_job(graph_version=2, recovery={k: self.config[v] for k, v in spent.items()})
+                self.worker.run_once()
+                self.assertEqual(self.report()["outcome"], "failed")
+                self.assertIn("budget", self.report()["note"])
+                self.assertFalse(fake_claude.calls(self.bin))
+
+    def test_setup_is_held_to_the_deadline_of_the_run(self):
+        self.build(setup_commands={"octo/demo": "sleep 60"}, graph_timeout_seconds=8)
+        script(self, SUCCESS_2)
+        self.queue_job(graph_version=2)
+        began = time.time()
+        self.worker.run_once()
+        self.assertLess(time.time() - began, 40)
+        self.assertEqual(self.report()["outcome"], "failed")
+        self.assertIn("budget", self.report()["note"])
+        self.assertEqual(len(fake_claude.calls(self.bin)), 2)
+
+    def test_a_missing_answer_keeps_the_spend_and_says_what_is_missing(self):
+        script(self, [("understand", UNDERSTOOD), ("cross_check", None)])
+        self.queue_job(graph_version=2)
+        self.worker.run_once()
+        report = self.report()
+        self.assertEqual(report["run"]["failure_mode"], "graph_evidence_missing", report)
+        self.assertAlmostEqual(report["cost_usd"], 0.24)
+
+    def test_a_repair_pass_and_a_second_verification_reuse_the_candidate_in_fresh_sessions(self):
+        # A commit was made but the first turn did not finish testing it. The repair finishes on that
+        # exact commit, without an empty one.
+        steps = SUCCESS_2[:2] + [("implement", dict(IMPLEMENT, status="partial")),
+                                 ("implement", IMPLEMENT), ("verify", PASS), ("verify", PASS), ("deliver", None)]
+        results = script(self, steps)
+        first = self.scenario
+        self.scenario = lambda **kwargs: first(**dict(kwargs, commit=kwargs["commit"] and len(results) == 2))
+        self.queue_job(graph_version=2)
+        self.worker.run_once()
+        self.assertEqual(self.report()["outcome"], "ready", self.report())
+        self.assertEqual({r["head_sha"] for r in results[2:]}, {self.report()["head_sha"]})
+        self.assertEqual(len({r["session_id"] for r in results}), 6)
+        first_check, second_check = fake_claude.calls(self.bin)[-2:]
+        self.assertNotEqual(first_check["cwd"], second_check["cwd"])
+
+    def test_version_2_understands_and_cross_checks_read_only_before_any_write(self):
+        results = script(self, SUCCESS_2)
+        self.queue_job(graph_version=2)
+        self.worker.run_once()
+        self.assertEqual(self.report()["outcome"], "ready", self.report())
+        self.assertEqual([r["node"] for r in results], ["understand", "cross_check", "implement", "verify"])
+        self.assertEqual(len({r["session_id"] for r in results}), 4)
+        for call in fake_claude.calls(self.bin)[:2]:
+            args = call["argv"]
+            self.assertEqual(args[args.index("--tools")+1].split(","), self.config["read_tools"])
+
+    def test_version_2_both_judges_are_told_where_the_problem_was_seen(self):
+        script(self, SUCCESS_2)
+        self.queue_job(graph_version=2, preflight=dict(decision="sound", files_read=["README.md"]))
+        self.worker.run_once()
+        told = [self.config["files_read_guidance"] in call["stdin"] for call in fake_claude.calls(self.bin)]
+        self.assertEqual(told[:3], [True, True, False])
+
+    def test_a_base_that_moved_during_the_run_matters_only_if_the_change_conflicts(self):
+        for filename, outcome in (("elsewhere.txt", "ready"), ("change-first.txt", "failed")):
+            with self.subTest(filename=filename):
+                self.tearDown()
+                self.setUp()
+                script(self, SUCCESS)
+                self.queue_job(graph_version=1)
+                result = self.service.node_result
+
+                def others_are_merged(job_id, body):
+                    if body["node"] == "verify":
+                        push_from_seed(self.seed, filename, "someone else's\n")
+                    return result(job_id, body)
+                self.service.node_result = others_are_merged
+                self.worker.run_once()
+                self.assertEqual(self.report()["outcome"], outcome, self.report())
+                self.assertEqual("worker.base_moved" in self.service.kinds(), outcome == "ready")
+
+    def test_a_restart_after_the_result_was_made_hands_in_the_same_one(self):
+        script(self, SUCCESS)
+        self.queue_job(graph_version=1)
+        with patch.object(self.worker, "_report", side_effect=SystemExit), self.assertRaises(SystemExit):
+            self.worker.run_once()
+        self.worker.recover_on_startup()
+        self.worker.run_once()  # a lane takes the graph that was left
+        self.assertEqual((self.report()["outcome"], self.report()["head_sha"]), ("ready", self.result_sha()))
+        self.assertEqual(len(self.service.results), 1)
+
+    def test_missing_approved_criterion_is_not_ready(self):
+        script(self, SUCCESS)
+        self.queue_job(graph_version=1, required_checks=["different requirement"])
+        self.worker.run_once()
+        self.assertEqual(self.report()["outcome"], "failed")
+        self.assertEqual(len(fake_claude.calls(self.bin)), 3)
+
+    def test_feedback_can_reverify_exact_head_without_a_new_commit(self):
+        script(self, SUCCESS)
+        self.queue_job(graph_version=1)
+        self.worker.run_once()
+        head = self.deliver()
+        self.service.send_back(JOB, "Verify once more")
+        self.service.offer(JOB, resume=True)
+        self.build()
+        script(self, SUCCESS)
+        scenario = self.scenario
+        self.scenario = lambda **kwargs: scenario(**dict(kwargs, commit=False))
+        self.worker.run_once()
+        self.assertEqual(self.report()["outcome"], "ready", self.report())
+        self.assertEqual(self.report()["head_sha"], head)
+        self.assertEqual(self.report()["round"], 1)
+        self.assertEqual((len(self.prs.created), self.prs.comments), (1, []))
+        self.assertEqual(self.service.jobs[JOB]["status"], "pr_open")  # it is that commit already
+        self.assertFalse(any("--resume" in c["argv"] for c in fake_claude.calls(self.bin)))
+
+    def test_one_lost_answer_retries_the_same_chunk_before_advancing(self):
+        from worker.service_client import ServiceError
+        self.build(report_retry_seconds=0)
+        results = script(self, READY[:2] + [("parked", None)])
+        put = self.service.put_answer
+        lost = []
+        def retry(job_id, seq, body):
+            if not lost:
+                lost.append(body)
+                raise ServiceError(503, "temporary", "try later")
+            return put(job_id, seq, body)
+        self.service.put_answer = retry
+        self.queue_job(graph_version=1)
+        self.worker.run_once()
+        self.assertEqual(self.report()["outcome"], "parked")
+        self.assertEqual(lost[0], self.service.answers[0][-1])
+        self.assertEqual(len(results), 2)
+
+    def test_a_service_restarted_in_the_middle_does_not_cost_the_run(self):
+        from worker.service_client import ServiceUnreachable
+        self.build(service_wait_seconds=[0, 0, 0])
+        results = script(self, READY[:2] + [("parked", None)])
+        for name in ("assignment", "node_result"):
+            real, away = getattr(self.service, name), [1, 2, 3]
+
+            def call(*given, real=real, away=away):
+                if away:
+                    away.pop()
+                    raise ServiceUnreachable("connection refused")
+                return real(*given)
+            setattr(self.service, name, call)
+        self.queue_job(graph_version=1)
+        self.worker.run_once()
+        self.assertEqual((self.report()["outcome"], len(results)), ("parked", 2))
+
+    def test_park_no_code_or_setup(self):
+        script(self, READY[:2] + [("parked", None)])
+        self.queue_job(graph_version=1)
+        with patch.object(self.worker, "run_setup", side_effect=AssertionError("early setup")):
+            self.worker.run_once()
+        self.assertEqual(self.report()["outcome"], "parked")
+        self.assertEqual(self.origin_branch_sha(), "")
+        self.assertFalse(self.prs.created)
+
+    def test_no_implementation_without_definition(self):
+        script(self, SUCCESS[3:])
+        self.queue_job(graph_version=1)
+        self.worker.run_once()
+        self.assertEqual(self.report()["outcome"], "failed")
+        self.assertFalse(fake_claude.calls(self.bin))
+
+    def test_dirty_implementation_after_verification_cannot_ship(self):
+        script(self, SUCCESS)
+        result = self.service.node_result
+        def tamper(job_id, body):
+            if body["node"] == "verify":
+                (self.worktrees / (JOB + "-1") / "new.txt").write_text("oops")
+            return result(job_id, body)
+        self.service.node_result = tamper
+        self.queue_job(graph_version=1)
+        self.worker.run_once()
+        self.assertEqual(self.report()["outcome"], "failed")
+        self.assertEqual(self.origin_branch_sha(), "")
+
+    def test_recovery_after_committed_step_does_not_run_it_twice(self):
+        results = script(self, SUCCESS)
+        self.queue_job(graph_version=1)
+        original = self.service.node_result
+        def killed(job_id, body):
+            receipt = original(job_id, body)
+            if body["node"] == "implement":
+                raise SystemExit
+            return receipt
+        self.service.node_result = killed
+        with self.assertRaises(SystemExit):
+            self.worker.run_once()
+        self.service.node_result = original
+        self.worker.recover_on_startup()
+        self.worker.run_once()  # a lane takes the graph that was left
+        self.assertEqual(self.report()["outcome"], "ready")
+        self.assertEqual(len(fake_claude.calls(self.bin)), len(results))
+        self.assertEqual(len(self.service.results), 1)
+
+    def test_unchanged_blocked_attempt_is_not_falsely_a_failure(self):
+        script(self, READY + [("implement", dict(IMPLEMENT, status="blocked")), ("partial", None)])
+        scenario = self.scenario
+        def no_commit(**kwargs):
+            scenario(**dict(kwargs, commit=False))
+        self.scenario = no_commit
+        self.queue_job(graph_version=1)
+        self.worker.run_once()
+        self.assertEqual(self.report()["outcome"], "partial")
+        self.assertFalse(self.prs.created)
+
+    def refusing(self, by_hook):
+        """The run of SUCCESS_2 in which every session has one call refused and does its work all the same."""
+        call = {"tool_name": "Bash", "tool_input": {"command": "git push origin HEAD"}}
+        scenario = self.scenario
+        self.scenario = lambda **fields: scenario(**dict(
+            fields, **({"tool_calls": [call]} if by_hook else {"permission_denials": [dict(call, tool_use_id="toolu_1")]})))
+        script(self, SUCCESS_2)
+
+    def assert_it_goes_on(self, source):
+        self.queue_job(graph_version=2)
+        self.worker.run_once()
+        self.assertEqual(self.report()["outcome"], "ready", self.report())
+        denied = self.service.events_of("tool.denied")
+        self.assertEqual([(event["detail"]["source"], event["detail"]["input"]) for event in denied],
+                         [(source, "git push origin HEAD")] * 4)
+
+    def test_a_call_the_hook_refused_is_traced_and_does_not_end_a_run_whose_agent_went_on(self):
+        self.refusing(by_hook=True)
+        self.assert_it_goes_on("hook")
+
+    def test_a_call_a_permission_rule_refused_is_traced_and_does_not_end_a_run_whose_agent_went_on(self):
+        self.refusing(by_hook=False)
+        self.assert_it_goes_on("permission_rule")
+
+    def test_a_step_that_was_refused_and_gave_no_answer_fails(self):
+        script(self, [("understand", None)])
+        original = self.scenario
+        self.scenario = lambda **fields: original(tool_calls=[
+            {"tool_name": "Bash", "tool_input": {"command": "git push origin HEAD"}}])
+        self.queue_job(graph_version=2)
+        self.worker.run_once()
+        self.assertEqual(self.report()["outcome"], "failed")
+        self.assertEqual(len(self.service.events_of("tool.denied")), 1)
+
+    def test_a_ci_file_in_the_work_still_gives_no_result(self):
+        script(self, SUCCESS_2)
+        original = self.scenario
+        self.scenario = lambda **fields: original(**dict(fields, shell=[
+            "mkdir -p .github/workflows && echo 'on: push' > .github/workflows/ci.yml"] if fields["commit"] else []))
+        self.queue_job(graph_version=2)
+        self.worker.run_once()
+        self.assertEqual(self.report()["outcome"], "failed")
+        self.assertIn("CI files", self.report()["note"])
+
+    def test_the_package_caches_of_a_step_go_with_its_copy(self):
+        script(self, SUCCESS_2)
+        self.queue_job(graph_version=2)
+        self.worker.run_once()
+        self.assertEqual(self.report()["outcome"], "ready")
+        self.assertEqual([path.name for path in self.worktrees.glob("*-verify-*")], [])
+
+    def test_the_caches_of_a_step_that_was_cut_off_go_with_its_run(self):
+        script(self, SUCCESS_2)
+        job = self.queue_job(graph_version=2)
+        self.worker.run_once()
+        left = self.worktrees / (JOB + "-1-verify-0-4.caches")
+        left.mkdir()
+        (left / "kept").write_text("x")
+        self.service.jobs[job["id"]]["status"] = "merged"
+        self.worker.clean_up_finished_runs()
+        self.assertFalse(left.exists())
+
+    def test_repeated_unmet_repaired_only_on_service_request(self):
+        unmet = dict(PASS, criteria=[dict(id="A", result="unmet", evidence="not yet")])
+        steps = READY + [("implement", IMPLEMENT), ("verify", unmet)] * 3 + [("partial", None)]
+        results = script(self, steps)
+        self.queue_job(graph_version=1)
+        self.worker.run_once()
+        self.assertEqual(self.report()["outcome"], "partial")
+        self.assertEqual(len([r for r in results if r["node"] == "verify"]), 3)
+        self.assertEqual(self.origin_branch_sha(), "")
+        self.assertTrue((self.worktrees / (JOB + "-1")).exists())
+
+
+class GraphHttpTests(LoopTestCase):
+    def server(self):
+        from tests.queue_service.test_api import ServerTestCase
+        from worker.service_client import HttpServiceClient
+        server = ServerTestCase()
+        # Graphs for every repository. No per-repo opt-in or graph flag on the job.
+        server.config_overrides = {"graph": {"repos": ["*"]}}
+        server.setUp()
+        self.addCleanup(server.tearDown)
+        self.service = HttpServiceClient("http://127.0.0.1:%d" % server.port, server.buildbox, 10)
+        self.build()
+        return server
+
+    def test_headless_default_reinvestigates_once_then_parks_without_writes(self):
+        server = self.server()
+        job = server.add_released_job(repo="octo/demo")
+        self.assertEqual(job.get("graph_version"), 2)
+        self.scenario(structured_output=dict(
+            UNDERSTOOD, verdict="uncertain", evidence="Missing production fixture", order_holds=False))
+        self.assertTrue(self.worker.run_once())
+        self.assertEqual(self.service.get_job(job["id"])["status"], "parked")
+        calls = fake_claude.calls(self.bin)
+        self.assertEqual(len(calls), 4)
+        sessions = []
+        for call in calls:
+            argv = call["argv"]
+            self.assertEqual(argv[:4], ["-p", "--output-format", "stream-json", "--verbose"])
+            self.assertIn("--mcp-config", argv)
+            self.assertNotIn("--resume", argv)
+            self.assertIn("--json-schema", argv)
+            self.assertEqual(argv[argv.index("--tools")+1].split(","), self.config["read_tools"])
+            sessions.append(argv[argv.index("--session-id")+1])
+        self.assertEqual(len(set(sessions)), 4)
+        report = server.fixture.jobs.final_reports(job["id"], 1, 0)["report"]
+        self.assertEqual([s["node"] for s in report["steps"]],
+                         ["understand", "cross_check"] * 2)
+        self.assertEqual([a["session_id"] for a in report["answers"]], sessions)
+        self.assertEqual(report["missing_evidence"], ["Missing production fixture"])
+        self.assertFalse(self.prs.created)
+        self.assertFalse(self.origin_branch_sha(self.service.get_job(job["id"])["branch"]))
+
+    def record_command(self, request):
+        path = self.root / "projects" / "-fake-project" / (request.session_id + ".jsonl")
+        with path.open("a") as transcript:
+            for role, part in [("assistant", dict(type="tool_use", id="tool_1", name="Bash",
+                                                  input=dict(command="synthetic-test"))),
+                               ("user", dict(type="tool_result", tool_use_id="tool_1", is_error=False))]:
+                transcript.write(json.dumps(dict(sessionId=request.session_id, type=role,
+                                                 message=dict(content=[part]))) + "\n")
+
+    def test_research_through_approval_code_and_incomplete_combined_check(self):
+        from tests.worker.test_research_loop import REPORT, TICKETS
+        from tests.worker.test_check_loop import ANSWER
+        server = self.server()
+        jobs = server.fixture.jobs
+        server.fixture.offer(*(ref.split(":")[1] for ref in TICKETS))
+        job = server.add_released_job(repo="octo/demo", kind="research", ticket_refs=TICKETS)
+        parent = job["id"]
+        proposal = dict(REPORT, ticket_findings=[dict(CONFIRMED, ref=ref) for ref in TICKETS],
+                        shared_checks=["Try both greetings together"])
+        criteria = [dict(ORDER["criteria"][0], ref=ref, id=ref, expected=REPORT["blocks"][0]["done_when"][0])
+                    for ref in TICKETS]
+        check = dict(ANSWER, runs=ANSWER["runs"][:1], shared_results=[
+            dict(criterion=1, result="unverified", evidence="missing fixture")])
+        responses = dict(SUCCESS_2)
+        responses.update(research=proposal, plan_challenge=dict(verdict="sound", evidence="one change", independence=""),
+                         understand=dict(UNDERSTOOD, criteria=criteria), verify=dict(PASS, criteria=[
+                             dict(PASS["criteria"][0], id=ref) for ref in TICKETS]), check=check)
+        original = self.worker.runner.run_turn
+        def turn(request, stop):
+            from worker.run_folder import RunFolder
+            node = RunFolder(request.run_dir).read_meta()["node"]
+            self.scenario(commit=node == "implement", structured_output=responses[node])
+            result = original(request, stop)
+            if node == "verify":
+                self.record_command(request)
+            return result
+        self.worker.runner.run_turn = turn
+        self.assertTrue(self.worker.run_once())
+        self.assertEqual(self.service.get_job(parent)["status"], "reported", self.service.get_job(parent)["note"])
+        stored = jobs.read_research_report(parent, 1)
+        self.assertEqual(stored["report"], proposal)
+        approved = jobs.approve_plan(server.fixture.approver, parent, dict(sha256=stored["sha256"]))
+        child = approved["jobs"][0]["id"]
+        self.assertTrue(self.worker.run_once())
+        self.assertEqual(self.service.get_job(child)["status"], "in_review", self.service.get_job(child)["note"])
+        self.assertTrue(self.worker.run_once())
+        assessment = jobs.plan_assessment(parent)
+        self.assertEqual(assessment["state"], "incomplete", assessment)
+        self.assertEqual(assessment["findings"], dict(check, merge_conflicts=[]))
+        self.assertEqual(assessment["eligible_jobs"], [])
+        self.assertEqual((self.prs.created, self.origin_branch_sha("lightkeeper/%s-1" % child)), ([], ""))
+
+    def test_complete_versioned_run_through_real_http_and_sqlite(self):
+        server = self.server()
+        job = server.add_released_job(repo="octo/demo")
+        job_id = job["id"]
+        original = self.worker.runner.run_turn
+        explanation = "é☀" * 25000 + "\n\nPrivate last line"
+        responses = dict(SUCCESS_2)
+        responses["understand"] = dict(UNDERSTOOD, criteria=[dict(ORDER["criteria"][0], ref=job_id)])
+        responses["implement"] = dict(IMPLEMENT, explanation=explanation)
+        def turn(request, stop):
+            node = self.service.assignment(job_id)["node"]
+            self.scenario(commit=node == "implement", structured_output=responses[node])
+            result = original(request, stop)
+            if node == "verify":
+                self.record_command(request)
+            return result
+        self.worker.runner.run_turn = turn
+        self.assertTrue(self.worker.run_once())
+        settled = self.service.get_job(job_id)
+        self.assertEqual(settled["status"], "in_review", settled.get("note"))
+        self.assertEqual((self.origin_branch_sha(settled["branch"]), self.prs.created), ("", []))
+        report = server.fixture.jobs.final_reports(job_id, 1, 0)
+        self.assertEqual(report["report"]["answers"][2]["structured_output"]["explanation"], explanation)
+        self.assertNotIn("Private last line", json.dumps(server.fixture.events(job_id) + self.prs.created))
+        [command] = report["report"]["steps"][-1]["commands"]
+        self.assertEqual(command["tool_use_id"], "tool_1")
+        self.assertIs(command["failed"], False)
+        for seq in range(1, 5):
+            path = "/v1/jobs/%s/transcript?attempt=1&round=0&seq=%d" % (job_id, seq)
+            status, data = server.request("GET", path, server.approver, raw=True)
+            self.assertEqual(status, 200)
+            self.assertTrue(data)
+
+        # The receipt produced by those headless turns is the one the approver sees.
+        root = "/v1/jobs/" + job_id
+        server.assertRefused("GET", root + "/final_reports/1/0", server.buildbox, "worker-buildbox")
+        status, filed = server.request("GET", root + "/final_reports/1/0", server.approver)
+        self.assertEqual(status, 200)
+        self.assertEqual(filed["report"]["answers"][2]["structured_output"]["explanation"], explanation)
+        status, packet = server.request("GET", root + "/review_packet", server.approver)
+        self.assertEqual(status, 200)
+        self.assertEqual(packet["report_digest"], filed["digest"])
+        proof = dict(packet_digest=packet["packet_digest"], head_sha=settled["head_sha"])
+        proof["how"] = "merge"
+        for denied in (dict(proof, packet_digest="0" * 64), dict(proof, head_sha="0" * 40), {}):
+            self.assertIn(server.request("POST", root + "/accept", server.approver, denied)[0], (400, 409))
+        self.assertFalse(self.worker.deliveries.run_one())
+        host = server.fixture.host
+        host.branch_heads["main"] = packet["verified_base"]
+        create = self.prs.create
+
+        def create_there_too(repo, base, head, *given, **named):
+            url = create(repo, base, head, *given, **named)
+            host.add(url, head, settled["head_sha"], base_branch=base)
+            return url
+        self.prs.create = create_there_too
+        status, accepted = server.request("POST", root + "/accept", server.approver, proof)
+        self.assertEqual((status, accepted.get("job", accepted).get("status")), (200, "delivering"), accepted)
+        self.assertTrue(self.worker.deliveries.run_one())
+        self.assertEqual(self.origin_branch_sha(settled["branch"]), settled["head_sha"])
+        status, merged = server.request("GET", root, server.approver)
+        self.assertEqual(merged["job"]["status"], "merged")
+        self.assertEqual(status, 200, merged)
+        self.assertEqual(len(host.calls_named("merge")), 1)

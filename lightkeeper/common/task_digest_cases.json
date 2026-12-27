@@ -1,0 +1,167 @@
+{
+ "//": [
+  "A task's revision is the SHA-256 of this, as UTF-8 JSON with no spaces and every character as it is:",
+  "[repo, base_branch, {ref, title, outcome, why, done_when, evidence: [[trust, text], ...]}], keys in that order,",
+  "and, when there is a premise, a fourth element [checked_sha, [[path, line, quote, shows], ...]].",
+  "outcome and why lose the white space at their ends. The others become one line: runs of white space are one space.",
+  "Evidence counts only when its trust is owner or observed. White space is what JavaScript's \\s matches."
+ ],
+ "cases": [
+  {
+   "about": "only what is required",
+   "task": {
+    "ref": "demo-1",
+    "title": "Fix the login page",
+    "repo": "octo/demo",
+    "base_branch": null,
+    "outcome": "",
+    "why": "",
+    "done_when": [],
+    "evidence": [],
+    "premise": null
+   },
+   "revision": "cb2732606c010e7c349e4f403f9b5411201adc339cfc2c6fe6a6631dd1f4806d"
+  },
+  {
+   "about": "a branch, and every text a run is given",
+   "task": {
+    "ref": "demo-1",
+    "title": "Fix the login page",
+    "repo": "octo/demo",
+    "base_branch": "main",
+    "outcome": "The page says why a sign-in failed.\n\nIn words.",
+    "why": "People write to us about it.",
+    "done_when": [
+     "A wrong password shows a message",
+     "The tests pass"
+    ],
+    "evidence": [
+     {
+      "text": "Seen twice this week",
+      "trust": "owner"
+     },
+     {
+      "text": "src/login.py:12 swallows the error",
+      "trust": "observed"
+     }
+    ],
+    "premise": null
+   },
+   "revision": "56d5a8ae3616af1052ecb9c7cd479577d2439a4821973f86f4c75716b7ff9ba6"
+  },
+  {
+   "about": "evidence the source worked out itself is not given, so it does not count",
+   "task": {
+    "ref": "demo-1",
+    "title": "Fix the login page",
+    "repo": "octo/demo",
+    "base_branch": null,
+    "outcome": "",
+    "why": "",
+    "done_when": [],
+    "evidence": [
+     {
+      "text": "Probably the session store",
+      "trust": "derived"
+     }
+    ],
+    "premise": null
+   },
+   "revision": "cb2732606c010e7c349e4f403f9b5411201adc339cfc2c6fe6a6631dd1f4806d"
+  },
+  {
+   "about": "white space at the ends does not count, and inside one line it counts as one space",
+   "task": {
+    "ref": "demo-1",
+    "title": "  Fix\tthe  login\u00a0page ",
+    "repo": "octo/demo",
+    "base_branch": null,
+    "outcome": "\n The page works. \n",
+    "why": "\ufeff\u2003Because.\u3000",
+    "done_when": [
+     " one\ttwo  three "
+    ],
+    "evidence": [
+     {
+      "text": "a \n b",
+      "trust": "owner"
+     }
+    ],
+    "premise": null
+   },
+   "revision": "4ba631da8d8708ca62ebeb40d6282f9e675f9a8e415015cf5808caf3c5f42ccd"
+  },
+  {
+   "about": "some characters are white space in Python and not in JavaScript: these stay",
+   "task": {
+    "ref": "demo-1",
+    "title": "a\u0085b",
+    "repo": "octo/demo",
+    "base_branch": null,
+    "outcome": "\u001cthe outcome\u001f",
+    "why": "\u0085why\u0085",
+    "done_when": [],
+    "evidence": [],
+    "premise": null
+   },
+   "revision": "14e5acca80e91429f371555fdf536832e4d37678273abc0727f500f7484f8b67"
+  },
+  {
+   "about": "quotes, backslashes, line breaks and control characters",
+   "task": {
+    "ref": "demo-1",
+    "title": "Fix the login page",
+    "repo": "octo/demo",
+    "base_branch": null,
+    "outcome": "She said \"no\" \\ then left\r\n\tand \u0001 \u007f \u2028 came back",
+    "why": "",
+    "done_when": [
+     "C:\\temp </script>"
+    ],
+    "evidence": [],
+    "premise": null
+   },
+   "revision": "872f0bf09d9de07b6407ec1922c2b469ea5a508b6f3ca621dddf3a4f5e6780cd"
+  },
+  {
+   "about": "letters beyond ASCII are written as they are",
+   "task": {
+    "ref": "demo-1",
+    "title": "Gr\u00f6\u00dfe pr\u00fcfen \u754c \ud83c\udf0a",
+    "repo": "octo/demo",
+    "base_branch": null,
+    "outcome": "na\u00efve caf\u00e9, \ufb01, e\u0301",
+    "why": "",
+    "done_when": [],
+    "evidence": [],
+    "premise": null
+   },
+   "revision": "bab696405c88dcb36d06845b20a13c134b16e588a3d00a40acb237bea63372df"
+  },
+  {
+   "about": "the code the source saw is part of it, when there is any",
+   "task": {
+    "ref": "demo-1",
+    "title": "Fix the login page",
+    "repo": "octo/demo",
+    "base_branch": null,
+    "outcome": "",
+    "why": "",
+    "done_when": [],
+    "evidence": [],
+    "premise": {
+     "checked_sha": "0123456789abcdef0123456789abcdef01234567",
+     "seen": [
+      {
+       "path": "src/login.py",
+       "line": 12,
+       "quote": "    except Error:\n        pass",
+       "shows": "the error is dropped"
+      }
+     ]
+    }
+   },
+   "revision": "099b1494232e64a020d99cf462c97d5fcacd16fd0fe3fc7d1721152023bf25c0"
+  }
+ ]
+}

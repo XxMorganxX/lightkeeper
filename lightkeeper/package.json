@@ -1,0 +1,6 @@
+{
+  "name": "lightkeeper-shared",
+  "private": true,
+  "description": "What the page shares with the Python parts. This file only tells Node that the .js files here are modules.",
+  "type": "module"
+}

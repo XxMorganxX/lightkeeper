@@ -1,0 +1,79 @@
+{
+  "//": "A settings folder of an invented person with two machines. Copy the folder, call this file settings.json, and keep only what you want to change: whatever you leave out keeps its default. A name \"//\" is a note to yourself. Every setting is explained in docs/settings.md.",
+  "version": 1,
+
+  "owner": {
+    "direction": {"file": "prompts/direction.md"},
+    "about": "Knows software well. Wants what happens and why, not line by line."
+  },
+
+  "machine_order": ["buildbox", "desk"],
+  "machines": {
+    "desk": {
+      "folders": ["~/code"],
+      "skip": ["old-stuff"]
+    },
+    "buildbox": {
+      "//": "A computer in the cupboard. The host reaches it over ssh, by its name in ~/.ssh/config.",
+      "ssh": "buildbox",
+      "folders": ["~/src"],
+      "sessions_at_once": 4,
+      "git_identity": {"name": "You", "email": "you@example.com"},
+      "setup_commands": {"octo/demo": "npm ci"}
+    }
+  },
+
+  "projects": {
+    "octo/demo": {
+      "scouts": {"level": "weekly", "intentions": ["security", "error_handling"], "why": "People depend on it every day."}
+    },
+    "octo/tools": {
+      "//": "Not mine: I may only send a pull request from my own copy.",
+      "fork": "forker/tools",
+      "scouts": {"level": "off", "why": "Somebody else looks after it."}
+    }
+  },
+
+  "service": {"merge_method": "squash", "keep_copy_of_record_in": "/srv/backup/lightkeeper"},
+  "page": {"port": 8748},
+  "delivery": {"default_how": "pull_request", "repos": {"octo/tools": "branch"}},
+
+  "models": {"coding": "sonnet", "check_before_run": "sonnet", "proposer": "opus"},
+  "limits": {"turn_minutes": 90, "research_runs_per_day": 1, "disk_free_gb": 25},
+
+  "isolation": {
+    "//": "These can only take away from what agents may do.",
+    "deny_read": ["~/finance"],
+    "block_commands": ["terraform"],
+    "block_subcommands": {"npm": ["run deploy"]},
+    "secret_names": ["*.vault"],
+    "ci_paths": ["deploy/"]
+  },
+
+  "triage": {
+    "//": "It only says what it would start. Letting it start work takes a press on the page.",
+    "mode": "shadow",
+    "starts_per_day": 3,
+    "checks_per_day": 6,
+    "sizes": ["small"],
+    "rules": ["Ask when it sends or posts a message, or costs money."]
+  },
+
+  "prompts": {
+    "coding": {"append": {"file": "prompts/coding.md"}},
+    "research": {"append": "Name the two best other ways, and why you did not take them."}
+  },
+  "scouts": {
+    "presets": [{
+      "name": "Docs keeper", "by_project": true, "model": "sonnet", "every_hours": 168, "projects_max": 1,
+      "active_days": 30, "tasks_max": 2,
+      "request": "Which instructions in this project no longer match the code?",
+      "system_prompt": "You look for documents that are no longer true. A missing comment is not worth a task."
+    }]
+  },
+
+  "verified_runs": {"repos": ["*"]},
+  "films": {"on": false, "never_send": ["octo-corp"]},
+  "diagnostics": {"explain_failures": true},
+  "notes": null
+}

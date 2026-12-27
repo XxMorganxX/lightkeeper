@@ -1,0 +1,28 @@
+name: Something is broken
+description: Lightkeeper did something it should not, or did not do something it should
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Found a way past the sandbox, an approval or an acceptance? Please report it privately under **Security** instead.
+
+        This page is public. Never paste an API key, a transcript, your `settings.json`, or anything from the `state/` folder.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what did you expect?
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: How to make it happen again
+      description: Best with an invented repository, such as `octo/demo`.
+  - type: textarea
+    id: check
+    attributes:
+      label: Output of `lightkeeper check`
+      description: Take out machine, folder and repository names you want to keep private.
+      render: text
+    validations:
+      required: true

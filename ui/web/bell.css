@@ -1,0 +1,29 @@
+/* The bell and its panel (SPEC, Trash, bell and what needs you). */
+.brand-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.brand-row .brand { min-width: 0; }
+.bell { position: relative; flex: none; display: grid; place-items: center; width: 34px; height: 34px; padding: 0; color: var(--ink-2); background: none; border: 0; border-radius: 9px; }
+.bell:hover, .bell[aria-expanded="true"] { background: var(--chip); color: var(--ink); }
+.bell-count { position: absolute; top: -3px; right: -5px; min-width: 17px; padding: 0 4px; border-radius: 9px; background: var(--accent); color: #fff; font-size: 10.5px; font-weight: 600; line-height: 17px; text-align: center; font-variant-numeric: tabular-nums; }
+.bell-count:empty { display: none; }
+.bell[data-needs="true"] .bell-count { background: var(--red); }
+/* Something still needs you though nothing is new: a dot, no number. */
+.bell[data-needs="true"] .bell-count:empty { display: block; top: 4px; right: 5px; min-width: 8px; width: 8px; height: 8px; padding: 0; }
+.bell-panel { position: fixed; inset: auto; margin: 0; width: min(420px, calc(100vw - 16px)); max-height: min(640px, calc(100vh - 90px)); overflow-y: auto; overscroll-behavior: contain; padding: 14px 16px 16px; color: var(--ink-2); background: var(--ground); border: 1px solid var(--line); border-radius: 13px; box-shadow: 0 8px 28px #0b18301f; font-size: 13px; line-height: 1.45; -webkit-app-region: no-drag; }
+.bell-panel h2 { color: var(--ink); font-size: 15px; font-weight: 600; }
+.bell-panel section { margin-top: 14px; }
+.bell-panel h3 { color: var(--muted); font-size: 12px; font-weight: 500; }
+.bell-panel ul { list-style: none; margin: 0; padding: 0; }
+.bell-row { position: relative; display: flex; align-items: flex-start; gap: 10px; margin: 0 -8px; padding: 9px 8px 9px 24px; border-radius: 8px; }
+.bell-row + .bell-row { margin-top: 2px; }
+.bell-row::before { content: ""; position: absolute; left: 8px; top: 15px; width: 7px; height: 7px; border-radius: 50%; background: var(--dot-off); }
+.bell-row[data-tone="bad"]::before { background: var(--red); }
+.bell-row[data-tone="good"]::before { background: var(--green); }
+.bell-row[data-tone="wait"]::before { background: var(--lamp); }
+.bell-row[data-tone="work"]::before { background: none; border: 2px solid var(--accent); }
+.bell-row[data-new="true"] { background: var(--active); }
+.bell-words { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.bell-name { color: var(--ink); font-weight: 600; }
+.bell-why { padding-left: 8px; border-left: 2px solid var(--line-strong); font-size: 12.5px; }
+.bell-facts, .bell-none { color: var(--muted); font-size: 12px; }
+.bell-none { margin-top: 14px; }
+.bell-more { display: inline-flex; margin-top: 8px; font-size: 12.5px; }
