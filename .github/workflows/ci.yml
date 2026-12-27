@@ -15,7 +15,7 @@ concurrency:
 # Python 3.9 is the oldest one we support, so it is the one that finds what is too new. The others run in wide.yml.
 jobs:
   quick:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04 # the newest with Python 3.9
     timeout-minutes: 15
     outputs:
       worker: ${{ steps.changed.outputs.worker }}
@@ -68,7 +68,7 @@ jobs:
       fail-fast: false
       matrix:
         part: ["1/3", "2/3", "3/3"]
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04 # the newest with Python 3.9
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -87,7 +87,7 @@ jobs:
   tests:
     needs: [quick, worker]
     if: always()
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04 # the newest with Python 3.9
     timeout-minutes: 5
     steps:
       - env:
