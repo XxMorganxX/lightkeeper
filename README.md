@@ -4,6 +4,11 @@ Lightkeeper is an autonomous agent management system. Its goal is to maintain co
 system for self-healing software, distributed across multiple AI subscriptions and multiple developer
 machines.
 
+Every task goes through one queue, and your machines take their work from it. The queue fills in two ways:
+from the Lightkeeper app, where **scout agents** read your repositories and propose tasks, and from your
+other data sources and apps, which push tasks to it [over an API](docs/connections.md), from the same
+machine or remotely over SSH.
+
 *Nothing an agent made is published until you accept it: no branch, no pull request, no comment. Until
 then it stays on your own machines.*
 
