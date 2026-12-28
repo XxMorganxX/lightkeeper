@@ -50,7 +50,7 @@ class Sessions:
             self._read = {key: self._read[key] for key in seen}
             checks = [{"id": row["job_id"], "machine": row["machine"], "since": row["expires"] - preflight.OFFER_SECONDS}
                       for row in connection.execute(CHECKS, (now,))]
-        return {"now": now, "sessions": found, "checks": checks}
+        return {"now": now, "sessions": found, "checks": checks, "graph": execution_graph.told()}
 
     @staticmethod
     def _state(row: sqlite3.Row, now: float, starting: bool = False) -> str:

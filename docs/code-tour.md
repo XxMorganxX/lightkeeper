@@ -250,8 +250,8 @@ what each folder holds.
 - Today and Review & merge are one screen: `work/today_model.js` puts what each list shows together,
   `lib/today.js` sorts it, and `pages/today.js` draws the open one. `lib/today_batch.js` says what each
   page may do to several rows at once.
-- `lib/run_flow.js` puts every agent at a step of its run for the Flow page, `lib/flow_page.js`. A step added to
-  `queue_service/execution_graph.py` needs its place there.
+- `lib/run_flow.js` puts every agent at a step of its run for the Flow page, `lib/flow_page.js`. The steps come from
+  `WAYS` in `queue_service/execution_graph.py`; change it with `route`, or a test fails.
 - `work/activity.js` and `pages/activity.js` are the Activity page, and `work/research.js` starts research
   from the Scouts page. `lib/shore/` is the picture, and `lib/shore/pace.js` says how often it moves.
 - Behind the page, `server.js` passes on only the calls in `server/`'s list, and

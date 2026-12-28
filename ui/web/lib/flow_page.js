@@ -1,5 +1,5 @@
-// Flow (SPEC, The page) as one graph: the queue, a frame for every agent with the loop of its steps, what waits for
-// the owner, and what landed. It shows and links; it starts, stops and approves nothing. What stands where is in
+// Flow (SPEC, The page) as one graph: the line of work, a queue for every state of a run, what waits for the
+// owner, and what landed. The states and the ways between them are the service's own. It shows and links; it starts, stops and approves nothing. What stands where is in
 // lib/run_flow.js.
 //
 // Every string shown is untrusted text (lib/dom.js). The wires are drawn from where the boxes are, after each draw.
@@ -7,31 +7,14 @@ import { el, svg } from './dom.js';
 import { glide, mayMove, positions } from './flow_motion.js';
 import { repoName, shortDuration, statusLabel } from './format.js';
 import { morphChildren } from './reconcile.js';
-import { SINGLES, TRACKS, flowModel, stepName } from './run_flow.js';
+import { flowModel, stepName } from './run_flow.js';
 import { plural } from './today_words.js';
 
 // How many rows a list shows before it only counts the rest.
 const LINE_SHOWN = 8;
 const ENDS_SHOWN = 6;
-// With more agents than this their frames are small, two beside each other.
-const ROOMY = 4;
 const KINDS = { code: 'Code', research: 'Research', check: 'Plan check', fix: 'Merge repair' };
 const ORDINAL = ['', '2nd time', '3rd time'];
-
-/** The loop of an agent's steps, as a ring: done ones are joined, and the one it is at is filled. */
-export function loopOf(agent) {
-  const steps = TRACKS.find((track) => track.key === agent.track)?.steps || [];
-  const count = Math.max(1, steps.length);
-  const at = agent.step === 'end' ? count : steps.length ? steps.findIndex((step) => step.key === agent.step) : 0;
-  const point = (k, r = 36) => { const a = (k / count) * Math.PI * 2 - Math.PI / 2; return [50 + r * Math.cos(a), 50 + r * Math.sin(a)].map((n) => n.toFixed(1)).join(' '); };
-  const gap = count > 1 ? 0.2 : 0.1;
-  const arcs = Array.from({ length: count }, (_, k) => svg('path', { class: 'fl-arc', 'data-done': k < at ? '' : null, d: `M${point(k + gap)}A36 36 0 ${(1 - 2 * gap) / count > 0.5 ? 1 : 0} 1 ${point(k + 1 - gap)}` }));
-  const nodes = Array.from({ length: count }, (_, k) => {
-    const [cx, cy] = point(k).split(' ');
-    return svg('circle', { class: 'fl-node', cx, cy, r: 7, 'data-done': k < at ? '' : null, 'data-now': k === at ? '' : null });
-  });
-  return svg('svg', { class: 'fl-loop', viewBox: '0 0 100 100', 'aria-hidden': 'true' }, arcs, nodes);
-}
 
 const bend = ([x0, y0], [x1, y1]) => `M${x0} ${y0}C${(x0 + x1) / 2} ${y0} ${(x0 + x1) / 2} ${y1} ${x1} ${y1}`;
 const tip = ([x, y]) => `M${x - 8} ${y - 4}L${x} ${y}L${x - 8} ${y + 4}Z`;
@@ -51,22 +34,14 @@ export function createFlowPage({ root, about, feed, read, limits }) {
   const clock = (since) => (since === null || since === undefined ? null
     : el('span', { class: 'fl-clock', dataset: { since: String(Math.round(since + feed.offset())) }, text: shortDuration(feed.now() - since) }));
 
-  /** One agent: its loop, what it works on, and its states by name. */
-  function agentFrame(agent) {
-    const steps = TRACKS.find((track) => track.key === agent.track)?.steps;
-    const at = steps ? steps.findIndex((step) => step.key === agent.step) : -1;
-    const said = [agent.repeats ? ORDINAL[agent.repeats] ?? `${agent.repeats + 1}th time` : '', agent.round ? `round ${agent.round + 1}` : ''].filter(Boolean).join(', ');
+  function agentCard(agent) {
+    const said = [agent.repeats ? ORDINAL[agent.repeats] ?? `${agent.repeats + 1}th time` : '', agent.round ? `round ${agent.round + 1}` : '', agent.step === 'end' ? 'handing in' : ''].filter(Boolean).join(', ');
     return el('li', { dataset: { key: agent.id } },
-      el('button', { type: 'button', class: 'fl-agent', 'aria-pressed': chosen === agent.id ? 'true' : 'false', title: agent.title, dataset: { state: agent.state, again: agent.repeats ? '' : null }, on: { click: () => choose(agent.id) } },
-        loopOf(agent),
-        el('span', { class: 'fl-body' },
-          el('strong', { text: agent.title }),
-          el('span', { class: 'fl-where', text: [agent.project ? repoName(agent.project) : '', agent.machine].filter(Boolean).join(' on ') }),
-          el('span', { class: 'fl-steps' }, steps
-            ? steps.map((step, i) => el('span', { dataset: { is: i === at ? 'now' : i < at || at < 0 ? 'done' : 'ahead' } }, step.name))
-            : el('span', { dataset: { is: 'now' }, text: agent.node ? stepName(agent.node) : SINGLES[agent.step] })),
-          el('span', { class: 'fl-state' }, el('span', { class: 'fl-dot', 'aria-hidden': 'true' }), agent.step === 'end' ? 'Handing in' : agent.word, clock(agent.since), said ? el('span', { class: 'fl-said', text: said }) : null))),
-      chosen === agent.id ? details(agent) : null);
+      el('button', { type: 'button', class: 'fl-agent', 'aria-pressed': chosen === agent.id ? 'true' : 'false', title: agent.title, dataset: { state: agent.state }, on: { click: () => choose(agent.id) } },
+        el('strong', { text: agent.title }),
+        el('span', { text: [agent.project ? repoName(agent.project) : '', agent.machine].filter(Boolean).join(' on ') }),
+        el('span', { class: 'fl-state' }, el('span', { class: 'fl-dot', 'aria-hidden': 'true' }), agent.word, clock(agent.since)),
+        said ? el('span', { class: 'fl-said', text: said }) : null));
   }
 
   const rest = (count, href, words) => (count > 0 ? el('li', { dataset: { key: 'rest' }, class: 'fl-rest' }, el('a', { href, text: words(count) })) : null);
@@ -100,21 +75,26 @@ export function createFlowPage({ root, about, feed, read, limits }) {
       held ? el('a', { class: 'fl-held', href: '#today', dataset: { key: 'held' }, text: `${plural(held, 'job waits', 'jobs wait')} for you to start ${held === 1 ? 'it' : 'them'}` }) : null);
   }
 
-  function agentsNode(agents) {
-    return el('section', { class: 'fl-work', dataset: { key: 'work', many: agents.length > ROOMY ? '' : null }, 'aria-label': 'Agents at work' },
-      agents.length ? el('ul', { class: 'fl-agents' }, agents.map(agentFrame))
-        : el('p', { class: 'fl-idle', text: 'No agent is at work. A frame opens here when a job starts.' }));
+  /** The queue of one state: everything that is in it now. */
+  const stateNode = ({ key, name, does, agents }) => el('div', { class: 'fl-queue-of', dataset: { key, busy: agents.length ? '' : null } },
+    el('h3', {}, name, el('span', { class: 'fl-count', text: String(agents.length) })), does ? el('p', { class: 'fl-hint', text: does }) : null,
+    agents.length ? el('ul', { class: 'fl-agents' }, agents.map(agentCard)) : el('p', { class: 'fl-none', text: 'Empty' }));
+
+  function lanesNode({ tracks, singles, agents }) {
+    const agent = agents.find((one) => one.id === chosen);
+    const lane = (key, name, states, mine) => el('section', { class: 'fl-lane', dataset: { key, track: key } }, el('h2', { text: name }), el('div', { class: 'fl-states' }, states.map(stateNode)), mine ? details(agent) : null);
+    // What is handing its result in is still held by its machine, at the last step.
+    return [...tracks.map((track) => lane(track.key, track.name, track.steps.map((step, i) => (i === track.steps.length - 1 ? { ...step, agents: [...step.agents, ...track.handing] } : step)), agent?.track === track.key)),
+      singles.length ? lane('singles', 'In one step', singles, agent && !agent.track) : null].filter(Boolean);
   }
 
-  function gateNode(tracks) {
-    const waits = tracks.flatMap((track) => track.ends.jobs).sort((a, b) => b.updated_at - a.updated_at);
-    const plans = tracks.find((track) => track.key === 'research').ends.jobs.length;
+  function gateNode(waits) {
     return el('section', { class: 'fl-gate', dataset: { key: 'gate', waits: waits.length ? '' : null }, 'aria-label': 'Waiting for you' },
-      waits.length ? el('ul', { class: 'fl-reviews' }, waits.slice(0, ENDS_SHOWN).map((job) => el('li', { dataset: { key: job.id } }, el('a', { class: 'fl-waits', href: `#job=${job.id}`, title: job.title }, el('strong', { text: job.title }), el('span', { text: statusLabel(job) })))),
-        rest(waits.length - ENDS_SHOWN, plans === waits.length ? '#today' : '#merges', (count) => `${count} more`)) : null,
       el('div', { class: 'fl-decide' },
         svg('svg', { class: 'fl-diamond', viewBox: '0 0 72 72', 'aria-hidden': 'true' }, svg('path', { d: 'M36 2L70 36L36 70L2 36Z' }), svg('circle', { cx: 36, cy: 29, r: 6 }), svg('path', { class: 'fl-person', d: 'M24 49q0-12 12-12t12 12z' })),
-        el('h2', { text: 'Your move' }), el('p', { class: 'fl-hint', text: waits.length ? `${plural(waits.length, 'thing', 'things')} to decide` : 'Nothing waits for you' })));
+        el('h2', { text: 'Your move' }), el('p', { class: 'fl-hint', text: waits.length ? `${plural(waits.length, 'thing', 'things')} to decide` : 'Nothing waits for you' })),
+      waits.length ? el('ul', { class: 'fl-reviews' }, waits.slice(0, ENDS_SHOWN).map((job) => el('li', { dataset: { key: job.id } }, el('a', { class: 'fl-waits', href: `#job=${job.id}`, title: job.title }, el('strong', { text: job.title }), el('span', { text: statusLabel(job) })))),
+        rest(waits.length - ENDS_SHOWN, waits.every((job) => job.kind === 'research') ? '#today' : '#merges', (count) => `${count} more`)) : null);
   }
 
   function landedNode(days) {
@@ -130,51 +110,51 @@ export function createFlowPage({ root, about, feed, read, limits }) {
 
   const wires = svg('svg', { class: 'fl-wires', 'aria-hidden': 'true' });
   const graph = el('div', { class: 'fl-graph' });
-  const back = el('p', { class: 'fl-back' }, el('strong', { text: 'Sent back' }), ' with your note, it goes before anything new');
 
   function wire() {
     if (!graph.getBoundingClientRect || !graph.clientWidth) return;
     const from = graph.getBoundingClientRect();
-    const box = (node) => { const b = node.getBoundingClientRect(); return { left: b.left - from.left, right: b.right - from.left, top: b.top - from.top, bottom: b.bottom - from.top, x: (b.left + b.right) / 2 - from.left, y: (b.top + b.bottom) / 2 - from.top }; };
-    const [queue, gate, landed] = ['.fl-queue', '.fl-gate', '.fl-landed'].map((name) => graph.querySelector(name)).map((node) => node && box(node));
-    const diamond = graph.querySelector('.fl-diamond');
+    const box = (node) => { const b = node.getBoundingClientRect(); return { left: b.left - from.left, right: b.right - from.left, top: b.top - from.top, bottom: b.bottom - from.top, x: (b.left + b.right) / 2 - from.left }; };
+    const queue = graph.querySelector('.fl-queue'), diamond = graph.querySelector('.fl-diamond');
     // One under the other there is nothing to join.
-    if (!queue || !gate || !landed || !diamond || gate.left < queue.right) { wires.replaceChildren(); return; }
-    const d = box(diamond), list = graph.querySelector('.fl-reviews'), into = list ? [box(list).left - 2, box(list).y] : [d.left - 2, d.y];
-    const qy = Math.min(queue.top + 60, queue.y);
-    const parts = [];
-    const join = (a, b, more = {}, head = true) => parts.push(svg('path', { class: 'fl-wire', d: bend(a, b), ...more }), head ? svg('path', { class: 'fl-tip', d: tip(b) }) : null);
-    const frames = [...graph.querySelectorAll('.fl-agent')];
-    for (const frame of frames) {
-      const f = box(frame), on = { 'data-on': frame.getAttribute('aria-pressed') === 'true' ? '' : null };
-      join([queue.right, qy], [f.left - 2, f.y], on);
-      join([f.right, f.y], into, on, false);
+    if (!queue || !diamond || box(diamond).left < box(queue).right) { wires.replaceChildren(); return; }
+    const q = box(queue), d = box(diamond), dy = (d.top + d.bottom) / 2, drawn = [];
+    const join = (a, b) => drawn.push(svg('path', { class: 'fl-wire', d: bend(a, b) }), svg('path', { class: 'fl-tip', d: tip(b) }));
+    for (const track of drawnTracks) {
+      const at = new Map([...graph.querySelectorAll(`[data-track="${track.key}"] .fl-queue-of`)].map((node) => [node.getAttribute('data-key'), box(node)]));
+      const boxes = track.steps.map((step) => at.get(step.key));
+      if (boxes.some((one) => !one) || (boxes[1] && boxes[1].left < boxes[0].right)) continue;
+      const y = boxes[0].top + 22;
+      join([q.right, q.top + 40], [boxes[0].left - 2, y]);
+      boxes.slice(1).forEach((one, i) => join([boxes[i].right, y], [one.left - 2, y]));
+      // Down or up in the space beside the list of what waits, not across it.
+      const last = boxes.at(-1).right;
+      drawn.push(svg('path', { class: 'fl-wire', d: `M${last} ${y}C${last + 34} ${y} ${last + 10} ${dy} ${d.left - 2} ${dy}` }), svg('path', { class: 'fl-tip', d: tip([d.left - 2, dy]) }));
+      for (const [a, b] of track.back) {
+        const x0 = at.get(a).x + 12, x1 = at.get(b).x - 12, top = boxes[0].top;
+        drawn.push(svg('path', { class: 'fl-wire', 'data-back': '', d: `M${x0} ${top}C${x0} ${top - 34} ${x1} ${top - 34} ${x1} ${top - 3}` }), svg('path', { class: 'fl-tip', d: `M${x1 - 4} ${top - 9}L${x1} ${top - 1}L${x1 + 4} ${top - 9}Z` }));
+      }
     }
-    if (!frames.length) join([queue.right, qy], into);
-    else parts.push(svg('path', { class: 'fl-tip', d: tip(into) }));
-    if (list) parts.push(svg('path', { class: 'fl-wire', d: `M${d.x} ${box(list).bottom + 2}V${d.top - 2}` }));
-    if (landed.left > d.right) join([d.right, d.y], [landed.left - 2, landed.y]);
-    const under = Math.max(...[...graph.children].filter((node) => node !== wires).map((node) => box(node).bottom)) + 26;
-    parts.push(svg('path', { class: 'fl-wire', 'data-back': '', d: `M${d.x} ${gate.bottom + 6}V${under - 14}Q${d.x} ${under} ${d.x - 14} ${under}H${queue.x + 14}Q${queue.x} ${under} ${queue.x} ${under - 14}V${queue.bottom + 10}` }),
-      svg('path', { class: 'fl-tip', d: `M${queue.x - 4} ${queue.bottom + 12}L${queue.x} ${queue.bottom + 4}L${queue.x + 4} ${queue.bottom + 12}Z` }));
     wires.setAttribute('width', graph.clientWidth);
-    wires.setAttribute('height', under + 4);
-    wires.replaceChildren(...parts.filter(Boolean));
+    wires.setAttribute('height', graph.clientHeight);
+    wires.replaceChildren(...drawn);
   }
 
+  let drawnTracks = [];
   let answered = false;
   let framed = false;
-  const parts = Object.fromEntries(['queue', 'work', 'gate', 'landed'].map((name) => [name, el('div', { class: `fl-col fl-col-${name}` })]));
+  const parts = Object.fromEntries(['queue', 'work', 'gate'].map((name) => [name, el('div', { class: `fl-col fl-col-${name}` })]));
   function frame() {
     framed = true;
     graph.append(wires, ...Object.values(parts));
-    root.replaceChildren(graph, back);
+    root.replaceChildren(graph);
     if (typeof ResizeObserver !== 'undefined') new ResizeObserver(wire).observe(graph);
   }
 
   function draw() {
     const { ready, ...held } = read();
-    if (!ready) {
+    // Without the service's answer there is no graph to draw: this page has none of its own.
+    if (!ready || !feed.answer()) {
       about.textContent = feed.problem() || 'Reading…';
       return;
     }
@@ -189,9 +169,9 @@ export function createFlowPage({ root, about, feed, read, limits }) {
     answered = feed.answer() !== null;
     if (!framed) frame();
     morphChildren(parts.queue, [lineNode(model)]);
-    morphChildren(parts.work, [agentsNode(model.agents)]);
-    morphChildren(parts.gate, [gateNode(model.tracks)]);
-    morphChildren(parts.landed, [landedNode(model.landed)]);
+    drawnTracks = model.tracks;
+    morphChildren(parts.work, lanesNode(model));
+    morphChildren(parts.gate, [gateNode(model.waits), landedNode(model.landed)]);
     wire();
     if (before) glide(root, before);
     if (focused && !root.contains(document.activeElement)) root.querySelector(`li[data-key="${focused}"] .fl-agent`)?.focus({ preventScroll: true });

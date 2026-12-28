@@ -19,6 +19,7 @@
 // Everything binds ephemeral ports on 127.0.0.1 and uses a temp folder for its key files.
 // It is not a test (node --test does not pick it up) and must be stopped with Ctrl-C.
 import http from 'node:http';
+import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -615,9 +616,11 @@ if (pace) {
     else { ended(run, run.at); run.at += 1; }
   }, pace * 1000).unref();
 }
+// The graph the service tells, read from its own code, so that the preview cannot show another.
+const GRAPH = JSON.parse(execFileSync('python3', ['-c', 'import json; from queue_service import execution_graph as g; print(json.dumps(g.told()))'], { cwd: new URL('../..', import.meta.url), encoding: 'utf8' }));
 function sessionsAtWork() {
   const at = now();
-  if (isNew) return { now: at, sessions: [], checks: [] };
+  if (isNew) return { now: at, sessions: [], checks: [], graph: GRAPH };
   const one = (id, fields) => ({ kind: 'job', id, title: 'Untitled', project: 'acme/web', machine: 'buildbox', state: 'running', claimed_at: T - 900, started_at: T - 880, lease_until: at + 60, attempt: 1, round: 0,
     block: null, parent_job: null, parent_title: null, job_kind: 'code', node: null, last_output_at: at - 5, step: null, lines: SESSION_LINES, ...fields });
   const how = {
@@ -631,7 +634,7 @@ function sessionsAtWork() {
   const plan = ['Cache the price list for a minute', 'Add a JSON answer to the stock call', 'Ask the warehouse again when it times out', 'Say in the docs how stock is counted'].map((title, i) => one(`jb_c0c0c0c0c0c${i}`, {
     title, project: 'acme/stock', machine: i % 2 ? 'spare' : 'desk', parent_job: 'jb_c0c0c0c0c0cf', parent_title: 'Research acme/stock: slow answers from the warehouse', block: i + 1, started_at: T - 300 * (i + 1), node: pace ? ROUND[moving[i].at] : ['understand', 'implement', 'implement', 'verify'][i], round: moving[i].turn }));
   const more = Array.from({ length: Number(process.env.LIGHTKEEPER_UI_PREVIEW_SESSIONS) || 0 }, (_, i) => one(`jb_${String(i).padStart(12, '0')}`, { title: `Made-up session number ${i + 1}`, project: `acme/project-${i % 9}`, last_output_at: at - (i % 11 ? 9 : 900), started_at: T - i * 40 }));
-  return { now: at, checks: [{ id: 'jb_b1b1b1b1b1b1', machine: 'buildbox', since: T - 40 }], sessions: [...own, ...plan, ...more, one('sr_0123456789ab', { kind: 'scout', title: 'Project scout', project: 'acme/shop', machine: 'spare', last_output_at: null, lines: [] })] };
+  return { now: at, graph: GRAPH, checks: [{ id: 'jb_b1b1b1b1b1b1', machine: 'buildbox', since: T - 40 }], sessions: [...own, ...plan, ...more, one('sr_0123456789ab', { kind: 'scout', title: 'Project scout', project: 'acme/shop', machine: 'spare', last_output_at: null, lines: [] })] };
 }
 
 // Whether the fake service answers. Toggled with SIGUSR2, to look at the page while it is down.

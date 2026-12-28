@@ -2,8 +2,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Node } from './tiny_dom.js';
-import { createFlowPage, loopOf } from '../web/lib/flow_page.js';
+import { createFlowPage } from '../web/lib/flow_page.js';
 
+const step = (node, ...next) => ({ node, next });
+const GRAPH = [{ kind: 'code', steps: [step('understand', 'cross_check', 'parked'), step('cross_check', 'implement', 'understand'), step('implement', 'verify', 'implement'), step('verify', 'deliver', 'implement', 'verify')] },
+  { kind: 'research', steps: [step('research', 'plan_challenge', 'research'), step('plan_challenge', 'research_report', 'research')] }, { kind: 'check', steps: [step('check', 'check_report')] }];
 const NOW = 10000;
 const all = (node) => [node, ...node.childNodes.flatMap(all)];
 const byClass = (root, name) => all(root).filter((node) => node.nodeType === 1 && (node.getAttribute('class') || '').split(' ').includes(name));
@@ -11,7 +14,7 @@ const job = (id, status, fields = {}) => ({ id, title: `Job ${id}`, repo: 'octo/
 const session = (id, node, fields = {}) => ({ kind: 'job', id, title: `Job ${id}`, project: 'octo/demo', machine: 'buildbox', state: 'running', claimed_at: NOW - 30, started_at: NOW - 60, last_output_at: NOW, attempt: 1, round: 0, job_kind: 'code', node, step: null, lines: [], ...fields });
 
 function made({ sessions = [], checks = [], jobs = [], ready = true, problem = '', events = [] } = {}) {
-  const held = { answer: { sessions, checks }, jobs, ready };
+  const held = { answer: { graph: GRAPH, sessions, checks }, jobs, ready };
   const root = new Node('div'), about = new Node('p');
   const page = createFlowPage({ root, about, limits: { quietSeconds: 180, stallingSeconds: 600, stallingInStepSeconds: 1500 },
     feed: { answer: () => held.answer, problem: () => problem, offset: () => 0, now: () => NOW },
@@ -20,24 +23,16 @@ function made({ sessions = [], checks = [], jobs = [], ready = true, problem = '
   return { root, about, page, held };
 }
 
-const now = (root) => all(root).filter((node) => node.nodeType === 1 && node.getAttribute('data-is') === 'now').map((node) => node.textContent);
-
-test('an_agent_says_all_its_states_and_which_one_it_is_in', () => {
+test('every_state_has_a_queue_of_its_own_and_an_agent_moves_from_one_to_the_next', () => {
   const one = made({ sessions: [session('a', 'implement')] });
-  assert.match(byClass(one.root, 'fl-steps')[0].textContent, /UnderstandCross-checkImplementVerify/);
-  assert.deepEqual(now(one.root), ['Implement']);
-  one.held.answer = { sessions: [session('a', 'verify')], checks: [] };
+  const queues = () => byClass(one.root, 'fl-queue-of').map((node) => [node.getAttribute('data-key'), byClass(node, 'fl-agent').length]).slice(0, 4);
+  assert.deepEqual(queues(), [['understand', 0], ['cross_check', 0], ['implement', 1], ['verify', 0]]);
+  one.held.answer = { graph: GRAPH, sessions: [session('a', 'verify')], checks: [] };
   one.page.draw();
-  assert.deepEqual(now(one.root), ['Verify']);
-  assert.equal(one.about.textContent, '1 agent at work, 0 in line');
-});
-
-test('the_loop_joins_what_is_done_and_fills_the_step_it_is_at', () => {
-  const marks = (agent) => ['data-done', 'data-now'].map((mark) => byClass(loopOf(agent), 'fl-node').map((node) => (node.getAttribute(mark) === null ? 0 : 1)).join(''));
-  assert.deepEqual(marks({ track: 'code', step: 'implement' }), ['1100', '0010']);
-  assert.deepEqual(marks({ track: 'code', step: 'end' }), ['1111', '0000']);
-  assert.deepEqual(marks({ track: 'research', step: 'research' }), ['00', '10']);
-  assert.deepEqual(marks({ track: null, step: 'fix' }), ['0', '1']);
+  assert.deepEqual(queues(), [['understand', 0], ['cross_check', 0], ['implement', 0], ['verify', 1]]);
+  one.held.answer = { graph: GRAPH, sessions: [session('a', 'deliver')], checks: [] };
+  one.page.draw();
+  assert.match(byClass(one.root, 'fl-queue-of')[3].textContent, /handing in/);
 });
 
 test('pressing_an_agent_shows_its_way_and_pressing_again_hides_it', () => {
@@ -55,7 +50,7 @@ test('pressing_an_agent_shows_its_way_and_pressing_again_hides_it', () => {
 test('an_agent_that_ended_takes_its_details_with_it', () => {
   const one = made({ sessions: [session('a', 'implement')] });
   byClass(one.root, 'fl-agent')[0].listeners.click[0]();
-  one.held.answer = { sessions: [], checks: [] };
+  one.held.answer = { graph: GRAPH, sessions: [], checks: [] };
   one.page.draw();
   assert.equal(byClass(one.root, 'fl-details').length, 0);
 });
@@ -81,5 +76,5 @@ test('text_from_a_job_stays_text', () => {
 
 test('with_nothing_at_work_it_says_so', () => {
   const one = made();
-  assert.match(one.root.textContent, /No agent is at work.*Nothing waits for you/);
+  assert.match(one.root.textContent, /Understand0.*Empty.*Nothing waits for you/);
 });

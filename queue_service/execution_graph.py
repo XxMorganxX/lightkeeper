@@ -27,6 +27,25 @@ TERMINALS = {"deliver": "ready", "parked": "parked", "partial": "partial", "no_c
              "research_report": "research", "check_report": "check"}
 
 
+# The graph as it is told to whoever draws it (GET /v1/sessions): the steps of a new run of each kind, in order, and
+# where each may lead. `route` decides; a test reads it and fails when the two differ.
+WAYS = {
+    "code": {"understand": ["cross_check", "parked"],
+             "cross_check": ["implement", "understand", "no_change", "parked"],
+             "implement": ["verify", "implement", "partial"],
+             "verify": ["deliver", "implement", "verify", "partial"]},
+    "research": {"research": ["plan_challenge", "research", "parked"],
+                 "plan_challenge": ["research_report", "research", "parked"]},
+    "check": {"check": ["check_report"]},
+}
+
+
+def told():
+    """WAYS as a list, because the order of an object's names is no promise."""
+    return [{"kind": kind, "steps": [{"node": node, "next": ways} for node, ways in steps.items()]}
+            for kind, steps in WAYS.items()]
+
+
 def require(condition, code="invalid_node_result"):
     if not condition:
         raise ServiceError(409, code)

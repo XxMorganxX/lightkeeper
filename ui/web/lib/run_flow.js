@@ -5,26 +5,27 @@ import { duration } from './format.js';
 import { noMachineHas } from './job_words.js';
 import { verdict } from './session_state.js';
 
+// What a step is called here and what it does. The steps themselves, their order and the ways between them come from
+// the service with every answer: one that is new there stands on the page at once, under its own name.
+const WORDS = {
+  understand: ['Understand', 'Finds the cause, writes the order'], cross_check: ['Cross-check', 'Tries to prove that wrong'],
+  implement: ['Implement', 'Writes the code'], verify: ['Verify', 'Checks it in a fresh copy'],
+  research: ['Research', 'Reads the code, writes a plan'], plan_challenge: ['Challenge', 'Tries to prove the plan wrong'],
+};
+const KINDS = { code: ['Coding', ['in_review', 'parked', 'partial', 'disposition_pending']], research: ['Research', ['reported']] };
+
 /**
- * The graphs that have more than one step. `back`: the ways that lead to an earlier step again. `ends`: where a
- * run that is over waits for the owner, with the states a job waits there in.
+ * The service's graph as tracks: `{key, name, steps: [{key, name, does}], back: [[from, to]], states}`. A kind of one
+ * step is none. `back` is every way to an earlier step.
  */
-export const TRACKS = Object.freeze([
-  { key: 'code', name: 'Coding', back: [['cross_check', 'understand'], ['verify', 'implement']],
-    steps: [
-      { key: 'understand', name: 'Understand', does: 'Finds the cause, writes the order' },
-      { key: 'cross_check', name: 'Cross-check', does: 'Tries to prove that wrong' },
-      { key: 'implement', name: 'Implement', does: 'Writes the code' },
-      { key: 'verify', name: 'Verify', does: 'Checks it in a fresh copy' },
-    ],
-    ends: { key: 'end', name: 'Your move', does: 'A result to read', states: ['in_review', 'parked', 'partial', 'disposition_pending'] } },
-  { key: 'research', name: 'Research', back: [['plan_challenge', 'research']],
-    steps: [
-      { key: 'research', name: 'Research', does: 'Reads the code, writes a plan' },
-      { key: 'plan_challenge', name: 'Challenge', does: 'Tries to prove the plan wrong' },
-    ],
-    ends: { key: 'end', name: 'Your move', does: 'A plan to approve', states: ['reported'] } },
-]);
+export function tracksOf(graph) {
+  return (graph || []).filter((one) => one.steps.length > 1).map(({ kind, steps }) => {
+    const order = steps.map((step) => step.node);
+    return { key: kind, name: KINDS[kind]?.[0] || plain(kind), states: KINDS[kind]?.[1] || [],
+      steps: order.map((node) => ({ key: node, name: stepName(node), does: Object.hasOwn(WORDS, node) ? WORDS[node][1] : '' })),
+      back: steps.flatMap(({ node, next }, i) => next.filter((to) => order.includes(to) && order.indexOf(to) < i).map((to) => [node, to])) };
+  });
+}
 
 /** Work that is one session from start to end. */
 export const SINGLES = Object.freeze({ code: 'Coding in one step', check: 'Plan check', fix: 'Merge repair', scout: 'Scouts' });
@@ -38,25 +39,25 @@ const text = (value) => (typeof value === 'string' ? value : '');
 const plain = (node) => (text(node).charAt(0).toUpperCase() + text(node).slice(1)).replaceAll('_', ' ');
 
 /** `{track, step}` for a node's name, or null for one that is in no track. */
-function placeOf(node, kind) {
+function placeOf(node, kind, tracks) {
   if (Object.hasOwn(OVER, node)) return { track: OVER[node] || (kind === 'research' ? 'research' : 'code'), step: 'end' };
   const key = Object.hasOwn(EARLIER, node) ? EARLIER[node] : node;
-  const track = TRACKS.find((one) => one.steps.some((step) => step.key === key));
+  const track = tracks.find((one) => one.steps.some((step) => step.key === key));
   return track ? { track: track.key, step: key } : null;
 }
 
 /** What a step is called on the page. */
 export function stepName(node) {
   if (Object.hasOwn(OVER, node)) return 'Handing in';
-  return TRACKS.flatMap((track) => track.steps).find((step) => step.key === node)?.name || plain(node);
+  return Object.hasOwn(WORDS, node) ? WORDS[node][0] : plain(node);
 }
 
-function placeOfSession(session, job) {
+function placeOfSession(session, job, tracks) {
   const kind = session.kind === 'scout' ? 'scout' : session.job_kind || 'code';
-  const found = session.node ? placeOf(session.node, kind) : null;
+  const found = session.node ? placeOf(session.node, kind, tracks) : null;
   if (found) return found;
   // Not begun: it says no step yet. Whether it will have steps is written on the job.
-  const track = !session.node && session.state === 'starting' && job?.graph_version ? TRACKS.find((one) => one.key === kind) : null;
+  const track = !session.node && session.state === 'starting' && job?.graph_version ? tracks.find((one) => one.key === kind) : null;
   if (track) return { track: track.key, step: track.steps[0].key };
   if (kind === 'research') return { track: 'research', step: 'research' };
   return { track: null, step: Object.hasOwn(SINGLES, kind) ? kind : 'code' };
@@ -66,13 +67,13 @@ function placeOfSession(session, job) {
  * The steps a round has ended, oldest first, from the trace.
  * @returns {{node: string, step: string|null, took: number|null}[]}
  */
-export function stepsDone(events, { attempt, round }) {
+export function stepsDone(events, { attempt, round }, tracks) {
   const bySeq = new Map();
   for (const event of events || []) {
     if (event.kind !== 'graph.advanced' || event.attempt !== attempt || event.round !== round) continue;
     bySeq.set(Number(event.detail?.seq), event.detail);
   }
-  return [...bySeq].sort(([a], [b]) => a - b).map(([, detail]) => ({ node: text(detail.node), step: placeOf(text(detail.node))?.step ?? null,
+  return [...bySeq].sort(([a], [b]) => a - b).map(([, detail]) => ({ node: text(detail.node), step: placeOf(text(detail.node), '', tracks)?.step ?? null,
     took: Number.isFinite(detail.duration_ms) ? detail.duration_ms / 1000 : null }));
 }
 
@@ -81,10 +82,10 @@ export function waysTaken(steps) {
   return new Set(steps.slice(1).map((step, i) => [steps[i], step]).filter(([from, to]) => from && to && from !== to).map((pair) => pair.join('>')));
 }
 
-function agentOf(session, { jobsById, eventsByJob, now, limits }) {
+function agentOf(session, { jobsById, eventsByJob, now, limits, tracks }) {
   const job = jobsById.get(session.id);
-  const { track, step } = placeOfSession(session, job);
-  const done = session.kind === 'job' && track ? stepsDone(eventsByJob.get(session.id), session) : [];
+  const { track, step } = placeOfSession(session, job, tracks);
+  const done = session.kind === 'job' && track ? stepsDone(eventsByJob.get(session.id), session, tracks) : [];
   return { id: session.id, scout: session.kind === 'scout', title: session.title, project: session.project, machine: session.machine, round: session.round || 0,
     lines: session.lines || [], node: session.node, track, step, done, ways: waysTaken([...done.map((one) => one.step), step]),
     repeats: done.filter((one) => one.step === step).length, ...verdict(session, now, limits) };
@@ -107,6 +108,7 @@ function inLine(jobs) {
   return [...oldest.filter((job) => job.status === 'changes_requested'), ...oldest.filter((job) => job.status === 'queued')];
 }
 
+const WAITS = new Set(Object.values(KINDS).flatMap(([, states]) => states));
 const DAY = 86400;
 /** What was accepted and went out: how many on each of the last `days` days, oldest first, today last. */
 export function landedByDay(jobs, now, days = 7) {
@@ -135,9 +137,10 @@ const fromBoard = (job) => ({ kind: 'job', id: job.id, title: job.title, project
  * @param {object} input.limits See session_state.js.
  */
 export function flowModel({ answer, jobs, workers, eventsByJob, now, limits }) {
+  const tracks = tracksOf(answer?.graph);
   const jobsById = new Map(jobs.map((job) => [job.id, job]));
   const sessions = answer ? answer.sessions : jobs.filter((job) => ['claimed', 'running'].includes(job.status)).map(fromBoard);
-  const agents = sessions.map((session) => agentOf(session, { jobsById, eventsByJob, now, limits }));
+  const agents = sessions.map((session) => agentOf(session, { jobsById, eventsByJob, now, limits, tracks }));
   const atWork = new Set(agents.map((agent) => agent.id));
   const checking = (answer?.checks || []).filter((check) => jobsById.has(check.id) && !atWork.has(check.id))
     .map((check) => ({ ...check, job: jobsById.get(check.id) }));
@@ -150,10 +153,9 @@ export function flowModel({ answer, jobs, workers, eventsByJob, now, limits }) {
     checking,
     line: inLine(waiting).map((job) => ({ job, why: whyWaiting(job, workers, now) })),
     held: waiting.filter((job) => job.status === 'held').length,
-    tracks: TRACKS.map((track) => ({ ...track, count: agents.filter((agent) => agent.track === track.key).length,
-      steps: track.steps.map((step) => ({ ...step, agents: at(track.key, step.key) })),
-      ends: { ...track.ends, agents: at(track.key, 'end'),
-        jobs: waiting.filter((job) => track.ends.states.includes(job.status) && !job.fix_job).sort((a, b) => b.updated_at - a.updated_at) } })),
+    tracks: tracks.map((track) => ({ ...track, count: agents.filter((agent) => agent.track === track.key).length,
+      steps: track.steps.map((step) => ({ ...step, agents: at(track.key, step.key) })), handing: at(track.key, 'end') })),
+    waits: waiting.filter((job) => WAITS.has(job.status) && !job.fix_job).sort((a, b) => b.updated_at - a.updated_at),
     landed: landedByDay(jobs, now),
     singles: Object.entries(SINGLES).map(([key, name]) => ({ key, name, agents: at(null, key) })).filter((one) => one.agents.length),
   };

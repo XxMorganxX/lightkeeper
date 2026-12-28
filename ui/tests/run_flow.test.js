@@ -3,15 +3,18 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { TRACKS, flowModel, landedByDay, stepName, stepsDone, waysTaken, whyWaiting } from '../web/lib/run_flow.js';
+import { flowModel, tracksOf, landedByDay, stepName, stepsDone, waysTaken, whyWaiting } from '../web/lib/run_flow.js';
 
 const LIMITS = { quietSeconds: 180, stallingSeconds: 600, stallingInStepSeconds: 1500 };
+const step = (node, ...next) => ({ node, next });
+const GRAPH = [{ kind: 'code', steps: [step('understand', 'cross_check', 'parked'), step('cross_check', 'implement', 'understand'), step('implement', 'verify', 'implement'), step('verify', 'deliver', 'implement', 'verify')] },
+  { kind: 'research', steps: [step('research', 'plan_challenge', 'research'), step('plan_challenge', 'research_report', 'research')] }, { kind: 'check', steps: [step('check', 'check_report')] }];
 const NOW = 10000;
 const job = (id, status, fields = {}) => ({ id, title: `Job ${id}`, repo: 'octo/demo', status, kind: 'code', created_at: 100, updated_at: 100, attempt: 1, round: 0, machine: null, pin_machine: null, graph_version: 2, ...fields });
 const session = (id, node, fields = {}) => ({ kind: 'job', id, title: `Job ${id}`, project: 'octo/demo', machine: 'buildbox', state: 'running', claimed_at: NOW - 30, started_at: NOW - 60, last_output_at: NOW, attempt: 1, round: 0, job_kind: 'code', node, step: null, lines: [], ...fields });
 const ended = (seq, node, fields = {}) => ({ kind: 'graph.advanced', attempt: 1, round: 0, detail: { seq, node, duration_ms: 60000 }, ...fields });
 const worker = (machine, fields = {}) => ({ machine, repos: ['octo/demo'], online: true, ...fields });
-const model = (fields = {}) => flowModel({ answer: { sessions: [], checks: [] }, jobs: [], workers: [worker('buildbox')], eventsByJob: new Map(), now: NOW, limits: LIMITS, ...fields });
+const model = ({ answer = { sessions: [], checks: [] }, ...fields } = {}) => flowModel({ answer: answer && { graph: GRAPH, ...answer }, jobs: [], workers: [worker('buildbox')], eventsByJob: new Map(), now: NOW, limits: LIMITS, ...fields });
 const placed = (one, extra = {}) => { const [agent] = model({ answer: { sessions: [one] }, ...extra }).agents; return [agent.track, agent.step]; };
 
 test('every_step_the_service_can_name_has_a_place', () => {
@@ -49,8 +52,8 @@ test('a_run_that_is_starting_waits_at_its_first_step_when_it_will_have_steps', (
 
 test('the_way_so_far_is_read_from_the_trace_of_this_round_alone', () => {
   const events = [ended(2, 'cross_check'), ended(1, 'understand'), ended(1, 'understand'), ended(1, 'implement', { attempt: 2 }), ended(1, 'verify', { round: 1 }), { kind: 'run.started', attempt: 1, round: 0, detail: {} }];
-  assert.deepEqual(stepsDone(events, { attempt: 1, round: 0 }).map((one) => [one.step, one.took]), [['understand', 60], ['cross_check', 60]]);
-  assert.deepEqual(stepsDone(undefined, { attempt: 1, round: 0 }), []);
+  assert.deepEqual(stepsDone(events, { attempt: 1, round: 0 }, tracksOf(GRAPH)).map((one) => [one.step, one.took]), [['understand', 60], ['cross_check', 60]]);
+  assert.deepEqual(stepsDone(undefined, { attempt: 1, round: 0 }, tracksOf(GRAPH)), []);
 });
 
 test('a_repair_goes_back_and_the_agent_says_how_often_it_was_here', () => {
@@ -85,24 +88,30 @@ test('a_job_stands_in_one_place_only', () => {
   const got = model({ jobs, answer: { sessions: [session('a', 'verify'), session('d', 'understand')], checks: [{ id: 'b', machine: 'desk', since: NOW - 5 }, { id: 'a', machine: 'desk', since: 1 }, { id: 'gone', machine: 'desk', since: 1 }] } });
   assert.deepEqual(got.line, []);
   assert.deepEqual(got.checking.map((one) => [one.id, one.machine, one.job.title]), [['b', 'desk', 'Job b']]);
-  assert.deepEqual(got.tracks[0].ends.jobs.map((one) => one.id), ['c']);
+  assert.deepEqual(got.waits.map((one) => one.id), ['c']);
 });
 
-test('what_waits_for_you_is_at_the_end_of_its_own_track', () => {
-  const jobs = [job('r', 'in_review', { updated_at: 1 }), job('p', 'parked', { updated_at: 2 }), job('fixing', 'in_review', { fix_job: 'x' }), job('open', 'pr_open'), job('plan', 'reported', { kind: 'research' })];
-  const [code, research] = model({ jobs }).tracks;
-  assert.deepEqual(code.ends.jobs.map((one) => one.id), ['p', 'r']);
-  assert.deepEqual(research.ends.jobs.map((one) => one.id), ['plan']);
-});
-
-test('until_the_sessions_are_read_the_board_says_where_a_run_is', () => {
-  const [agent] = model({ answer: null, jobs: [job('a', 'running', { machine: 'buildbox', started_at: NOW - 10, updated_at: NOW - 5, execution: { node: 'verify' } })] }).agents;
-  assert.deepEqual([agent.step, agent.word], ['verify', 'Working']);
+test('what_waits_for_you_is_one_list_newest_first', () => {
+  const jobs = [job('r', 'in_review', { updated_at: 1 }), job('p', 'parked', { updated_at: 2 }), job('fixing', 'in_review', { fix_job: 'x' }), job('open', 'pr_open'), job('plan', 'reported', { kind: 'research', updated_at: 3 })];
+  assert.deepEqual(model({ jobs }).waits.map((one) => one.id), ['plan', 'p', 'r']);
 });
 
 test('steps_are_said_in_words', () => {
   assert.deepEqual(['cross_check', 'deliver', 'define', 'plan_challenge'].map(stepName), ['Cross-check', 'Handing in', 'Define', 'Challenge']);
-  for (const track of TRACKS) for (const [from, to] of track.back) for (const key of [from, to]) assert.ok(track.steps.some((step) => step.key === key));
+});
+
+test('the_tracks_are_the_graph_that_the_service_told_and_nothing_of_the_pages_own', () => {
+  const [code, research, ...more] = tracksOf(GRAPH);
+  assert.deepEqual(code.steps.map((one) => one.name), ['Understand', 'Cross-check', 'Implement', 'Verify']);
+  assert.deepEqual([code.back, research.back, more], [[['cross_check', 'understand'], ['verify', 'implement']], [['plan_challenge', 'research']], []]);
+  assert.deepEqual(tracksOf(undefined), []);
+});
+
+test('a_state_that_is_new_in_the_service_has_its_own_queue_at_once', () => {
+  const graph = [{ kind: 'code', steps: [step('understand', 'planning'), step('planning', 'implement', 'understand'), step('implement', 'deliver')] }];
+  const [code] = model({ answer: { graph, sessions: [session('a', 'planning')], checks: [] } }).tracks;
+  assert.deepEqual(code.steps.map((one) => [one.name, one.agents.length]), [['Understand', 0], ['Planning', 1], ['Implement', 0]]);
+  assert.deepEqual(code.back, [['planning', 'understand']]);
 });
 
 test('what_landed_is_counted_by_day_with_today_last', () => {

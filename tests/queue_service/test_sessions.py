@@ -225,6 +225,43 @@ class SessionsHttpTests(ServerTestCase):
         self.request("POST", "/v1/jobs/{}/cancel".format(self.job["id"]), self.approver, {})
         self.assertEqual(checks(), [])
 
+    def test_the_graph_is_told_as_the_runs_really_go(self):
+        """Every step that `route` can answer for a node, read from its code, is in WAYS, and nothing else is."""
+        import ast
+        import inspect
+        route = ast.parse(inspect.getsource(execution_graph.route)).body[0]
+        retry = {"verify", "partial"}  # retry_verification
+        found = {}
+        for block in route.body:
+            if not isinstance(block, ast.If) or not (isinstance(block.test, ast.Compare) and getattr(block.test.left, "id", "") == "node"):
+                continue
+            nodes = ast.literal_eval(block.test.comparators[0])
+            for node in [nodes] if isinstance(nodes, str) else nodes:
+                body = block.body
+                if node in ("understand", "cross_check"):  # one block for two steps: the inner one is understand's
+                    inner = next(one for one in body if isinstance(one, ast.If))
+                    body = inner.body if node == "understand" else [one for one in body if one is not inner]
+                answers = set()
+                for one in (each for part in body for each in ast.walk(part) if isinstance(each, ast.Return)):
+                    if isinstance(one.value, ast.Call):
+                        answers |= retry
+                        continue
+                    values = [one.value]
+                    while values:
+                        value = values.pop()
+                        if isinstance(value, ast.IfExp):
+                            values += [value.body, value.orelse]
+                        else:
+                            answers.add(ast.literal_eval(value))
+                found[node] = answers
+        for kind, steps in execution_graph.WAYS.items():
+            for node, ways in steps.items():
+                self.assertEqual(set(ways), found[node], node)
+            self.assertEqual(execution_graph.first_node({"kind": kind, "graph_version": execution_graph.LATEST}), next(iter(steps)))
+            for ways in steps.values():
+                self.assertTrue(set(ways) <= set(steps) | set(execution_graph.TERMINALS))
+        self.assertEqual(self.request("GET", "/v1/sessions", self.approver)[1]["graph"], execution_graph.told())
+
     def test_a_scout_at_work_is_a_session_without_lines(self):
         now = self.fixture.clock.now
         with self.fixture.jobs.store.transaction() as db:
