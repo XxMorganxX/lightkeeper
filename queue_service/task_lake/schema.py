@@ -4,7 +4,11 @@ from __future__ import annotations
 import json
 import re
 
+from queue_service.errors import ServiceError
+
 REF_PREFIX = "task-lake"
+# For a query on a table with `dump_n`, or on the dumps by their `n`.
+NOT_DELETED = "NOT IN (SELECT dump_n FROM task_lake_deleted)"
 RUN_ID = re.compile(r"br_[0-9a-f]{12}\Z")
 REF = re.compile(REF_PREFIX + r":(BD|VI)-([1-9][0-9]{0,8})\Z")
 
@@ -35,6 +39,12 @@ CREATE TRIGGER IF NOT EXISTS task_lake_dumps_refuse_delete BEFORE DELETE ON task
 BEGIN
     SELECT RAISE(ABORT, 'a brain dump is kept as it came');
 END;
+-- The dumps that are deleted now. A row is all that deleting is: the words stay, and restoring takes the row away.
+CREATE TABLE IF NOT EXISTS task_lake_deleted (
+    dump_n INTEGER PRIMARY KEY REFERENCES task_lake_dumps(n),
+    deleted_at REAL NOT NULL,
+    deleted_by TEXT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS task_lake_ideas (
     n INTEGER PRIMARY KEY AUTOINCREMENT,
     dump_n INTEGER NOT NULL REFERENCES task_lake_dumps(n),
@@ -105,6 +115,10 @@ def idea_ref(n: int) -> str:
     return "%s:VI-%d" % (REF_PREFIX, n)
 
 
+def is_deleted(connection, dump_n):
+    return connection.execute("SELECT 1 FROM task_lake_deleted WHERE dump_n = ?", (dump_n,)).fetchone() is not None
+
+
 def run_machines(connection, now):
     """One whose lease ran out is over: it is settled at the next claim, and must not hold its machine."""
     return [row["machine"] for row in connection.execute(
@@ -129,7 +143,8 @@ def describe(connection, ref):
         (n,)).fetchone()[0]
     if is_dump:
         dump = connection.execute("SELECT * FROM task_lake_dumps WHERE n = ?", (n,)).fetchone()
-        return dump and {"kind": "brain_dump", "title": dump["title"], "state": dump["state"], "at": dump["saved_at"],
+        return dump and {"kind": "brain_dump", "title": dump["title"], "state": "deleted" if is_deleted(connection, n) else dump["state"],
+                         "at": dump["saved_at"],
                          "origin": {"channel": dump["channel"]}, "cost_usd": cost}
     idea = connection.execute("SELECT i.*, d.channel FROM task_lake_ideas i JOIN task_lake_dumps d ON d.n = i.dump_n"
                               " WHERE i.n = ?", (n,)).fetchone()
@@ -149,7 +164,12 @@ def decided_text(connection, ref):
 def restore(connection, ref, was, now):
     """An idea the owner rejected, back as it was. What was found out about it never left."""
     match = REF.match(ref)
-    return bool(match) and connection.execute(
+    if match is None:
+        return False
+    idea = connection.execute("SELECT dump_n FROM task_lake_ideas WHERE n = ?", (int(match.group(2)),)).fetchone()
+    if idea and is_deleted(connection, idea["dump_n"]):
+        raise ServiceError(409, "dump_deleted", {"dump": "BD-%d" % idea["dump_n"]})
+    return connection.execute(
         "UPDATE task_lake_ideas SET state = ?, decided_by = NULL, decided_at = NULL, reason = NULL, decision_note = NULL,"
         " changed_at = ? WHERE n = ? AND state = 'rejected'", (was or "waiting", now, int(match.group(2)))).rowcount == 1
 
@@ -161,11 +181,13 @@ def sent_by(connection, source, since):
 
 def failures(connection):
     """What was tried as often as it is and still failed."""
-    ideas = connection.execute("SELECT n, title, note, repo, changed_at FROM task_lake_ideas WHERE state = 'failed'")
+    ideas = connection.execute("SELECT n, title, note, repo, changed_at FROM task_lake_ideas WHERE state = 'failed'"
+                               " AND dump_n " + NOT_DELETED)
     found = [{"words": "idea_failed", "ref": idea_ref(idea["n"]), "at": idea["changed_at"],
               "title": idea["title"], "why": idea["note"], "repo": idea["repo"]} for idea in ideas]
     dumps = connection.execute("SELECT d.n, d.title, d.note, COALESCE((SELECT MAX(r.ended_at) FROM task_lake_runs r"
-                               " WHERE r.dump_n = d.n), d.saved_at) AS at FROM task_lake_dumps d WHERE d.state = 'failed'")
+                               " WHERE r.dump_n = d.n), d.saved_at) AS at FROM task_lake_dumps d WHERE d.state = 'failed'"
+                               " AND d.n " + NOT_DELETED)
     return found + [{"words": "dump_failed", "ref": dump_ref(dump["n"]), "at": dump["at"], "title": dump["title"],
                      "why": dump["note"]} for dump in dumps]
 

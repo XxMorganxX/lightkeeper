@@ -520,7 +520,7 @@
     "says": {
       "tasks": "It can add, change and withdraw its own tasks. None starts until you approve it.",
       "results": "It can read what became of its own tasks.",
-      "dumps": "It can save brain dumps, and list its own.",
+      "dumps": "It can save brain dumps, and list and delete its own.",
       "signals": "It can tell scouts that something happened.",
       "never": "It can never approve or accept anything.",
       "reader_results": "It can read jobs and their orders, what each run came to, and your machines with their sign-ins.",

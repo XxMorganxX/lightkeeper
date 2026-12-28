@@ -349,7 +349,9 @@ sorts it into ideas and looks into each. Nothing is started before you approve a
 
 `POST /v1/task_lake` with `{"title": "After the meeting", "text": "..."}` answers `201 {"dump": {...},
 "duplicate": false}`, or `200` with `duplicate: true` for a text it already has. `GET /v1/task_lake/mine`
-lists the last ones this key saved, and how far each is.
+lists the last ones this key saved, and how far each is. `POST /v1/task_lake/7/delete` with `{}` deletes
+`BD-7`, if this source saved it, with the ideas in it that you have not decided on. Again: the same answer.
+Only you can restore it, on the page.
 [send_a_brain_dump.py](../examples/send_a_brain_dump.py) does this.
 
 **A signal** tells scouts that watch a repository that something happened there: `POST /v1/scout_signals`

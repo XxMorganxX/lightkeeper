@@ -134,6 +134,108 @@ class SavingTests(TaskLakeTestCase):
                     connection.execute(statement)
 
 
+class DeletingTests(TaskLakeTestCase):
+    def delete(self, n=1, token=None, expect=200):
+        return self.call("POST", ROOT + "/%d/delete" % n, token or self.approver, {}, expect)
+
+    def restore(self, n=1, token=None, expect=200):
+        return self.call("POST", ROOT + "/%d/restore" % n, token or self.approver, {}, expect)
+
+    def test_a_deleted_dump_leaves_every_list_with_its_undecided_ideas_and_comes_back_whole(self):
+        self.ready_change()
+        before = self.call("GET", ROOT, self.reader)
+        self.assertEqual(self.delete(), {"deleted": {"ref": "BD-1", "title": "Morning walk"}})
+        after = self.call("GET", ROOT, self.reader)
+        self.assertEqual((after["dumps"], after["ideas"]), ([], []))
+        self.assertEqual([(one["ref"], one["text"]) for one in after["deleted"]], [("BD-1", TEXT)])
+        self.assertEqual(self.call("GET", ROOT + "/mine", self.notes_app)["dumps"], [])
+        self.restore()
+        self.assertEqual(self.call("GET", ROOT, self.reader), before)
+
+    def test_deleting_and_restoring_twice_are_each_one_event(self):
+        self.save()
+        self.assertEqual(self.delete(), self.delete())
+        self.assertEqual(self.restore(), self.restore())
+        self.assertEqual([self.kinds().count("task_lake." + kind) for kind in ("deleted", "restored")], [1, 1])
+
+    def test_a_program_deletes_only_what_it_saved_and_restores_nothing(self):
+        self.save()
+        self.save("Something typed at the desk entirely.", self.sender)
+        self.delete(2, self.notes_app, 404)
+        self.delete(1, self.sender, 404)
+        self.delete(9, self.notes_app, 404)
+        for token in (self.reader, self.desk, self.triager):
+            self.delete(1, token, 403)
+        self.delete(1, self.notes_app)
+        self.restore(1, self.notes_app, 403)
+        self.assertEqual([one["ref"] for one in self.call("GET", ROOT, self.reader)["dumps"]], ["BD-2"])
+
+    def test_no_work_goes_into_a_deleted_dump_or_its_ideas(self):
+        self.sort()
+        self.save("Another thought for later on.")
+        self.delete(1)
+        self.delete(2)
+        self.assertIsNone(self.claim())
+        for verb, body in (("reject", {"reason": "not_now"}), ("redirect", {"kind": "note", "repo": None}), ("retry", {})):
+            self.press(verb, body=body, expect=409)
+        self.call("POST", ROOT + "/1/retry", self.approver, {}, 409)
+        self.restore(2)
+        self.assertEqual(self.claim()["dump"]["ref"], "BD-2")
+
+    def test_a_ready_idea_of_a_deleted_dump_cannot_be_approved(self):
+        run = self.ready_change()["result_run"]
+        self.delete()
+        self.call("POST", ROOT + "/ideas/1/approve", self.approver, {"result_run": run}, 409)
+        self.assertEqual(self.call("GET", "/v1/jobs", self.reader)["jobs"], [])
+
+    def test_a_run_under_way_is_stopped_and_costs_no_try(self):
+        self.save()
+        for expected_stage in ("sort", "research"):
+            run = self.claim()
+            self.assertEqual(run["stage"], expected_stage)
+            self.delete()
+            self.finish(run, {"summary": "Late.", "ideas": [sorted_idea()]}, expect=409)
+            self.call("POST", ROOT + "/runs/%s/renew" % run["id"], self.desk, {}, 409)
+            self.restore()
+            again = self.claim()
+            self.assertEqual(again["stage"], expected_stage)
+            with self.fixture.store.reading() as connection:
+                table = "task_lake_dumps" if expected_stage == "sort" else "task_lake_ideas"
+                self.assertEqual(connection.execute("SELECT tries FROM " + table).fetchone()[0], 1)
+            self.finish(again, {"summary": "One.", "ideas": [sorted_idea()]} if expected_stage == "sort" else researched())
+        self.assertNotIn("task_lake.run_failed", self.kinds())
+
+    def test_what_failed_in_it_no_longer_needs_attention(self):
+        self.save()
+        for _ in range(2):
+            self.finish(self.claim(), outcome="failed", note="No answer.")
+        count = lambda: self.call("GET", "/v1/attention", self.reader)["count"]
+        self.assertEqual(count(), 1)
+        self.delete()
+        self.assertEqual(count(), 0)
+
+    def test_an_approved_idea_and_its_job_stay(self):
+        self.ready_change()
+        job = self.press("approve")["job"]
+        self.delete()
+        self.assertEqual(self.ideas()["VI-1"]["state"], "approved")
+        self.assertEqual(self.call("GET", "/v1/jobs/" + job["id"], self.reader)["job"]["status"], "queued")
+
+    def test_the_same_words_after_a_delete_are_a_new_dump(self):
+        self.save()
+        self.delete()
+        self.assertEqual(self.save()["dump"]["ref"], "BD-2")
+
+    def test_an_idea_in_the_trash_waits_for_its_dump(self):
+        self.ready_change()
+        self.press("reject", body={"reason": "not_now"})
+        self.delete()
+        self.call("POST", "/v1/trash/1/restore", self.approver, {}, 409)
+        self.restore()
+        self.call("POST", "/v1/trash/1/restore", self.approver, {})
+        self.assertEqual(self.ideas()["VI-1"]["state"], "ready")
+
+
 class SortingTests(TaskLakeTestCase):
     def test_a_dump_is_sorted_by_whichever_machine_asks_first(self):
         self.save()

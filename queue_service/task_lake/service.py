@@ -17,12 +17,12 @@ from typing import Any, Dict, List, Optional, Tuple
 
 from queue_service import links, places, validation
 from queue_service.body_checks import BodyChecks
-from queue_service.task_lake.schema import RUN_ID, dump_ref, idea_ref, origin
+from queue_service.task_lake.schema import NOT_DELETED, RUN_ID, dump_ref, idea_ref, is_deleted, origin
 from queue_service.errors import ServiceError, render_template
 from queue_service.jobs import QUEUED, JobService
 from queue_service.premise import from_evidence
 from queue_service.research import KIND_CODE
-from queue_service.keys import SERVICE_CALLER, Caller, require_day_room
+from queue_service.keys import APPROVER, SERVICE_CALLER, Caller, require_day_room
 
 CHANGE, PROPOSAL, NOTE = "change", "proposal", "note"
 KINDS = (CHANGE, PROPOSAL, NOTE)
@@ -111,12 +111,25 @@ class TaskLake(BodyChecks):
             raise ServiceError(404, missing)
         return row
 
+    @staticmethod
+    def _require_kept(connection: sqlite3.Connection, dump_n: int) -> None:
+        """Nothing is done with a deleted dump or its ideas before it is restored."""
+        if is_deleted(connection, dump_n):
+            raise ServiceError(409, "dump_deleted", {"dump": "BD-%d" % dump_n})
+
     def _idea(self, connection: sqlite3.Connection, number: Any) -> sqlite3.Row:
-        return self._numbered(connection, "SELECT i.*, d.channel FROM task_lake_ideas i JOIN task_lake_dumps d"
+        idea = self._numbered(connection, "SELECT i.*, d.channel FROM task_lake_ideas i JOIN task_lake_dumps d"
                                           " ON d.n = i.dump_n WHERE i.n = ?", str(number), "idea_not_found")
+        self._require_kept(connection, idea["dump_n"])
+        return idea
+
+    def _any_dump(self, connection: sqlite3.Connection, number: Any) -> sqlite3.Row:
+        return self._numbered(connection, "SELECT * FROM task_lake_dumps WHERE n = ?", str(number), "dump_not_found")
 
     def _dump(self, connection: sqlite3.Connection, number: Any) -> sqlite3.Row:
-        return self._numbered(connection, "SELECT * FROM task_lake_dumps WHERE n = ?", str(number), "dump_not_found")
+        dump = self._any_dump(connection, number)
+        self._require_kept(connection, dump["n"])
+        return dump
 
     def _require_state(self, row: sqlite3.Row, allowed: Tuple[str, ...], code: str = "idea_wrong_state") -> None:
         if row["state"] not in allowed:
@@ -140,7 +153,7 @@ class TaskLake(BodyChecks):
         digest = hashlib.sha256(given["text"].strip().encode("utf-8")).hexdigest()
         now = self.jobs.clock()
         with self.store.transaction() as connection:
-            existing = connection.execute("SELECT * FROM task_lake_dumps WHERE saved_by = ? AND sha256 = ?",
+            existing = connection.execute("SELECT * FROM task_lake_dumps WHERE saved_by = ? AND sha256 = ? AND n " + NOT_DELETED,
                                           (caller.holder, digest)).fetchone()
             if existing is not None:
                 return {"dump": self._shown_to_saver(connection, existing), "duplicate": True}
@@ -169,9 +182,52 @@ class TaskLake(BodyChecks):
 
     def mine(self, caller: Caller) -> Dict[str, Any]:
         with self.store.reading() as connection:
-            rows = connection.execute("SELECT * FROM task_lake_dumps WHERE saved_by = ? ORDER BY n DESC LIMIT ?",
+            rows = connection.execute("SELECT * FROM task_lake_dumps WHERE saved_by = ? AND n " + NOT_DELETED + " ORDER BY n DESC LIMIT ?",
                                       (caller.holder, self.settings["mine_shown"])).fetchall()
             return {"dumps": [self._shown_to_saver(connection, row) for row in rows]}
+
+    # ------------------------------------------------------------------ deleting a dump, and having it back
+
+    def delete(self, caller: Caller, number: Any) -> Dict[str, Any]:
+        """Off every list, with the ideas nobody decided on, and no more work goes into it. The owner may delete any;
+        whoever saved one may take back that one. A job that an approved idea started goes on."""
+        now = self.jobs.clock()
+        with self.store.transaction() as connection:
+            dump = self._any_dump(connection, number)
+            if caller.role != APPROVER and dump["saved_by"] != caller.holder:
+                raise ServiceError(404, "dump_not_found")  # the same words as for none, so that a key learns nothing
+            answer = {"deleted": {"ref": "BD-%d" % dump["n"], "title": dump["title"]}}
+            if is_deleted(connection, dump["n"]):
+                return answer
+            stopped = self._stop_runs(connection, dump["n"], now)
+            connection.execute("INSERT INTO task_lake_deleted (dump_n, deleted_at, deleted_by) VALUES (?, ?, ?)",
+                               (dump["n"], now, caller.holder))
+            self._record(connection, caller, "deleted", dump_ref(dump["n"]), now,
+                         {"title": dump["title"], "stopped_runs": stopped}, title=dump["title"])
+            return answer
+
+    def _stop_runs(self, connection: sqlite3.Connection, dump_n: int, now: float) -> List[str]:
+        """Ends what is under way for it. That was no failed try, so a restored one has as many left as before."""
+        runs = connection.execute("SELECT * FROM task_lake_runs WHERE dump_n = ? AND state = ?", (dump_n, RUNNING)).fetchall()
+        for run in runs:
+            self._end_run(connection, run, FAILED, now, note=self.settings["deleted_note"])
+            if run["idea_n"]:
+                connection.execute("UPDATE task_lake_ideas SET state = ?, tries = tries - 1, changed_at = ?"
+                                   " WHERE n = ? AND state = ?", (WAITING, now, run["idea_n"], LOOKING))
+            else:
+                connection.execute("UPDATE task_lake_dumps SET state = ?, tries = tries - 1 WHERE n = ? AND state = ?",
+                                   (SAVED, dump_n, SORTING))
+        return [run["id"] for run in runs]
+
+    def restore(self, caller: Caller, number: Any) -> Dict[str, Any]:
+        """Back as it was, with its ideas. It starts no code: they wait for their own yes, as before."""
+        now = self.jobs.clock()
+        with self.store.transaction() as connection:
+            dump = self._any_dump(connection, number)
+            if connection.execute("DELETE FROM task_lake_deleted WHERE dump_n = ?", (dump["n"],)).rowcount:
+                self._record(connection, caller, "restored", dump_ref(dump["n"]), now, {"title": dump["title"]},
+                             title=dump["title"])
+            return {"dump": self._shown_to_saver(connection, dump)}
 
     # ------------------------------------------------------------------ giving out a run
 
@@ -206,10 +262,12 @@ class TaskLake(BodyChecks):
     def _next(self, connection: sqlite3.Connection, machine: str, held: Dict[str, Dict[str, Any]]
               ) -> Optional[Tuple[str, sqlite3.Row, Optional[sqlite3.Row]]]:
         """(stage, dump, idea): the oldest dump to sort, else the oldest idea this machine can look at."""
-        dump = connection.execute("SELECT * FROM task_lake_dumps WHERE state = ? ORDER BY n LIMIT 1", (SAVED,)).fetchone()
+        dump = connection.execute("SELECT * FROM task_lake_dumps WHERE state = ? AND n " + NOT_DELETED + " ORDER BY n LIMIT 1",
+                                  (SAVED,)).fetchone()
         if dump is not None:
             return SORT, dump, None
-        for idea in connection.execute("SELECT * FROM task_lake_ideas WHERE state = ? ORDER BY n", (WAITING,)):
+        for idea in connection.execute("SELECT * FROM task_lake_ideas WHERE state = ? AND dump_n " + NOT_DELETED
+                                       + " ORDER BY n", (WAITING,)):
             if idea["repo"] is None or machine in held.get(idea["repo"].lower(), {}).get("machines", []):
                 return STAGE_OF[idea["kind"]], self._dump(connection, idea["dump_n"]), idea
         return None
@@ -662,16 +720,23 @@ class TaskLake(BodyChecks):
             held = self._held_repos(connection)
             marks = ",".join("?" for _ in DECIDED)
             base = "SELECT i.*, d.channel FROM task_lake_ideas i JOIN task_lake_dumps d ON d.n = i.dump_n WHERE i.state "
-            open_ideas = connection.execute(base + "NOT IN (%s) ORDER BY i.n DESC" % marks, DECIDED).fetchall()
+            open_ideas = connection.execute(base + "NOT IN (%s) AND i.dump_n " % marks + NOT_DELETED + " ORDER BY i.n DESC",
+                                            DECIDED).fetchall()
             decided = connection.execute(base + "IN (%s) ORDER BY i.decided_at DESC, i.n DESC LIMIT ?" % marks,
                                          DECIDED + (self.settings["ideas_decided_shown"],)).fetchall()
-            dumps = connection.execute("SELECT * FROM task_lake_dumps ORDER BY n DESC LIMIT ?",
+            dumps = connection.execute("SELECT * FROM task_lake_dumps WHERE n " + NOT_DELETED + " ORDER BY n DESC LIMIT ?",
                                        (self.settings["dumps_shown"],)).fetchall()
+            deleted = connection.execute("SELECT d.*, x.deleted_at, x.deleted_by FROM task_lake_deleted x"
+                                         " JOIN task_lake_dumps d ON d.n = x.dump_n ORDER BY x.deleted_at DESC, d.n DESC"
+                                         " LIMIT ?", (self.settings["deleted_shown"],)).fetchall()
             runs = connection.execute("SELECT * FROM task_lake_runs ORDER BY started_at DESC, rowid DESC LIMIT ?",
                                       (self.settings["runs_shown"],)).fetchall()
             return {"dumps": [dict({key: dump[key] for key in ("n", "title", "text", "channel", "saved_by", "saved_at",
                                                                "state", "note", "summary")}, ref="BD-%d" % dump["n"])
                               for dump in dumps],
+                    "deleted": [dict({key: dump[key] for key in ("n", "title", "text", "channel", "saved_by", "saved_at",
+                                                                 "deleted_at", "deleted_by")}, ref="BD-%d" % dump["n"])
+                                for dump in deleted],
                     "ideas": [self._idea_dict(connection, idea, held) for idea in open_ideas + decided],
                     "runs": [self._run_dict(run) for run in runs], "reasons": self.settings["reasons"],
                     "repos": sorted(entry["repo"] for entry in held.values())}

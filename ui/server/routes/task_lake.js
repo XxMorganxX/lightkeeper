@@ -9,8 +9,8 @@ export default [
     methods: { POST: { role: 'approver', query: {}, body: true } },
   },
   {
-    pattern: /^\/v1\/task_lake\/([0-9]{1,9})\/retry$/,
-    build: (n) => `/v1/task_lake/${n}/retry`,
+    pattern: /^\/v1\/task_lake\/([0-9]{1,9})\/(retry|delete|restore)$/,
+    build: (n, verb) => `/v1/task_lake/${n}/${verb}`,
     methods: { POST: { role: 'approver', query: {}, body: true } },
   },
 ];

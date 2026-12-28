@@ -34,6 +34,7 @@ RECORDED = {
     "task_lake.post_approve": "task_lake.approved", "task_lake.post_reject": "task_lake.rejected",
     "task_lake.post_redirect": "task_lake.redirected", "task_lake.post_idea_retry": "task_lake.retried",
     "task_lake.post_dump_retry": "task_lake.retried",
+    "task_lake.post_dump_delete": "task_lake.deleted", "task_lake.post_dump_restore": "task_lake.restored",
     "discussions.post_keep": "discussions.detail_kept", "discussions.post_drop": "discussions.detail_dropped",
     "task_sources.post_source": "task_sources.added", "task_sources.post_settings": "task_sources.settings_changed",
     "task_sources.post_remove": "task_sources.removed", "task_sources.post_approve": "task_sources.approved",

@@ -16,13 +16,15 @@ const all = (node, found = []) => { for (const child of node.childNodes) { found
 const buttons = () => all(byId('lake-body')).filter((node) => node.nodeName === 'BUTTON');
 const press = async (text) => { const one = buttons().find((node) => node.textContent === text); assert.ok(one, text); one.listeners.click[0](); await new Promise((done) => setTimeout(done, 5)); };
 
-async function page(ideas) {
+async function page(ideas, deleted = []) {
   byId('lake-body').replaceChildren(); // each test is a page of its own
   const sent = [];
   const api = {
-    taskLake: async () => ({ dumps: [{ n: 1, ref: 'BD-1', title: 'Walk', text: 'the words', channel: 'voice', saved_at: 1, state: 'sorted', note: null, summary: 'x' }], ideas, runs: [], reasons: [{ key: 'misheard', label: 'Not what I meant' }], repos: ['octo/app'] }),
+    taskLake: async () => ({ dumps: [{ n: 1, ref: 'BD-1', title: 'Walk', text: 'the words', channel: 'voice', saved_at: 1, state: 'sorted', note: null, summary: 'x' }], deleted, ideas, runs: [], reasons: [{ key: 'misheard', label: 'Not what I meant' }], repos: ['octo/app'] }),
     taskLakeDecisions: async () => ({ counts: { approved: 1, rejected: 2, merged: 0, moved: 0 } }),
     saveDump: async (dump) => { sent.push(dump); return { duplicate: false }; },
+    deleteDump: async (n) => { sent.push(['delete', n]); return {}; },
+    restoreDump: async (n) => { sent.push(['restore', n]); return {}; },
     decideIdea: async (...args) => { sent.push(args); return { job: { status: 'queued' } }; },
   };
   const made = [];
@@ -70,6 +72,22 @@ test('rejecting asks for a reason first and sends the one pressed', async () => 
   assert.deepEqual(sent, [[1, 'reject', { reason: 'misheard', note: null }]]);
 });
 
+test('deleting a brain dump asks first and says what goes with it', async () => {
+  const { sent } = await page([idea(1), idea(2, { state: 'approved', job_id: 'jb_1' })]);
+  await press('Delete');
+  assert.deepEqual(sent, []);
+  assert.match(byId('lake-body').textContent, /The idea in it that you have not decided on goes too/);
+  await press('Delete this brain dump');
+  assert.deepEqual(sent, [['delete', 1]]);
+});
+
+test('a deleted brain dump is listed with its words and can be restored', async () => {
+  const { sent } = await page([], [{ n: 4, ref: 'BD-4', title: 'Old walk', text: 'old words', channel: 'voice', saved_at: 1, deleted_at: 2, deleted_by: 'ui-approver' }]);
+  assert.match(byId('lake-body').textContent, /Old walk.*old words/s);
+  await press('Restore');
+  assert.deepEqual(sent, [['restore', 4]]);
+});
+
 test('a proposal with nothing to start has no Approve', async () => {
   await page([proposal()]);
   assert.ok(!buttons().some((node) => node.textContent === 'Approve'));
@@ -85,7 +103,7 @@ test('a job from a brain dump is marked and any other is not', () => {
 
 test('the page may read, decide and save what is typed with the key that only adds, and may not act as a worker', () => {
   const none = new URLSearchParams();
-  for (const path of ['/v1/task_lake/ideas/3/approve', '/v1/task_lake/ideas/3/reject', '/v1/task_lake/2/retry']) assert.equal(resolveApiRoute('POST', path, none).keyRole, 'approver');
+  for (const path of ['/v1/task_lake/ideas/3/approve', '/v1/task_lake/ideas/3/reject', '/v1/task_lake/2/retry', '/v1/task_lake/2/delete', '/v1/task_lake/2/restore']) assert.equal(resolveApiRoute('POST', path, none).keyRole, 'approver');
   for (const path of ['/v1/task_lake', '/v1/task_lake/decisions']) assert.equal(resolveApiRoute('GET', path, none).upstreamPath, path);
   assert.equal(resolveApiRoute('POST', '/v1/task_lake', none).keyRole, 'sender');
   for (const path of ['/v1/task_lake/claims', '/v1/task_lake/decisions', '/v1/task_lake/ideas/x/approve', '/v1/task_lake/runs/br_0123456789ab/finish']) assert.equal(resolveApiRoute('POST', path, none).allowed, false);

@@ -51,6 +51,7 @@ export function previewTaskLake({ jobs, job, addEvent, repos }) {
     idea(2, 1, 'Complete commands with the tab key', { state: 'approved', repo: 'acme/cli', result: CHANGE, said: ['tab should complete'], decided_by: 'page', decided_at: now() - 40 * HOUR, job_id: 'jb_90909090901a' }),
     idea(1, 1, 'Colour everything', { state: 'rejected', repo: 'acme/cli', result: CHANGE, said: ['more colour'], decided_by: 'page', decided_at: now() - 41 * HOUR, reason: 'not_worth_it', decision_note: 'It is fine as it is.' }),
   ];
+  let deleted = [];
   const runs = [{ id: 'br_0123456789ab', stage: 'sort', machine: 'buildbox', state: 'done', started_at: now() - 5 * HOUR, ended_at: now() - 5 * HOUR + 90, note: null, dump: 'BD-3', idea: null,
     refused: [{ title: 'Buy milk', reason: 'It is not about any of your projects.' }] }];
   const event = (kind, ref, detail = {}) => addEvent({ job_id: null, kind, actor: 'ui-approver', actor_role: 'approver', attempt: null, round: null, subject: `task-lake:${ref}`, summary: `${kind} ${ref}`, detail });
@@ -81,7 +82,7 @@ export function previewTaskLake({ jobs, job, addEvent, repos }) {
 
   return (method, path, body) => {
     if (!path.startsWith('/v1/task_lake')) return null;
-    if (path === '/v1/task_lake' && method === 'GET') return [200, { dumps, ideas: ideas.map(shown), runs, reasons: REASONS, repos }];
+    if (path === '/v1/task_lake' && method === 'GET') return [200, { dumps, deleted, ideas: ideas.filter((one) => dumps.some((from) => from.ref === one.dump) || ['approved', 'rejected'].includes(one.state)).map(shown), runs, reasons: REASONS, repos }];
     if (path === '/v1/task_lake') {
       const again = dumps.find((one) => one.text === body.text);
       const saved = again || dump(dumps[0].n + 1, body.title, 0, { text: body.text, state: 'saved' });
@@ -96,6 +97,20 @@ export function previewTaskLake({ jobs, job, addEvent, repos }) {
     if (verb) {
       const one = ideas.find((each) => each.n === Number(n));
       return one ? decide(one, verb, body) : NOT_FOUND;
+    }
+    const gone = dumps.find((one) => `/v1/task_lake/${one.n}/delete` === path);
+    if (gone) {
+      dumps = dumps.filter((one) => one !== gone);
+      deleted = [{ ...gone, deleted_at: now(), deleted_by: 'ui-approver' }, ...deleted];
+      event('task_lake.deleted', gone.ref);
+      return [200, { deleted: { ref: gone.ref, title: gone.title } }];
+    }
+    const back = deleted.find((one) => `/v1/task_lake/${one.n}/restore` === path);
+    if (back) {
+      deleted = deleted.filter((one) => one !== back);
+      dumps = [back, ...dumps].sort((a, b) => b.n - a.n);
+      event('task_lake.restored', back.ref);
+      return [200, { dump: { ref: back.ref, title: back.title, state: back.state, ideas: [] } }];
     }
     const again = dumps.find((one) => `/v1/task_lake/${one.n}/retry` === path);
     if (!again) return NOT_FOUND;

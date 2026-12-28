@@ -28,9 +28,9 @@ export function voiceTag(job) {
  * @param {string} options.sendCommand How a program sends one, to copy.
  */
 export function createTaskLake({ api, toast, onError, onJobMade, onQueueChange = () => {}, sendCommand = '' }) {
-  const held = { dumps: [], ideas: [], runs: [], reasons: [], repos: [], counts: null, error: null };
+  const held = { dumps: [], deleted: [], ideas: [], runs: [], reasons: [], repos: [], counts: null, error: null };
   const busy = new Set();
-  let asking = null; // `reject:3` or `move:3`: the one question open on the page
+  let asking = null; // `reject:3`, `move:3` or `delete:3`: the one question open on the page
 
   /** The ideas one press would start, for Today. Nothing while the last read failed. */
   const queueItems = () => (held.error ? [] : held.ideas.map(lakeQueueItem).filter(Boolean));
@@ -70,8 +70,8 @@ export function createTaskLake({ api, toast, onError, onJobMade, onQueueChange =
 
   // A redraw keeps the node already shown with its first listener (lib/reconcile.js), so a button is keyed
   // by what it does and its listener closes over a number, never over something that changes.
-  const button = (text, key, onClick, { primary = false, disabled = false } = {}) => el('button', {
-    type: 'button', dataset: { key: `${key}:${text}` }, class: primary ? 'button small primary' : 'button small', text, disabled: disabled || busy.has(key), on: { click: onClick },
+  const button = (text, key, onClick, { primary = false, danger = false, disabled = false } = {}) => el('button', {
+    type: 'button', dataset: { key: `${key}:${text}` }, class: primary ? 'button small primary' : danger ? 'button small danger' : 'button small', text, disabled: disabled || busy.has(key), on: { click: onClick },
   });
   const ask = (what) => () => { asking = asking === what ? null : what; draw(); };
   const part = (title, ...content) => el('section', {}, el('h4', { text: title }), ...content);
@@ -200,7 +200,28 @@ export function createTaskLake({ api, toast, onError, onJobMade, onQueueChange =
           dump.summary ? el('p', { text: dump.summary }) : null,
           ideas.length ? part('Ideas found', list(ideas.map((idea) => `${idea.title}: ${ideaStateWords(idea).toLowerCase()}`))) : null,
           refused.length ? part('Left out', list(refused.map((entry) => `${entry.title}: ${entry.reason}`))) : null,
-          part('The words, as saved', el('pre', { class: 'dump-text', text: dump.text })))));
+          part('The words, as saved', el('pre', { class: 'dump-text', text: dump.text })),
+          deletion(dump, ideas))));
+  }
+
+  /** Deleting one, asked about first, as its ideas go with it. */
+  function deletion({ n }, ideas) {
+    const open = ideas.filter((idea) => !['approved', 'rejected'].includes(idea.state)).length;
+    const key = `dump:${n}`;
+    return el('div', { class: 'dump-actions' },
+      el('div', { class: 'scout-buttons' }, button('Delete', `ask-delete:${n}`, ask(`delete:${n}`))),
+      asking === `delete:${n}` ? el('div', { class: 'dump-ask', dataset: { key: `delete-form:${n}` } },
+        el('p', { text: `${open ? `${open === 1 ? 'The idea' : `The ${open} ideas`} in it that you have not decided on ${open === 1 ? 'goes' : 'go'} too. ` : ''}Agents stop working on it. Jobs you approved go on. You can restore it from Deleted, below.` }),
+        el('div', { class: 'scout-buttons' }, button('Delete this brain dump', key, () => press(key, () => api.deleteDump(n), 'Deleted. It is under Deleted, below.'), { danger: true }))) : null);
+  }
+
+  function deletedCard(dump) {
+    const key = `dump:${dump.n}`;
+    return el('li', { class: 'dump-idea', dataset: { key: `deleted:${dump.ref}` } },
+      el('details', { class: 'fold' },
+        el('summary', {}, el('span', { class: 'scout-task-title', text: dump.title }), tags([{ text: `deleted ${ago(dump.deleted_at, nowSeconds())}`, kind: 'quiet' }])),
+        el('div', { class: 'scout-task-body' }, part('The words, as saved', el('pre', { class: 'dump-text', text: dump.text })))),
+      el('div', { class: 'scout-buttons' }, button('Restore', key, () => press(key, () => api.restoreDump(dump.n), 'Restored, with its ideas.'))));
   }
 
   const titleOf = (text) => {
@@ -248,6 +269,7 @@ export function createTaskLake({ api, toast, onError, onJobMade, onQueueChange =
       group('Notes', lists.notes, ideaCard, { folded: true }),
       group('Decided', lists.decided, ideaCard, { folded: true }),
       group('Every brain dump', held.dumps, dumpCard),
+      group('Deleted', held.deleted, deletedCard, { folded: true }),
     ].filter(Boolean));
   }
 

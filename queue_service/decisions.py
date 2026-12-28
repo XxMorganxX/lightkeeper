@@ -59,6 +59,8 @@ KINDS: Dict[str, Tuple[str, str]] = {
     "task_lake.rejected": ("start", NO),
     "task_lake.redirected": ("start", CHANGE),
     "task_lake.retried": ("start", AGAIN),
+    "task_lake.deleted": ("start", NO),
+    "task_lake.restored": ("start", BACK),
     "task_sources.approved": ("start", YES),
     "task_sources.declined": ("start", NO),
     "task_sources.finished": ("result", YES),

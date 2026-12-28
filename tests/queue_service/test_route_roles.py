@@ -143,6 +143,7 @@ POST  /v1/task_lake/ideas/1/reject                A
 POST  /v1/task_lake/ideas/1/redirect              A
 POST  /v1/task_lake/ideas/1/retry                 A
 POST  /v1/task_lake/1/retry                       A
+POST  /v1/task_lake/1/restore                     A
 POST  /v1/discussions                             A
 POST  /v1/discussions/1/ask                       A
 POST  /v1/discussions/1/stop                      A
@@ -177,6 +178,7 @@ POST  /v1/sources/x/tasks/1/close_done            A
 POST  /v1/scout_signals                           AS x:signals
 POST  /v1/task_lake                               S x:dumps
 GET   /v1/task_lake/mine                          S x:dumps
+POST  /v1/task_lake/1/delete                      AS x:dumps
 """
 
 EVERYONE = {LETTERS[letter]: Caller(LETTERS[letter], LETTERS[letter]) for letter in LETTERS}

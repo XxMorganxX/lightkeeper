@@ -9,4 +9,6 @@ export default {
   taskLakeDecisions: () => call('/api/v1/task_lake/decisions'),
   decideIdea: (n, verb, body = {}) => call(`/api/v1/task_lake/ideas/${Number(n)}/${verb}`, { method: 'POST', body }),
   retryDump: (n) => call(`/api/v1/task_lake/${Number(n)}/retry`, { method: 'POST', body: {} }),
+  deleteDump: (n) => call(`/api/v1/task_lake/${Number(n)}/delete`, { method: 'POST', body: {} }),
+  restoreDump: (n) => call(`/api/v1/task_lake/${Number(n)}/restore`, { method: 'POST', body: {} }),
 };

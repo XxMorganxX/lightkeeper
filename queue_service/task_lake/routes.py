@@ -14,6 +14,7 @@ class TaskLakeRoutes(TaskLake):
         # All that a source key with `dumps` may call.
         ("POST", ROOT, (SENDER, "source:dumps"), "post_dump"),
         ("GET", ROOT + r"/mine", (SENDER, "source:dumps"), "get_mine"),
+        ("POST", ROOT + r"/(?P<dump_n>[0-9]+)/delete", (APPROVER, SENDER, "source:dumps"), "post_dump_delete"),
         ("GET", ROOT, READS_ALL, "get_all"),
         ("GET", ROOT + r"/decisions", READS_ALL, "get_decisions"),
         ("GET", RUN + r"/transcript", READS_ALL, "get_transcript"),
@@ -22,6 +23,7 @@ class TaskLakeRoutes(TaskLake):
         ("POST", IDEA + r"/redirect", (APPROVER,), "post_redirect"),
         ("POST", IDEA + r"/retry", (APPROVER,), "post_idea_retry"),
         ("POST", ROOT + r"/(?P<dump_n>[0-9]+)/retry", (APPROVER,), "post_dump_retry"),
+        ("POST", ROOT + r"/(?P<dump_n>[0-9]+)/restore", (APPROVER,), "post_dump_restore"),
         ("POST", ROOT + r"/claims", (WORKER,), "post_claim"),
         ("POST", RUN + r"/renew", (WORKER,), "post_renew"),
         ("POST", RUN + r"/finish", (WORKER,), "post_finish"),
@@ -59,6 +61,12 @@ class TaskLakeRoutes(TaskLake):
 
     def post_dump_retry(self, request):
         return 200, self.retry_dump(request.caller, request.params["dump_n"])
+
+    def post_dump_delete(self, request):
+        return 200, self.delete(request.caller, request.params["dump_n"])
+
+    def post_dump_restore(self, request):
+        return 200, self.restore(request.caller, request.params["dump_n"])
 
     def post_claim(self, request):
         return 200, self.claim(request.caller)

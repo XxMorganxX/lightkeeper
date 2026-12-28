@@ -33,7 +33,7 @@ const roles = [
   { role: 'source', label: 'Connected software', for: 'One program outside Lightkeeper that sends tasks, brain dumps or news.', can_do: ['Only what you choose for it, and only with its own things'], cannot: ['Approve or accept anything', 'Read transcripts', 'See what another source sent'], page: true },
   { role: 'worker', label: 'A machine that runs work', for: 'The worker of one machine.', can_do: ['Report on the work it took'], cannot: ['Add, start or accept work'], page: false },
 ];
-const CAN = { tasks: 'It can add, change and withdraw its own tasks. None starts until you approve it.', results: 'It can read what became of its own tasks.', dumps: 'It can save brain dumps, and list its own.', signals: 'It can tell scouts that something happened.' };
+const CAN = { tasks: 'It can add, change and withdraw its own tasks. None starts until you approve it.', results: 'It can read what became of its own tasks.', dumps: 'It can save brain dumps, and list and delete its own.', signals: 'It can tell scouts that something happened.' };
 
 const login = { id: 'default', runs: true, state: 'ready', email: 'you@example.com', organization: null, plan: 'max_5x', method: 'claude.ai', expires_at: null, checked_at: T - 100, windows: [{ name: 'five_hour', used: 0.12, resets_at: T + 9000, status: null }] };
 const about = { logins: [login], claude_version: '2.1.358', os_version: 'macOS 15.5', commit: null, dirty: false, started_at: T - 300, codex: null };

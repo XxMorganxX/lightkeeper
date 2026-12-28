@@ -8,6 +8,7 @@
     "repo_jobs_shown": 60,
     "repo_jobs_days": 90,
     "dumps_shown": 40,
+    "deleted_shown": 100,
     "mine_shown": 10,
     "ideas_decided_shown": 100,
     "runs_shown": 60,
@@ -48,6 +49,7 @@
       "model_max": 60
     },
     "lease_note": "The machine stopped answering, so the run was given up.",
+    "deleted_note": "Its brain dump was deleted, so the run was stopped.",
     "refusals": {
       "not_said": "none of its quotes is in the brain dump",
       "same_title": "another idea in this brain dump has the same title"
@@ -74,10 +76,13 @@
     "task_lake.rejected": "{actor} rejected {ref} ({reason}): {title}",
     "task_lake.redirected": "{actor} moved {ref} to {kind_words}",
     "task_lake.retried": "{actor} asked for another look at {ref}",
+    "task_lake.deleted": "{actor} deleted {ref}: {title}",
+    "task_lake.restored": "{actor} restored {ref}: {title}",
     "task_lake.transcript_stored": "Transcript of the {stage} of {ref} stored ({bytes} bytes)"
   },
   "error_messages": {
     "dump_not_found": "No brain dump has that number.",
+    "dump_deleted": "The brain dump {dump} is deleted. Restore it in Task Lake first.",
     "idea_not_found": "No idea has that number.",
     "dump_run_not_found": "No brain dump run has that id.",
     "not_dump_run_owner": "This brain dump run is not this machine's.",

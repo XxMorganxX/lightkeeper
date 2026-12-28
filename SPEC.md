@@ -883,7 +883,9 @@ rows the worker must hold the job or run. What each role is for is in [API keys]
 |---|---|---|
 | `POST /v1/task_lake` | sender, source:dumps | `{title, text}` → `201 {dump, duplicate}`, `200` for a text it already has |
 | `GET /v1/task_lake/mine` | sender, source:dumps | `{dumps}`: the last ones this key saved, and how far each is |
-| `GET /v1/task_lake` | readers | `{dumps, ideas, runs, reasons, repos}` |
+| `POST /v1/task_lake/{n}/delete` | approver, sender, source:dumps | `{}` → `{deleted: {ref, title}}`. A sender or a source: only what it saved, else `404`. Again: the same answer |
+| `POST /v1/task_lake/{n}/restore` | approver | `{}` → `{dump}` |
+| `GET /v1/task_lake` | readers | `{dumps, deleted, ideas, runs, reasons, repos}` |
 | `GET /v1/task_lake/decisions` | readers | `?since=` → `{decisions, counts}` |
 | `GET /v1/task_lake/runs/{id}/transcript` | readers | The raw lines |
 | `POST /v1/task_lake/ideas/{n}/approve` | approver | `{result_run, note?}` → `{idea, job}` for a change, `{idea, ideas}` for a proposal. `result_run` is the idea's own, as you read it. `409 idea_looked_again` when a newer result has taken its place |
@@ -1385,9 +1387,15 @@ Nothing here starts code without your press. Triage can never release such a job
 came from, and so does its pull request, but the words of the dump stay in Lightkeeper. At most 40 dumps
 and 60 sessions a day.
 
+**Deleting a brain dump** takes it off every list, with the ideas in it that you have not decided on. A
+session at work on it is stopped, and no other starts. What you decided stays, and so do the jobs you
+approved. You can delete any on the page; a program can delete only what it saved itself. *Deleted*, on the
+same page, holds the last 100, and there you can restore one as it was. Only you can restore.
+
 | Decision | Why |
 |---|---|
 | The dump is kept as it came. | Everything made from it can be held against it. |
+| Deleting hides a dump and erases nothing. | A program may delete too, and may get the wrong one. Jobs and the trace still point at it. |
 | Ideas are quoted. | A task you never said is the worst thing this could make. |
 | A reason is asked for with each no. | "Misheard" and "not worth it" call for different repairs. |
 
