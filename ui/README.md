@@ -16,7 +16,8 @@ packages; only the desktop shell needs one (Electron).
 - **Activity** has one row per project: coding, research and scout runs, and what runs next. It is a view
   only.
 - **Flow** has every agent under the step of its run, beside the line of jobs that wait for a machine. It is a view
-  only. `web/lib/run_flow.js` says what stands where and knows the steps; `flow_page.js` draws it. A step that is new in
+  only. `web/lib/run_flow.js` says what stands where and knows the steps; `flow_page.js` draws it, `flow_chart.js` the sea
+  chart of each track with a boat for every agent, `flow_route.js` has its shape and `flow_motion.js` the voyages. A step that is new in
   `queue_service/execution_graph.py` needs its place in `run_flow.js`: a test reads the names there.
 - **Task Lake** lists the ideas found in what you dictated or typed, with what was found out
   about each.

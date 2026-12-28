@@ -1,6 +1,6 @@
 /* Flow (SPEC, The page): the line of waiting work on the left, and beside it the graph of each kind of run.
-   --gap, --head and --over are the same numbers as in lib/flow_page.js, which draws the ways between the steps. */
-#flow { container-type: inline-size; --gap: 34px; --head: 66px; --over: 34px; }
+   --gap is the same number as in lib/flow_route.js, which says where the steps lie on the chart. */
+#flow { container-type: inline-size; --gap: 34px; }
 #flow-body { margin-top: 24px; }
 .fl-board { display: grid; grid-template-columns: 236px minmax(0, 1fr); gap: var(--gap); }
 .fl-board h2 { display: flex; align-items: baseline; gap: 10px; font-size: 15px; font-weight: 600; }
@@ -13,7 +13,6 @@
 #flow :is([data-state=stalling], [data-state=stalled]) { --state: var(--red); }
 
 /* ---------- the line ---------- */
-/* As tall as the tracks, because the way into each of them leaves from its edge. */
 .fl-queue { display: grid; align-content: start; gap: 20px; padding: 16px; border: 1px solid var(--line-strong); border-radius: 12px; background: var(--side); }
 .fl-queue :is(ol, ul) { margin-top: 8px; }
 .fl-queue li + li { border-top: 1px solid var(--line); }
@@ -27,22 +26,86 @@
 .fl-rest a, .fl-held { color: var(--accent); font-size: 13px; font-weight: 500; }
 
 /* ---------- a track ---------- */
-.fl-tracks { display: grid; align-content: start; gap: 36px; min-width: 0; }
-.fl-track { min-width: 0; }
-.fl-lane { position: relative; display: grid; grid-template-columns: repeat(var(--steps), minmax(0, 1fr)); gap: var(--gap); padding-top: var(--over); }
-.fl-lane[data-steps="5"] { --steps: 5; }
-.fl-lane[data-steps="3"] { --steps: 3; }
-.fl-ways { position: absolute; left: 0; top: 0; overflow: visible; pointer-events: none; }
-.fl-way { --way: var(--line-strong); }
-.fl-way path { fill: none; stroke: var(--way); stroke-width: 1.5; stroke-linejoin: round; stroke-linecap: round; }
-.fl-way[data-back] .fl-line { stroke-dasharray: 4 5; }
-.fl-way[data-taken] { --way: var(--lamp); }
-.fl-way[data-taken] path { stroke-width: 2.5; }
-.fl-head { height: var(--head); padding: 9px 12px; border: 1px solid var(--line-strong); border-radius: 10px; background: var(--ground); overflow: hidden; }
-.fl-step h3 { display: flex; align-items: center; justify-content: space-between; gap: 6px; font-size: 13.5px; font-weight: 600; line-height: 20px; }
-.fl-head p { color: var(--muted); font-size: 11.5px; line-height: 1.25; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
-.fl-step[data-busy] .fl-head { border-color: var(--lamp); background: var(--lamp-wash); }
+.fl-tracks { display: grid; align-content: start; gap: 40px; min-width: 0; }
+.fl-track { min-width: 0; container-type: inline-size; }
+.fl-steps { display: grid; grid-template-columns: repeat(var(--steps), minmax(0, 1fr)); gap: var(--gap); }
+.fl-track[data-steps="5"] { --steps: 5; }
+.fl-track[data-steps="3"] { --steps: 3; }
+.fl-head { padding: 12px 2px 4px; text-align: center; }
+.fl-step h3 { display: flex; align-items: center; justify-content: center; gap: 7px; font-size: 14px; font-weight: 600; line-height: 20px; }
+.fl-head p { min-height: 2.6em; color: var(--muted); font-size: 12px; line-height: 1.3; text-wrap: balance; }
 .fl-step[data-busy] .fl-count { background: var(--lamp); color: #16202E; }
+
+/* ---------- its chart ---------- */
+.fc-chart { --sea-1: #dcebf5; --sea-2: #b9d5e8; --foam: #ffffffa8; --channel: #5f86a8; --sky-1: #f7e9d3; --sky-2: #e6eef2; --far: #a9c1cc; --hull: #1d3350; --sail: #fffdf6; --land: #8fa79a; --tower: #fffdf8;
+  position: relative; height: 196px; margin-top: 12px; border-radius: 16px; overflow: hidden; background: linear-gradient(var(--sky-1), var(--sky-2) 40px, var(--sea-1) 40px, var(--sea-2)); }
+[data-theme=night] .fc-chart { --sea-1: #0c1a2c; --sea-2: #14304a; --foam: #7fa9cc30; --channel: #6188ab; --sky-1: #070f1c; --sky-2: #14283f; --far: #10233a; --hull: #c4d3e4; --sail: #7d93ac; --land: #1f3a3d; --tower: #dfe7ee; }
+.fc-chart svg { position: absolute; left: 0; top: 0; overflow: visible; }
+.fc-far { fill: var(--far); }
+.fc-star { display: none; fill: #dfe9f5; }
+[data-theme=night] .fc-star { display: inline; }
+.fc-tree { fill: #5e7c6c; }
+[data-theme=night] .fc-tree { fill: #16302f; }
+.fc-surf { fill: none; stroke: var(--foam); stroke-width: 3; stroke-linecap: round; }
+.fc-wave { fill: none; stroke: var(--foam); stroke-width: 1.5; stroke-linecap: round; }
+.fc-way { fill: none; stroke: var(--channel); stroke-width: 1.6; stroke-dasharray: .0015 .04; stroke-linecap: round; }
+.fc-way[data-back] { opacity: .65; }
+.fc-way[data-taken] { stroke: var(--lamp); stroke-width: 3; stroke-dasharray: none; opacity: 1; }
+.fc-mark { fill: var(--sea-1); stroke: var(--channel); stroke-width: 2; }
+.fc-mark[data-busy] { fill: var(--lamp); stroke: var(--hull); }
+.fc-land { fill: var(--land); }
+.fc-tower { fill: var(--tower); stroke: var(--hull); stroke-width: 1.2; }
+.fc-band { fill: #c8323c; }
+.fc-gallery { fill: var(--sea-1); stroke: var(--hull); stroke-width: 1.4; }
+.fc-roof { fill: var(--hull); }
+.fc-lamp { fill: var(--channel); }
+[data-waits] .fc-lamp { fill: var(--lamp); }
+.fc-beam { display: none; }
+[data-waits] .fc-beam { display: block; position: absolute; width: 1200px; height: 1200px; margin: -600px 0 0 -600px; background: conic-gradient(from 258deg, transparent, #f5c04e70 9deg, transparent 18deg); mask-image: radial-gradient(#000 4%, transparent 52%); pointer-events: none; }
+.fc-boat { position: absolute; left: -21px; top: -38px; width: 42px; height: 40px; padding: 0; border: 0; background: none; }
+.fc-hold { position: absolute; inset: 0; }
+.fc-hull, .fc-cabin { fill: var(--hull); }
+.fc-sail { fill: var(--sail); stroke: var(--hull); stroke-width: 1; stroke-linejoin: round; }
+.fc-mast { stroke: var(--hull); stroke-width: 1.8; }
+.fc-lantern { fill: var(--state, var(--dot-off)); stroke: var(--hull); stroke-width: 1; }
+.fc-glow { position: absolute; left: -11px; top: -26px; width: 64px; height: 64px; border-radius: 50%; background: radial-gradient(var(--state, transparent), transparent 65%); opacity: .5; }
+.fc-boat[data-state=quiet] .fc-glow { opacity: 0; }
+.fc-foam { position: absolute; left: 3px; top: 31px; width: 36px; height: 5px; border-radius: 50%; background: var(--foam); }
+.fc-boat[data-state=quiet] .fc-hull { opacity: .75; }
+
+.fc-hold svg { transition: transform .5s; }
+.fc-boat[data-west] .fc-hold svg { transform: scaleX(-1); }
+.fc-wake { fill: none; stroke: var(--wake, #fff); stroke-width: 3.5; stroke-linecap: round; stroke-dasharray: 1; }
+[data-theme=night] .fc-wake { --wake: #b9d8f0; }
+.fc-ripple { fill: none; stroke: var(--lamp); stroke-width: 1; transform-box: fill-box; transform-origin: center; }
+[data-gliding] { position: relative; z-index: 2; }
+.fc-spark { fill: #fff; stroke: var(--lamp); stroke-width: 4; }
+.fc-tag { position: absolute; left: 0; top: 0; z-index: 2; padding: 4px 10px; border-radius: 7px; background: var(--hull); color: var(--sea-1); font-size: 12px; font-weight: 600; line-height: 1.35; pointer-events: none; translate: -50% 0; }
+.fc-tag::before { content: ''; position: absolute; left: calc(50% + var(--at, 0px) - 5px); top: -4px; width: 10px; height: 10px; border-radius: 2px; background: inherit; transform: rotate(45deg); }
+.fc-tag span { position: relative; display: block; max-width: 250px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.fc-boat { cursor: pointer; }
+.fc-boat:is([data-pointed], [data-chosen]) .fc-glow { opacity: 1; animation: none; transform: scale(1.35); }
+.fc-boat[data-chosen] { z-index: 1; }
+.fc-boat[data-chosen] :is(.fc-hull, .fc-cabin) { fill: var(--lamp); stroke: var(--hull); stroke-width: 1; }
+.fl-agent[data-pointed] { border-color: var(--lamp); }
+
+/* By itself only what is moved by transform and opacity, so nothing is drawn again. The swell carries the boats; one
+   that is stalled lies dead in the water. */
+@media (prefers-reduced-motion: no-preference) {
+  .fc-waves { will-change: transform; animation: fc-drift 11s linear infinite; }
+  .fc-hold { animation: fc-bob 3.6s ease-in-out calc(var(--phase) * -3.6s) infinite alternate; transform-origin: 50% 80%; }
+  .fc-boat:is([data-state=live], [data-state=starting]) .fc-glow { animation: fc-breathe 2.6s ease-in-out calc(var(--phase) * -2.6s) infinite alternate; }
+  .fc-boat:is([data-state=stalled], [data-state=stalling]) .fc-hold { animation: none; transform: rotate(9deg) translateY(2px); }
+  [data-waits] .fc-beam { animation: fc-sweep 9s ease-in-out infinite alternate; }
+  html[data-resting] .fc-waves { animation-play-state: paused; }
+  html[data-resting] .fc-hold { animation-play-state: paused; }
+  html[data-resting] .fc-boat:is([data-state=live], [data-state=starting]) .fc-glow { animation-play-state: paused; }
+  html[data-resting] [data-waits] .fc-beam { animation-play-state: paused; }
+}
+@keyframes fc-drift { to { transform: translateX(-64px); } }
+@keyframes fc-bob { from { transform: translateY(-1.5px) rotate(-3.5deg); } to { transform: translateY(1.5px) rotate(3.5deg); } }
+@keyframes fc-breathe { from { opacity: .28; transform: scale(.85); } to { opacity: .62; transform: scale(1.08); } }
+@keyframes fc-sweep { from { transform: rotate(-16deg); } to { transform: rotate(13deg); } }
 .fl-agents { display: grid; gap: 8px; margin-top: 8px !important; }
 .fl-agents:empty { display: none !important; }
 .fl-agent, .fl-waits { display: grid; gap: 3px; width: 100%; padding: 9px 11px; border: 1px solid var(--line); border-radius: 9px; background: var(--ground); color: var(--muted); font-size: 12px; line-height: 1.4; text-align: left; }
@@ -74,13 +137,13 @@
 .fl-lines code { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .fl-lines [data-kind=error] { color: var(--red); }
 
-/* Too narrow for the steps side by side: one under the other, in order, and the ways are left out. */
+/* Too narrow for the steps side by side: one under the other, in order. The chart stays. */
 @container (max-width: 980px) {
   .fl-board { grid-template-columns: minmax(0, 1fr); }
-  .fl-way[data-key^="line>"] { display: none; }
 }
-@container (max-width: 660px) {
-  .fl-lane, .fl-lane[data-steps] { grid-template-columns: minmax(0, 1fr); gap: 12px; padding-top: 12px; }
-  .fl-ways { display: none; }
-  .fl-head { height: auto; }
+@container (max-width: 640px) {
+  .fl-steps { grid-template-columns: minmax(0, 1fr); gap: 10px; }
+  .fl-head { padding-top: 8px; text-align: left; }
+  .fl-step h3 { justify-content: start; }
+  .fl-head p { min-height: 0; }
 }

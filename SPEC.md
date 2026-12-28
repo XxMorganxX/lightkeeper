@@ -1574,8 +1574,12 @@ every agent under the step it is at.
   first. A job that the next free machine would not take says why. A machine may still skip one whose repository it does
   not have. Over the line are the waiting jobs that are being checked, and under it how many wait for you to start them.
 - At the end of each track is *Your move*: the results and plans that wait for you.
-- Dashed ways lead back to an earlier step. An agent that comes to a step again says which time it is there.
-- Pressing an agent lights the way it went, from the `graph.advanced` events of its round, and shows how long each step
+- Over each track is a chart of it: the steps lie along a channel, and every agent is a boat with a lantern at the step
+  it is at. It sails to the next one when the service names it, back along the upper way for a repair, and its card goes
+  along. A dark lantern is quiet; a red one, on a boat that does not rock, may be stalled. The lighthouse is lit while
+  something waits for you. The chart is a picture of the cards, which say the same in words.
+- The upper ways lead back to an earlier step. An agent that comes to a step again says which time it is there.
+- Pressing an agent, or its boat, plays and lights the way it went, from the `graph.advanced` events of its round, and shows how long each step
   took and its last lines. From there you can watch it or open the job.
 - Runs without steps, plan checks, merge repairs and scouts stand under *In one step*. A step this page does not know
   yet stands there too, by its name.
@@ -1600,7 +1604,8 @@ zone alone. It is decoration, in `ui/web/lib/shore/`, and nothing depends on it.
 
 **An idle page costs next to nothing.** While the page is hidden or its window has no focus, nothing on it
 moves. Otherwise the scene has a few frames a second, and more only while you are doing something with it
-or a bird is out over the page. With reduced motion it is a still picture.
+or a bird is out over the page. With reduced motion it is a still picture. The charts on Flow rest in the same way;
+what moves on them by itself is only shifted and faded, never drawn again.
 
 | Decision | Why |
 |---|---|

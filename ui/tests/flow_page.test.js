@@ -2,8 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Node } from './tiny_dom.js';
-import { createFlowPage, waysOf } from '../web/lib/flow_page.js';
-import { TRACKS } from '../web/lib/run_flow.js';
+import { createFlowPage } from '../web/lib/flow_page.js';
 
 const NOW = 10000;
 const all = (node) => [node, ...node.childNodes.flatMap(all)];
@@ -70,8 +69,6 @@ test('text_from_a_job_stays_text', () => {
   assert.ok(card.textContent.includes('<img src=x>') && !card.textContent.includes('\u202e'));
 });
 
-test('there_is_a_way_into_every_step_and_back_where_the_graph_goes_back', () => {
-  const ways = waysOf(TRACKS[0], 900);
-  assert.deepEqual(ways.map((one) => one.way), ['line>understand', 'understand>cross_check', 'cross_check>implement', 'implement>verify', 'verify>end', 'cross_check>understand', 'verify>implement']);
-  assert.ok(ways.every((one) => !/NaN|undefined/.test(one.line + one.tip)));
+test('with_nothing_at_work_it_says_so', () => {
+  assert.equal(made().about.textContent, 'All quiet. An agent sails in when a job starts.');
 });

@@ -14,6 +14,7 @@
 //   LIGHTKEEPER_UI_PREVIEW_SCOUTS=up|some|down  how many scouts failed: the light is green, yellow or red
 //   LIGHTKEEPER_UI_PREVIEW_STATE=first-run|no-code|one-machine  a Lightkeeper that is new (tests/preview_setup.js)
 //   LIGHTKEEPER_UI_PREVIEW_SESSIONS=<n>  that many more sessions at work on the map in Terminals, to see a busy day
+//   LIGHTKEEPER_UI_PREVIEW_MOVING=<seconds>  that often one of the four runs of a plan goes on to its next step, for Flow
 //   LIGHTKEEPER_UI_PREVIEW_FILM=<mp4>    every plan has this film; without it, a reason for none
 // Everything binds ephemeral ports on 127.0.0.1 and uses a temp folder for its key files.
 // It is not a test (node --test does not pick it up) and must be stopped with Ctrl-C.
@@ -598,6 +599,22 @@ if (!isNew) {
   for (const [id, steps] of Object.entries(STEPS_DONE)) steps.forEach((node, i) => { addEvent({ job_id: id, kind: 'graph.advanced', actor: 'buildbox-worker', actor_role: 'worker', machine: 'buildbox', detail: { seq: i + 1, node, next: steps[i + 1] || null, duration_ms: 70000 + i * 41000, cost_usd: 0.2 } }).ts = T - 600 + i * 100; });
   for (const one of jobs) if (one.id === 'jb_d1d1d1d1d1d1' || one.id === 'jb_e1e1e1e1e1e1') one.graph_version = 2;
 }
+// With LIGHTKEEPER_UI_PREVIEW_MOVING: each run goes round these steps, one repair and one second look included.
+const ROUND = ['understand', 'cross_check', 'understand', 'cross_check', 'implement', 'verify', 'implement', 'verify', 'deliver'];
+const moving = [1, 4, 6, 7].map((at, i) => ({ id: `jb_c0c0c0c0c0c${i}`, at, turn: 0 }));
+const pace = Number(process.env.LIGHTKEEPER_UI_PREVIEW_MOVING);
+if (pace) {
+  for (const id of Object.keys(STEPS_DONE)) if (id.startsWith('jb_c0')) for (let i = events.length - 1; i >= 0; i -= 1) if (events[i].job_id === id) events.splice(i, 1);
+  const ended = (run, i) => addEvent({ job_id: run.id, kind: 'graph.advanced', round: run.turn, detail: { seq: i + 1, node: ROUND[i], next: ROUND[i + 1], duration_ms: 90000 } });
+  for (const run of moving) for (let i = 0; i < run.at; i += 1) ended(run, i);
+  let next = 0;
+  setInterval(() => {
+    const run = moving[next % moving.length];
+    next += 1;
+    if (run.at === ROUND.length - 1) Object.assign(run, { at: 0, turn: run.turn + 1 });
+    else { ended(run, run.at); run.at += 1; }
+  }, pace * 1000).unref();
+}
 function sessionsAtWork() {
   const at = now();
   if (isNew) return { now: at, sessions: [], checks: [] };
@@ -612,7 +629,7 @@ function sessionsAtWork() {
   const own = jobs.filter((j) => j.status === 'running' || j.status === 'claimed').map((j) => one(j.id, { title: j.title, project: j.repo, machine: j.machine, claimed_at: j.started_at || j.updated_at, started_at: j.started_at,
     state: j.stalled ? 'stalled' : j.status === 'claimed' ? 'starting' : 'running', lease_until: j.lease_until, round: j.round, job_kind: j.kind || 'code', ...(j.status === 'claimed' ? { last_output_at: null, lines: [] } : {}), ...how[j.id] }));
   const plan = ['Cache the price list for a minute', 'Add a JSON answer to the stock call', 'Ask the warehouse again when it times out', 'Say in the docs how stock is counted'].map((title, i) => one(`jb_c0c0c0c0c0c${i}`, {
-    title, project: 'acme/stock', machine: i % 2 ? 'spare' : 'desk', parent_job: 'jb_c0c0c0c0c0cf', parent_title: 'Research acme/stock: slow answers from the warehouse', block: i + 1, started_at: T - 300 * (i + 1), node: ['understand', 'implement', 'implement', 'verify'][i] }));
+    title, project: 'acme/stock', machine: i % 2 ? 'spare' : 'desk', parent_job: 'jb_c0c0c0c0c0cf', parent_title: 'Research acme/stock: slow answers from the warehouse', block: i + 1, started_at: T - 300 * (i + 1), node: pace ? ROUND[moving[i].at] : ['understand', 'implement', 'implement', 'verify'][i], round: moving[i].turn }));
   const more = Array.from({ length: Number(process.env.LIGHTKEEPER_UI_PREVIEW_SESSIONS) || 0 }, (_, i) => one(`jb_${String(i).padStart(12, '0')}`, { title: `Made-up session number ${i + 1}`, project: `acme/project-${i % 9}`, last_output_at: at - (i % 11 ? 9 : 900), started_at: T - i * 40 }));
   return { now: at, checks: [{ id: 'jb_b1b1b1b1b1b1', machine: 'buildbox', since: T - 40 }], sessions: [...own, ...plan, ...more, one('sr_0123456789ab', { kind: 'scout', title: 'Project scout', project: 'acme/shop', machine: 'spare', last_output_at: null, lines: [] })] };
 }
