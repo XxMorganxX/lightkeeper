@@ -13,6 +13,7 @@ import { emptyTabs, syncTabs, endedRuns, pickTab, followNewest, closeTab, pinTab
 import { activity, sessionMetrics } from './terminal_status.js';
 import { runFailure } from './terminal_ending.js';
 import { createSessionMap } from './session_map.js';
+import { limitsFrom } from './session_state.js';
 import { icon } from './icons.js';
 import { nowSeconds, shortDuration, clockTime, fullTime } from './format.js';
 
@@ -87,7 +88,7 @@ export function createTerminals({ strip, pane, pageConfig, onSessionEnded }) {
   });
   const map = createSessionMap({
     read: api.sessions, ended: endedCards, onDraw: () => renderView(), pollMs: Math.max(1000, Number(page.map_poll_ms) || 4000),
-    limits: { quietSeconds: Number(page.map_quiet_seconds) || 180, stallingSeconds: Number(page.map_stalling_seconds) || 600, stallingInStepSeconds: Number(page.map_stalling_in_step_seconds) || 1500 },
+    limits: limitsFrom(page),
     // A scout has no tab; its run is on Activity.
     open: (card) => { location.hash = !card.scout ? `#terminals=${card.id}` : card.project ? `#activity=${encodeURIComponent(card.project)}?run=${card.id}` : '#scouts=runs'; },
     onError(err) {

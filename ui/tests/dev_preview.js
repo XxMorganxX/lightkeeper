@@ -578,12 +578,22 @@ function route(req, res, body) {
 // Every session at work, for the map in Terminals: the fixtures' own runs, one of each state, a plan with four
 // blocks, and a scout.
 const SESSION_LINES = [{ kind: 'say', text: 'There is no timeout set today, so I will add one with the retry.' }, { kind: 'change', text: 'server/client.py' }, { kind: 'command', text: 'python3 -m unittest tests.test_client' }];
+// The steps that runs on Flow have ended, as the trace tells them: one is on its first repair, one was sent back to
+// understand again.
+const STEPS_DONE = { jb_c0c0c0c0c0c0: ['understand', 'cross_check'], jb_c0c0c0c0c0c1: ['understand', 'cross_check'], jb_c0c0c0c0c0c2: ['understand', 'cross_check', 'implement', 'verify'],
+  jb_c0c0c0c0c0c3: ['understand', 'cross_check', 'implement'], jb_e1e1e1e1e1e1: ['understand', 'cross_check', 'implement'], jb_e5e5e5e5e5e3: ['research'] };
+if (!isNew) {
+  for (const [id, steps] of Object.entries(STEPS_DONE)) steps.forEach((node, i) => { addEvent({ job_id: id, kind: 'graph.advanced', actor: 'buildbox-worker', actor_role: 'worker', machine: 'buildbox', detail: { seq: i + 1, node, next: steps[i + 1] || null, duration_ms: 70000 + i * 41000, cost_usd: 0.2 } }).ts = T - 600 + i * 100; });
+  for (const one of jobs) if (one.id === 'jb_d1d1d1d1d1d1' || one.id === 'jb_e1e1e1e1e1e1') one.graph_version = 2;
+}
 function sessionsAtWork() {
   const at = now();
-  if (isNew) return { now: at, sessions: [] };
+  if (isNew) return { now: at, sessions: [], checks: [] };
   const one = (id, fields) => ({ kind: 'job', id, title: 'Untitled', project: 'acme/web', machine: 'buildbox', state: 'running', claimed_at: T - 900, started_at: T - 880, lease_until: at + 60, attempt: 1, round: 0,
     block: null, parent_job: null, parent_title: null, job_kind: 'code', node: null, last_output_at: at - 5, step: null, lines: SESSION_LINES, ...fields });
   const how = {
+    jb_e1e1e1e1e1e1: { node: 'verify' },
+    jb_e5e5e5e5e5e3: { node: 'plan_challenge' },
     jb_abababababab: { last_output_at: at - 260, step: { text: 'npm test -- checkout --repeat 50', since: at - 262 } },
     jb_52525252525a: { last_output_at: at - 1140, lines: [{ kind: 'command', text: 'python3 jobs/timing.py' }, { kind: 'error', text: 'Connection refused' }] },
   };
@@ -592,7 +602,7 @@ function sessionsAtWork() {
   const plan = ['Cache the price list for a minute', 'Add a JSON answer to the stock call', 'Ask the warehouse again when it times out', 'Say in the docs how stock is counted'].map((title, i) => one(`jb_c0c0c0c0c0c${i}`, {
     title, project: 'acme/stock', machine: i % 2 ? 'spare' : 'desk', parent_job: 'jb_c0c0c0c0c0cf', parent_title: 'Research acme/stock: slow answers from the warehouse', block: i + 1, started_at: T - 300 * (i + 1), node: ['understand', 'implement', 'implement', 'verify'][i] }));
   const more = Array.from({ length: Number(process.env.LIGHTKEEPER_UI_PREVIEW_SESSIONS) || 0 }, (_, i) => one(`jb_${String(i).padStart(12, '0')}`, { title: `Made-up session number ${i + 1}`, project: `acme/project-${i % 9}`, last_output_at: at - (i % 11 ? 9 : 900), started_at: T - i * 40 }));
-  return { now: at, sessions: [...own, ...plan, ...more, one('sr_0123456789ab', { kind: 'scout', title: 'Project scout', project: 'acme/shop', machine: 'spare', last_output_at: null, lines: [] })] };
+  return { now: at, checks: [{ id: 'jb_b1b1b1b1b1b1', machine: 'buildbox', since: T - 40 }], sessions: [...own, ...plan, ...more, one('sr_0123456789ab', { kind: 'scout', title: 'Project scout', project: 'acme/shop', machine: 'spare', last_output_at: null, lines: [] })] };
 }
 
 // Whether the fake service answers. Toggled with SIGUSR2, to look at the page while it is down.

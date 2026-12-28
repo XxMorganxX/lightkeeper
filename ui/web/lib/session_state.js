@@ -1,6 +1,10 @@
 // How a session at work is going, by its silence (SPEC, The page). Plain functions over what
 // `GET /v1/sessions` answers; `now` is the service's clock, as every time in it is.
 
+/** When silence counts for something, from `page` of ui/config.json. */
+export const limitsFrom = (page) => ({ quietSeconds: Number(page.map_quiet_seconds) || 180, stallingSeconds: Number(page.map_stalling_seconds) || 600,
+  stallingInStepSeconds: Number(page.map_stalling_in_step_seconds) || 1500 });
+
 /**
  * @param limits `{quietSeconds, stallingSeconds, stallingInStepSeconds}`, from ui/config.json.
  * @returns {{state: string, word: string, since: number|null, why: string}} `since` is what the

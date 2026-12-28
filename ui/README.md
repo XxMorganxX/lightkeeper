@@ -15,11 +15,14 @@ packages; only the desktop shell needs one (Electron).
   job; only a pull request is merged here, in two presses.
 - **Activity** has one row per project: coding, research and scout runs, and what runs next. It is a view
   only.
+- **Flow** has every agent under the step of its run, beside the line of jobs that wait for a machine. It is a view
+  only. `web/lib/run_flow.js` says what stands where and knows the steps; `flow_page.js` draws it. A step that is new in
+  `queue_service/execution_graph.py` needs its place in `run_flow.js`: a test reads the names there.
 - **Task Lake** lists the ideas found in what you dictated or typed, with what was found out
   about each.
 - **Terminals** opens on a map: a card for every session at work, by project, with how it is going and the few
   lines that matter. `web/lib/session_state.js` says how a session is going, by its silence, `session_layout.js`
-  places the cards and `session_map.js` draws them. When a session counts as quiet or as maybe stalled is in
+  places the cards and `session_map.js` draws them. `session_feed.js` reads the sessions, for Flow as well. When a session counts as quiet or as maybe stalled is in
   the `map_*` values under `page` in `config.json`.
 - **Tabs**, on the same page, has one tab for each run, to watch it while it happens. A tab takes no input. When a run
   fails, its tab ends with why.

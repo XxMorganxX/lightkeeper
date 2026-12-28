@@ -1,0 +1,86 @@
+/* Flow (SPEC, The page): the line of waiting work on the left, and beside it the graph of each kind of run.
+   --gap, --head and --over are the same numbers as in lib/flow_page.js, which draws the ways between the steps. */
+#flow { container-type: inline-size; --gap: 34px; --head: 66px; --over: 34px; }
+#flow-body { margin-top: 24px; }
+.fl-board { display: grid; grid-template-columns: 236px minmax(0, 1fr); gap: var(--gap); }
+.fl-board h2 { display: flex; align-items: baseline; gap: 10px; font-size: 15px; font-weight: 600; }
+.fl-board h2 .quiet { font-size: 13px; font-weight: 400; color: var(--muted); }
+.fl-board :is(ol, ul) { margin: 0; padding: 0; list-style: none; }
+.fl-count { min-width: 20px; padding: 0 6px; border-radius: 10px; background: var(--chip); color: var(--ink-2); font-size: 12px; font-weight: 600; line-height: 20px; text-align: center; font-variant-numeric: tabular-nums; }
+.fl-hint { color: var(--muted); font-size: 12.5px; line-height: 1.45; }
+.fl-dot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--state, var(--dot-off)); }
+#flow :is([data-state=live], [data-state=starting]) { --state: var(--lamp); }
+#flow :is([data-state=stalling], [data-state=stalled]) { --state: var(--red); }
+
+/* ---------- the line ---------- */
+/* As tall as the tracks, because the way into each of them leaves from its edge. */
+.fl-queue { display: grid; align-content: start; gap: 20px; padding: 16px; border: 1px solid var(--line-strong); border-radius: 12px; background: var(--side); }
+.fl-queue :is(ol, ul) { margin-top: 8px; }
+.fl-queue li + li { border-top: 1px solid var(--line); }
+.fl-queue li a { display: flex; gap: 10px; padding: 9px 0; }
+.fl-queue li a > .fl-dot { margin-top: 6px; }
+.fl-number { flex: none; min-width: 14px; color: var(--muted); font-size: 12.5px; line-height: 19px; font-variant-numeric: tabular-nums; }
+.fl-words { display: grid; gap: 1px; min-width: 0; color: var(--muted); font-size: 12.5px; line-height: 1.4; }
+.fl-words strong { color: var(--ink); font-size: 13px; font-weight: 500; }
+:is(.fl-words, .fl-agent, .fl-waits) strong { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
+.fl-why { color: var(--ink-2); }
+.fl-rest a, .fl-held { color: var(--accent); font-size: 13px; font-weight: 500; }
+
+/* ---------- a track ---------- */
+.fl-tracks { display: grid; align-content: start; gap: 36px; min-width: 0; }
+.fl-track { min-width: 0; }
+.fl-lane { position: relative; display: grid; grid-template-columns: repeat(var(--steps), minmax(0, 1fr)); gap: var(--gap); padding-top: var(--over); }
+.fl-lane[data-steps="5"] { --steps: 5; }
+.fl-lane[data-steps="3"] { --steps: 3; }
+.fl-ways { position: absolute; left: 0; top: 0; overflow: visible; pointer-events: none; }
+.fl-way { --way: var(--line-strong); }
+.fl-way path { fill: none; stroke: var(--way); stroke-width: 1.5; stroke-linejoin: round; stroke-linecap: round; }
+.fl-way[data-back] .fl-line { stroke-dasharray: 4 5; }
+.fl-way[data-taken] { --way: var(--lamp); }
+.fl-way[data-taken] path { stroke-width: 2.5; }
+.fl-head { height: var(--head); padding: 9px 12px; border: 1px solid var(--line-strong); border-radius: 10px; background: var(--ground); overflow: hidden; }
+.fl-step h3 { display: flex; align-items: center; justify-content: space-between; gap: 6px; font-size: 13.5px; font-weight: 600; line-height: 20px; }
+.fl-head p { color: var(--muted); font-size: 11.5px; line-height: 1.25; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.fl-step[data-busy] .fl-head { border-color: var(--lamp); background: var(--lamp-wash); }
+.fl-step[data-busy] .fl-count { background: var(--lamp); color: #16202E; }
+.fl-agents { display: grid; gap: 8px; margin-top: 8px !important; }
+.fl-agents:empty { display: none !important; }
+.fl-agent, .fl-waits { display: grid; gap: 3px; width: 100%; padding: 9px 11px; border: 1px solid var(--line); border-radius: 9px; background: var(--ground); color: var(--muted); font-size: 12px; line-height: 1.4; text-align: left; }
+.fl-agent { cursor: pointer; box-shadow: var(--shadow); }
+:is(.fl-agent, .fl-waits) strong { color: var(--ink); font-size: 12.5px; font-weight: 600; line-height: 1.35; }
+.fl-agent span { overflow-wrap: anywhere; }
+.fl-agent:hover, .fl-waits:hover { border-color: var(--line-strong); background: var(--canvas); text-decoration: none; }
+.fl-agent[aria-pressed=true] { border-color: var(--lamp); box-shadow: 0 0 0 1px var(--lamp); }
+.fl-agent:is([data-state=stalling], [data-state=stalled]) { border-color: var(--red); }
+.fl-state { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 6px; color: var(--ink-2); font-variant-numeric: tabular-nums; }
+.fl-agent:is([data-state=stalling], [data-state=stalled]) .fl-state { color: var(--red); }
+.fl-waits { border-style: dashed; background: none; }
+.fl-singles { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 16px; margin-top: 12px; }
+.fl-single h3 { font-size: 13px; font-weight: 600; }
+
+/* ---------- the chosen agent ---------- */
+.fl-details { margin-top: 16px; padding: 16px 18px; border: 1px solid var(--lamp); border-radius: 12px; background: var(--ground); }
+.fl-details-head { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 10px 20px; }
+.fl-details-head > :first-child { flex: 1 1 260px; min-width: 0; overflow-wrap: anywhere; }
+.fl-details h3 { font-size: 15px; font-weight: 600; }
+.fl-details .quiet { color: var(--muted); font-size: 13px; }
+.fl-buttons { display: flex; align-items: center; gap: 8px; }
+.fl-path { display: flex; flex-wrap: wrap; gap: 6px 22px; margin-top: 12px !important; font-size: 13px; }
+.fl-path li { position: relative; display: flex; align-items: baseline; gap: 6px; }
+.fl-path li:not(:last-child)::after { content: '\2192'; position: absolute; right: -17px; color: var(--muted); }
+.fl-path small { color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+.fl-path [aria-current] { font-weight: 600; }
+.fl-lines { display: grid; gap: 3px; margin-top: 12px; padding: 10px 12px; border-radius: 8px; background: var(--well); font-size: 12.5px; }
+.fl-lines code { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.fl-lines [data-kind=error] { color: var(--red); }
+
+/* Too narrow for the steps side by side: one under the other, in order, and the ways are left out. */
+@container (max-width: 980px) {
+  .fl-board { grid-template-columns: minmax(0, 1fr); }
+  .fl-way[data-key^="line>"] { display: none; }
+}
+@container (max-width: 660px) {
+  .fl-lane, .fl-lane[data-steps] { grid-template-columns: minmax(0, 1fr); gap: 12px; padding-top: 12px; }
+  .fl-ways { display: none; }
+  .fl-head { height: auto; }
+}

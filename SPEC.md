@@ -767,7 +767,7 @@ rows the worker must hold the job or run. What each role is for is in [API keys]
 | `GET /v1/jobs/{id}/transcripts` | readers | `{transcripts}`: which are kept |
 | `GET /v1/jobs/{id}/transcript` | readers | `?attempt=&round=&seq=` → the raw lines, the latest by default. A step of a checked run (`seq`) only for the approver |
 | `GET /v1/jobs/{id}/live` | readers | `?attempt=&round=&after=&seq=` → `{attempt, round, after, next, size, text, source, running}`: what a round says while it runs |
-| `GET /v1/sessions` | approver | Every session at work: `{now, sessions: [{kind, id, title, project, machine, state, claimed_at, started_at, lease_until, last_output_at, step, lines, attempt?, round?, block?, parent_job?, parent_title?, job_kind?, node?}]}`. `kind`: `job` or `scout`; only a job has the fields with a `?`. `state`: `starting`, `running`, or `stalled` when the lease ran out. `step`: `{text, since}`, the command or tool that has not returned, or null. `lines`: at most three of `{kind: "say", "command", "change" or "error", text}`. Writes no event |
+| `GET /v1/sessions` | approver | Every session at work: `{now, checks, sessions: [{kind, id, title, project, machine, state, claimed_at, started_at, lease_until, last_output_at, step, lines, attempt?, round?, block?, parent_job?, parent_title?, job_kind?, node?}]}`. `kind`: `job` or `scout`; only a job has the fields with a `?`. `state`: `starting`, `running`, or `stalled` when the lease ran out. `step`: `{text, since}`, the command or tool that has not returned, or null. `lines`: at most three of `{kind: "say", "command", "change" or "error", text}`. `checks`: `[{id, machine, since}]`, the waiting jobs whose check before a run is under way. Writes no event |
 
 ### Work for a machine
 
@@ -1454,6 +1454,7 @@ A plain web page, served from this machine by `ui/server.js`. `lightkeeper up` p
 | **Review & merge** | Results to read, pull requests to merge, and what stands in the way of one |
 | **Task Lake** | Ideas you said or typed, and what each came to |
 | **Activity** | What runs in the background, one row per project: coding, research and scout runs, their results and what runs next. A view only |
+| **Flow** | Where every agent stands in the steps of its run, and what waits in line for one. A view only |
 | **Scouts** | What they proposed; each project, how often it is looked at and whether research watches it. Research is started here |
 | **Terminals** | A map of every session at work and how it is going, and each run while it happens. You can watch, not type |
 | **Sources**, **Machines**, **API keys** | Connected software, and triage; your machines; keys |
@@ -1519,7 +1520,23 @@ keep the title and the state.
 
 One call, `GET /v1/sessions`, answers for all of them. The service keeps the last lines of each session in memory and
 reads only what was added since it was last asked. It does so only when asked, and writes nothing. The page
-asks every four seconds, and only while the map is open and the window can be seen.
+asks every four seconds, and only while the map or Flow is open and the window can be seen.
+
+**Flow** draws the steps of a coding run and of research, as in [A run in steps](#checks-before-and-during-a-run), with
+every agent under the step it is at.
+
+- On the left is the line: the jobs that may start, in the order the service hands them out, those you sent back
+  first. A job that the next free machine would not take says why. A machine may still skip one whose repository it does
+  not have. Over the line are the waiting jobs that are being checked, and under it how many wait for you to start them.
+- At the end of each track is *Your move*: the results and plans that wait for you.
+- Dashed ways lead back to an earlier step. An agent that comes to a step again says which time it is there.
+- Pressing an agent lights the way it went, from the `graph.advanced` events of its round, and shows how long each step
+  took and its last lines. From there you can watch it or open the job.
+- Runs without steps, plan checks, merge repairs and scouts stand under *In one step*. A step this page does not know
+  yet stands there too, by its name.
+
+How an agent is going is said as on the map, from the same call, asked only while Flow is open and can be seen. The
+service names the step; the page works out none.
 
 **When a press fails** the page says so and keeps it. A read the service could not answer just then is asked
 once more. A write is never sent twice: where the server itself releases a job and the answer is lost, it

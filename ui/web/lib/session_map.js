@@ -9,13 +9,13 @@ import { el, svg } from './dom.js';
 import { icon } from './icons.js';
 import { visibleText } from './visible_text.js';
 import { repoName, nowSeconds, shortDuration } from './format.js';
+import { createSessionFeed } from './session_feed.js';
 import { BUCKETS, tally, verdict } from './session_state.js';
 import { CARD, PLAN, READABLE, grouped, layOut } from './session_layout.js';
 
 const MARGIN = 28;
 const SCALE = { min: 0.12, max: 2, fit: 1.1 };
 const DRAG_PX = 5;
-const CLOCK_SLACK_SECONDS = 2;
 const FILTERS = [['all', 'sessions'], ['live', 'working'], ['quiet', 'quiet'], ['stalled', 'stalled'], ['bad', 'failed']];
 const MARKS = { command: '$ ', change: '\u270e ', error: '! ', say: '' };
 
@@ -29,17 +29,11 @@ const place = (node, x, y, w, h) => { Object.assign(node.style, { left: `${x}px`
  * @param open called with a card's session when it is pressed
  */
 export function createSessionMap({ read, ended, open, onError, onDraw, limits, pollMs }) {
-  let sessions = null; // null until the service has answered once
   let visible = false;
-  let reading = false;
-  let timer = null;
-  let offset = 0; // this clock minus the service's
   let filter = 'all';
   let camera = null; // null while the map fits the window by itself
   let map = null;
   let shape = '';
-  let problem = '';
-  let over = false; // the page's own session ended: nothing more can be read
   let shown = [];
   const nodes = new Map();
 
@@ -66,47 +60,17 @@ export function createSessionMap({ read, ended, open, onError, onDraw, limits, p
       el('span', { class: 'term-title' }, icon('terminals', 16), title), el('span', { class: 'term-readonly' }, icon('lock', 13), 'Read only')),
     view, el('div', { class: 'term-metrics map-foot' }, filters, note, el('div', { class: 'map-zoom' }, zoom, fit)));
 
-  // ---------- reading ----------
-
-  function schedule(delay) {
-    if (timer !== null) clearTimeout(timer);
-    timer = visible && !over && !document.hidden ? setTimeout(refresh, delay) : null;
-  }
-
-  async function refresh() {
-    timer = null;
-    if (reading) return;
-    reading = true;
-    try {
-      const got = await read();
-      const drift = nowSeconds() - got.now;
-      // Held steady, or every answer's delay would move every clock on the map.
-      if (sessions === null || Math.abs(drift - offset) > CLOCK_SLACK_SECONDS) offset = drift;
-      sessions = Array.isArray(got.sessions) ? got.sessions : [];
-      problem = '';
-    } catch (err) {
-      const said = onError(err);
-      over = said.over;
-      problem = said.words || 'The sessions could not be read. Trying again.';
-    } finally {
-      reading = false;
-    }
-    if (!visible) return;
-    draw();
-    schedule(problem ? pollMs * 3 : pollMs);
-  }
-
-  document.addEventListener('visibilitychange', () => schedule(0));
+  const feed = createSessionFeed({ read, onError, onRead: () => draw(), pollMs });
 
   // ---------- cards ----------
 
   function cardsNow() {
-    const now = nowSeconds() - offset;
-    const atWork = (sessions || []).map((s) => {
+    const now = feed.now();
+    const atWork = (feed.answer()?.sessions || []).map((s) => {
       const said = verdict(s, now, limits);
       return { id: s.id, title: s.title, project: s.project, planId: s.parent_job && s.block ? s.parent_job : null, planTitle: s.parent_title, block: s.block || 0,
         order: s.claimed_at ?? 0, machine: s.machine, node: s.node, round: s.round || 0, lines: s.lines || [], scout: s.kind === 'scout', session: s,
-        ...said, since: said.since === null || said.since === undefined ? null : said.since + offset };
+        ...said, since: said.since === null || said.since === undefined ? null : said.since + feed.offset() };
     });
     const ids = new Set(atWork.map((card) => card.id));
     return [...atWork, ...ended().filter((card) => !ids.has(card.id))];
@@ -186,7 +150,7 @@ export function createSessionMap({ read, ended, open, onError, onDraw, limits, p
       button.hidden = totals[key] === 0 && key !== 'all' && key !== 'live';
       button.setAttribute('aria-pressed', filter === key ? 'true' : 'false');
     }
-    setText(note, problem || (sessions === null ? 'Reading sessions\u2026' : ''));
+    setText(note, feed.problem() || (feed.answer() === null ? 'Reading sessions\u2026' : ''));
     onDraw();
     if (!node.hidden) arrange();
   }
@@ -252,13 +216,13 @@ export function createSessionMap({ read, ended, open, onError, onDraw, limits, p
     draw,
     /** Nothing at work and nothing that just ended. Until the first answer, `atWork` decides. A read that failed
      * says nothing of the kind: then the map stands, with why. */
-    empty: (atWork) => shown.length === 0 && !problem && !(sessions === null && atWork),
+    empty: (atWork) => shown.length === 0 && !feed.problem() && !(feed.answer() === null && atWork),
     /** Whether the map is on screen: only then is anything read. */
     setVisible(on) {
       if (visible === Boolean(on)) return;
       visible = Boolean(on);
       if (visible) draw();
-      schedule(0);
+      feed.setVisible(visible);
     },
   };
 }

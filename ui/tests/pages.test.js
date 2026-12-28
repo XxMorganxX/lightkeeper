@@ -41,7 +41,7 @@ test('what_is_in_lib_never_reaches_for_the_pages_state', () => {
 test('the_sidebar_names_each_page_once_and_what_you_set_up_stands_in_its_own_lists', () => {
   const group = (name) => PAGES.filter((page) => page.nav?.group === name).map((page) => page.name);
   assert.deepEqual(group('move').filter((name) => name !== 'merges'), ['today', 'attention', 'lake']);
-  assert.deepEqual(group('background'), ['activity', 'terminals', 'trash']);
+  assert.deepEqual(group('background'), ['activity', 'flow', 'terminals', 'trash']);
   for (const page of PAGES.filter((one) => one.nav)) assert.ok(['move', 'background'].includes(page.nav.group), page.name);
   // Scouts has its line among the sources (scouts_light.js), always. The other three are in the page itself.
   const html = fs.readFileSync(path.join(WEB, 'index.html'), 'utf8');

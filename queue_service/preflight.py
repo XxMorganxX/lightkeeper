@@ -30,6 +30,7 @@ RULES = {
     "secret or credential": r"\b(?:API|secret) key\b.{0,60}\b(?:set|add|rotate|mint)\b|\b(?:rotate|mint)\b.{0,48}\bkey\b|\b(?:rotate|mint|set|add|supply|provide|create|configure|use)\b.{0,48}\b(?:API key|secret key|access token|token|secrets?|credentials?)\b",
     "install or download": r"\b(?:pip3? install|npm (?:install|ci|i)|uv (?:sync|add|pip)|brew install|(?:yarn|pnpm) (?:install|add)|download|install(?:ing)? (?:new |the )?[\w.-]+)\b",
 }
+OFFER_SECONDS = 900  # how long a machine has for one check
 PATTERNS = {name: re.compile(rule, re.I) for name, rule in RULES.items()}
 
 
@@ -167,7 +168,7 @@ def offer(service, db, job, caller, now):
         return {"job": None}
     token = secrets.token_hex(24)
     db.execute("INSERT OR REPLACE INTO preflight_offers VALUES (?,?,?,?,?)",
-               (job["id"], caller.machine, key, token, now + 900))
+               (job["id"], caller.machine, key, token, now + OFFER_SECONDS))
     return {"job": None, "preflight": dict(
         job=service._job_dict(job, now), token=token, task_key=task_key(job), model=service.config["preflight_model"])}
 

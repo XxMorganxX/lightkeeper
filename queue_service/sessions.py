@@ -1,4 +1,4 @@
-"""Every session at work and how it is going, for the map in Terminals (SPEC, The page).
+"""Every session at work and how it is going, for Flow and the map in Terminals (SPEC, The page).
 
 Asked every few seconds while someone looks, and by nobody otherwise. So it reads one small row for each
 session and only the transcript bytes added since the last answer, and it writes nothing. What it keeps is
@@ -12,7 +12,7 @@ import sqlite3
 import threading
 from typing import Any, Callable, Dict, List, Tuple
 
-from queue_service import execution_graph, live_digest
+from queue_service import execution_graph, live_digest, preflight
 
 AT_WORK = """
 SELECT j.id, j.title, j.repo, j.machine, j.status, j.lease_until, j.started_at, j.attempt, j.round, j.block, j.parent_job,
@@ -23,6 +23,11 @@ SELECT j.id, j.title, j.repo, j.machine, j.status, j.lease_until, j.started_at, 
 SCOUTS = """
 SELECT id, machine, definition, project, started_at, lease_until
   FROM scout_runs WHERE status = 'running' ORDER BY started_at, id"""
+
+# A check of a task that is no job yet is offered in the same table, and is not among these.
+CHECKS = """
+SELECT o.job_id, o.machine, o.expires FROM preflight_offers o JOIN jobs j ON j.id = o.job_id
+ WHERE o.expires > ? AND j.status IN ('held', 'queued', 'changes_requested') ORDER BY o.expires, o.job_id"""
 
 
 class Sessions:
@@ -43,7 +48,9 @@ class Sessions:
             found = [self._job(connection, row, now, seen) for row in rows]
             found += [self._scout(row, now) for row in connection.execute(SCOUTS)]
             self._read = {key: self._read[key] for key in seen}
-        return {"now": now, "sessions": found}
+            checks = [{"id": row["job_id"], "machine": row["machine"], "since": row["expires"] - preflight.OFFER_SECONDS}
+                      for row in connection.execute(CHECKS, (now,))]
+        return {"now": now, "sessions": found, "checks": checks}
 
     @staticmethod
     def _state(row: sqlite3.Row, now: float, starting: bool = False) -> str:

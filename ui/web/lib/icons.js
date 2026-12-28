@@ -2,6 +2,7 @@ import { svg } from './dom.js';
 
 const strokes = {
   activity: 'M3 12h4l3-8 4 16 3-8h4',
+  flow: 'M3 5h6v5H3zM15 5h6v5h-6zM15 15h6v5h-6zM9 7.5h6M18 10v5',
   scouts: 'M10 4a6 6 0 1 1 0 12a6 6 0 1 1 0-12zM14.5 14.5 21 21M10 7v6M7 10h6',
   sources: 'M12 3v10m-5-5 5 5 5-5M4 15v4h16v-4',
   machines: 'M4 4h16v6H4zm0 10h16v6H4zm3-7h.1M7 17h.1',

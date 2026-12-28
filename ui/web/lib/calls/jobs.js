@@ -18,7 +18,7 @@ export default {
   /** Live output of one round from byte `after`: `{attempt, round, after, next, size, text, source, running}`. */
   live: (id, attempt, round, after, seq) => call(`${jobPath(id)}/live?attempt=${Number(attempt)}&round=${Number(round)}&after=${Number(after)}` +
     (seq ? '&seq=' + Number(seq) : '')),
-  /** Every session at work and how it is going, for the map in Terminals: `{now, sessions}`. */
+  /** Every session at work and how it is going, and which waiting jobs are being checked: `{now, sessions, checks}`. */
   sessions: () => call('/api/v1/sessions'),
   /** What is not right about a merge of this job: `{head_sha, concerns}` (SPEC, Results and delivery). */
   mergeConcerns: (id) => call(`${jobPath(id)}/merge_concerns`),

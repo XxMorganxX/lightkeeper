@@ -22,6 +22,7 @@
   <link rel="stylesheet" href="setup.css">
   <link rel="stylesheet" href="action_diagnostic.css">
   <link rel="stylesheet" href="activity.css">
+  <link rel="stylesheet" href="flow.css">
   <!-- Sets day or night before the first paint; modules run too late for that. -->
   <script src="zone_places.js"></script>
   <script src="daylight.js"></script>
@@ -170,6 +171,12 @@
         <header class="page-head"><h1>Terminals</h1></header>
         <div class="term-tabs" id="term-tabs" role="tablist" aria-label="Runs" hidden></div>
         <section class="term-pane" id="term-pane" aria-label="The selected run"></section>
+      </div>
+
+      <!-- Flow: where every agent stands in the graph of its run, and what waits in line. A view only. -->
+      <div class="screen" id="flow" hidden>
+        <header class="page-head"><h1>Flow</h1><p class="lede" id="flow-about" role="status"></p></header>
+        <div id="flow-body"></div>
       </div>
 
       <!-- Activity: one row per project over coding, research and scout runs. A view only. -->

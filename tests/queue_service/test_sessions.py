@@ -206,6 +206,25 @@ class SessionsHttpTests(ServerTestCase):
         [one] = self.sessions()
         self.assertEqual((one["node"], one["claimed_at"]), ("implement", START_TIME + 2))
 
+    def test_a_waiting_job_that_is_being_checked_is_named_until_the_check_is_over(self):
+        def checks():
+            return self.request("GET", "/v1/sessions", self.approver)[1]["checks"]
+
+        def offer(job, expires):
+            with self.fixture.jobs.store.transaction() as db:
+                db.execute("INSERT OR REPLACE INTO preflight_offers VALUES (?, 'buildbox', 'k', 't', ?)", (job, expires))
+        self.assertEqual(checks(), [])
+        offer("tc_not_a_job", START_TIME + 900)
+        offer(self.job["id"], START_TIME + 900)
+        self.fixture.clock.advance(10)
+        self.assertEqual(checks(), [{"id": self.job["id"], "machine": "buildbox", "since": START_TIME}])
+        self.assertEqual(self.sessions(), [])  # it is no session of the job: nothing of it can be watched
+        self.fixture.clock.advance(890)
+        self.assertEqual(checks(), [])
+        offer(self.job["id"], self.fixture.clock.now + 900)
+        self.request("POST", "/v1/jobs/{}/cancel".format(self.job["id"]), self.approver, {})
+        self.assertEqual(checks(), [])
+
     def test_a_scout_at_work_is_a_session_without_lines(self):
         now = self.fixture.clock.now
         with self.fixture.jobs.store.transaction() as db:
