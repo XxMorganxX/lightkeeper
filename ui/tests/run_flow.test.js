@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { TRACKS, flowModel, stepName, stepsDone, waysTaken, whyWaiting } from '../web/lib/run_flow.js';
+import { TRACKS, flowModel, landedByDay, stepName, stepsDone, waysTaken, whyWaiting } from '../web/lib/run_flow.js';
 
 const LIMITS = { quietSeconds: 180, stallingSeconds: 600, stallingInStepSeconds: 1500 };
 const NOW = 10000;
@@ -103,4 +103,10 @@ test('until_the_sessions_are_read_the_board_says_where_a_run_is', () => {
 test('steps_are_said_in_words', () => {
   assert.deepEqual(['cross_check', 'deliver', 'define', 'plan_challenge'].map(stepName), ['Cross-check', 'Handing in', 'Define', 'Challenge']);
   for (const track of TRACKS) for (const [from, to] of track.back) for (const key of [from, to]) assert.ok(track.steps.some((step) => step.key === key));
+});
+
+test('what_landed_is_counted_by_day_with_today_last', () => {
+  const noon = new Date(2026, 0, 15, 12).getTime() / 1000;
+  const at = (status, days) => job('x', status, { updated_at: noon - days * 86400 });
+  assert.deepEqual(landedByDay([at('merged', 0), at('delivered', 0), at('merged', 2), at('merged', 9), at('failed', 0)], noon), [0, 0, 0, 0, 1, 0, 2]);
 });

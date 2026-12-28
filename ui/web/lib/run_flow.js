@@ -107,6 +107,19 @@ function inLine(jobs) {
   return [...oldest.filter((job) => job.status === 'changes_requested'), ...oldest.filter((job) => job.status === 'queued')];
 }
 
+const DAY = 86400;
+/** What was accepted and went out: how many on each of the last `days` days, oldest first, today last. */
+export function landedByDay(jobs, now, days = 7) {
+  const midnight = new Date(now * 1000).setHours(24, 0, 0, 0) / 1000;
+  const counts = Array(days).fill(0);
+  for (const job of jobs) {
+    if (!['merged', 'delivered'].includes(job.status)) continue;
+    const ago = Math.floor((midnight - job.updated_at) / DAY);
+    if (ago >= 0 && ago < days) counts[days - 1 - ago] += 1;
+  }
+  return counts;
+}
+
 /** What stands for a run while the service has not yet answered how it is going: the board knows its step. */
 const fromBoard = (job) => ({ kind: 'job', id: job.id, title: job.title, project: job.repo, machine: job.machine, job_kind: job.kind, node: job.execution?.node ?? null,
   state: job.stalled ? 'stalled' : job.status === 'claimed' ? 'starting' : 'running', claimed_at: job.updated_at, started_at: job.started_at, lease_until: job.lease_until,
@@ -141,6 +154,7 @@ export function flowModel({ answer, jobs, workers, eventsByJob, now, limits }) {
       steps: track.steps.map((step) => ({ ...step, agents: at(track.key, step.key) })),
       ends: { ...track.ends, agents: at(track.key, 'end'),
         jobs: waiting.filter((job) => track.ends.states.includes(job.status) && !job.fix_job).sort((a, b) => b.updated_at - a.updated_at) } })),
+    landed: landedByDay(jobs, now),
     singles: Object.entries(SINGLES).map(([key, name]) => ({ key, name, agents: at(null, key) })).filter((one) => one.agents.length),
   };
 }

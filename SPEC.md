@@ -1567,22 +1567,22 @@ One call, `GET /v1/sessions`, answers for all of them. The service keeps the las
 reads only what was added since it was last asked. It does so only when asked, and writes nothing. The page
 asks every four seconds, and only while the map or Flow is open and the window can be seen.
 
-**Flow** draws the steps of a coding run and of research, as in [A run in steps](#checks-before-and-during-a-run), with
-every agent under the step it is at.
+**Flow** is one graph: the queue, the agents, what waits for you, and what landed. Every agent has a frame with the loop
+of its run, as in [A run in steps](#checks-before-and-during-a-run), and its states by name: *Understand*,
+*Cross-check*, *Implement* and *Verify*, or the two of research.
 
 - On the left is the line: the jobs that may start, in the order the service hands them out, those you sent back
   first. A job that the next free machine would not take says why. A machine may still skip one whose repository it does
   not have. Over the line are the waiting jobs that are being checked, and under it how many wait for you to start them.
-- At the end of each track is *Your move*: the results and plans that wait for you.
-- Over each track is a chart of it: the steps lie along a channel, and every agent is a boat with a lantern at the step
-  it is at. It sails to the next one when the service names it, back along the upper way for a repair, and its card goes
-  along. A dark lantern is quiet; a red one, on a boat that does not rock, may be stalled. The lighthouse is lit while
-  something waits for you. The chart is a picture of the cards, which say the same in words.
-- The upper ways lead back to an earlier step. An agent that comes to a step again says which time it is there.
-- Pressing an agent, or its boat, plays and lights the way it went, from the `graph.advanced` events of its round, and shows how long each step
+- In a loop the steps that are done are joined and the one it is at is filled. An agent that comes to a step again says
+  which time it is there, and that step is amber.
+- *Your move* lists the results and plans that wait for you. The dashed line is what you send back. *Landed* counts what
+  was accepted and went out, by day, for a week.
+- When a job goes on to an agent, or from it to you, it glides there. With more than four agents the frames are smaller.
+- Pressing an agent lights its line and opens the way it went, from the `graph.advanced` events of its round, and shows how long each step
   took and its last lines. From there you can watch it or open the job.
-- Runs without steps, plan checks, merge repairs and scouts stand under *In one step*. A step this page does not know
-  yet stands there too, by its name.
+- A run without steps, a plan check, a merge repair or a scout has a loop of one, with its name. So has a step this page
+  does not know yet.
 
 How an agent is going is said as on the map, from the same call, asked only while Flow is open and can be seen. The
 service names the step; the page works out none.
@@ -1604,8 +1604,7 @@ zone alone. It is decoration, in `ui/web/lib/shore/`, and nothing depends on it.
 
 **An idle page costs next to nothing.** While the page is hidden or its window has no focus, nothing on it
 moves. Otherwise the scene has a few frames a second, and more only while you are doing something with it
-or a bird is out over the page. With reduced motion it is a still picture. The charts on Flow rest in the same way;
-what moves on them by itself is only shifted and faded, never drawn again.
+or a bird is out over the page. With reduced motion it is a still picture. Flow rests in the same way.
 
 | Decision | Why |
 |---|---|

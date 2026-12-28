@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Node } from './tiny_dom.js';
-import { createFlowPage } from '../web/lib/flow_page.js';
+import { createFlowPage, loopOf } from '../web/lib/flow_page.js';
 
 const NOW = 10000;
 const all = (node) => [node, ...node.childNodes.flatMap(all)];
@@ -20,14 +20,24 @@ function made({ sessions = [], checks = [], jobs = [], ready = true, problem = '
   return { root, about, page, held };
 }
 
-test('an_agent_is_under_its_step_and_moves_with_it', () => {
+const now = (root) => all(root).filter((node) => node.nodeType === 1 && node.getAttribute('data-is') === 'now').map((node) => node.textContent);
+
+test('an_agent_says_all_its_states_and_which_one_it_is_in', () => {
   const one = made({ sessions: [session('a', 'implement')] });
-  const steps = () => byClass(one.root, 'fl-step').filter((step) => byClass(step, 'fl-agent').length).map((step) => step.getAttribute('data-key'));
-  assert.deepEqual(steps(), ['implement']);
+  assert.match(byClass(one.root, 'fl-steps')[0].textContent, /UnderstandCross-checkImplementVerify/);
+  assert.deepEqual(now(one.root), ['Implement']);
   one.held.answer = { sessions: [session('a', 'verify')], checks: [] };
   one.page.draw();
-  assert.deepEqual(steps(), ['verify']);
+  assert.deepEqual(now(one.root), ['Verify']);
   assert.equal(one.about.textContent, '1 agent at work, 0 in line');
+});
+
+test('the_loop_joins_what_is_done_and_fills_the_step_it_is_at', () => {
+  const marks = (agent) => ['data-done', 'data-now'].map((mark) => byClass(loopOf(agent), 'fl-node').map((node) => (node.getAttribute(mark) === null ? 0 : 1)).join(''));
+  assert.deepEqual(marks({ track: 'code', step: 'implement' }), ['1100', '0010']);
+  assert.deepEqual(marks({ track: 'code', step: 'end' }), ['1111', '0000']);
+  assert.deepEqual(marks({ track: 'research', step: 'research' }), ['00', '10']);
+  assert.deepEqual(marks({ track: null, step: 'fix' }), ['0', '1']);
 });
 
 test('pressing_an_agent_shows_its_way_and_pressing_again_hides_it', () => {
@@ -70,5 +80,6 @@ test('text_from_a_job_stays_text', () => {
 });
 
 test('with_nothing_at_work_it_says_so', () => {
-  assert.equal(made().about.textContent, 'All quiet. An agent sails in when a job starts.');
+  const one = made();
+  assert.match(one.root.textContent, /No agent is at work.*Nothing waits for you/);
 });
