@@ -172,12 +172,13 @@ anything looser: `check_not_looser` in `worker/config.py` and
 | Scouts | `scouts.py`, `scout_events.py`, `scout_routes.py` | `scouts.py`, `snapshot.py`, `projects.py` | Read a copy without its secret files. Each quote is looked for by code before it is believed |
 | Task Lake | `task_lake/` | `task_lake.py` | Sorts a text into ideas, then looks into each |
 | Discussions | `discussions/` | `discussions.py` | Can read, and answers in the app |
+| Learnings | `learnings/` | `learnings.py` | Asked for in every session's answer and taken out again. Listed, never applied |
 | Research, and the plan it makes | `research.py`, `plan_outcomes.py` | `research.py`, `plan_check.py` | Each block of an approved plan becomes a coding job, all on one machine |
 | Repairing pull requests | `fixes.py` | `fixes.py` | One session for several merges that failed |
 | Films | `films.py` | `films.py`, `storyboard.py`, `film_slides.py` | Off as shipped |
 | Triage, the research proposer | Limits in `jobs.py` | none: `ui/triage/`, `ui/research/` | Call a model without tools. Off as shipped. The second also draws plans, with the setting `page.draw_plans` |
 
-Task Lake, discussions and task sources are modules: folders with their own tables and routes, which the
+Task Lake, discussions, learnings and task sources are modules: folders with their own tables and routes, which the
 rest of the service does not name. The first lines of [`modules.py`](../queue_service/modules.py) say how
 to write one.
 

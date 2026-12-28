@@ -74,6 +74,7 @@
 
   "verified_runs": {"repos": ["*"]},
   "films": {"on": false, "never_send": ["octo-corp"]},
+  "learnings": {"collect": true},
   "diagnostics": {"explain_failures": true},
   "notes": null
 }

@@ -397,6 +397,13 @@ Task Lake): sort a dump into ideas, research a small change, or survey a larger 
 read-only session on copies. Prompts and answer shapes are in `task_lake.json`; the hash of the ones used
 goes with every answer, so changing a prompt starts a new line in the record of the owner's decisions.
 
+## Learnings
+
+Every session that answers in a form also gets the field `learnings` (`learnings.py`; SPEC, Learnings).
+`ask` adds it and its words to the turn, `take` takes it out of the answer before it is checked, kept or
+reported, and `flush` sends it after the events. What cannot be sent waits in `pending-learnings/`. The
+words and the form are in `learnings.json`. The first look at a job and the isolation check are not asked.
+
 ## Discussions
 
 The owner's questions about a ticket or a project (`discussions.py`; SPEC, Discussions) are answered on a

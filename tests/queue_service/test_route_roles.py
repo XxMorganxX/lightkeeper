@@ -84,6 +84,7 @@ POST  /v1/discussions/claims                      W
 POST  /v1/discussions/turns/x/renew               W
 POST  /v1/discussions/turns/x/finish              W
 PUT   /v1/discussions/turns/x/transcript          W
+POST  /v1/learnings                               W
 
 GET   /v1/workers                                 ASR r:results
 GET   /v1/model_calls                             ASR
@@ -110,6 +111,7 @@ GET   /v1/trash                                   AR
 GET   /v1/discussions                             AR
 GET   /v1/discussions/1                           AR
 GET   /v1/discussions/turns/x/transcript          AR
+GET   /v1/learnings                               AR
 GET   /v1/events                                  ASRT
 GET   /v1/task_checks                             ART
 GET   /v1/triage/mode                             ASRT
@@ -151,6 +153,9 @@ POST  /v1/discussions/1/close                     A
 POST  /v1/discussions/1/details                   A
 POST  /v1/discussions/details/1/keep              A
 POST  /v1/discussions/details/1/drop              A
+POST  /v1/learnings/1/keep                        A
+POST  /v1/learnings/1/dismiss                     A
+POST  /v1/learnings/1/reopen                      A
 
 POST  /v1/triage_reports                          T
 POST  /v1/background_passes                       TP

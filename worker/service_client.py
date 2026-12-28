@@ -195,6 +195,9 @@ class ServiceClient:
     def put_discussion_transcript(self, turn_id: str, data: bytes) -> Dict[str, Any]:
         raise NotImplementedError
 
+    def post_learnings(self, body: Dict[str, Any]) -> Dict[str, Any]:
+        raise NotImplementedError
+
 
 class HttpServiceClient(ServiceClient):
     """`reread` answers the key as its file holds it now. A key that is replaced (`keys rotate`) would
@@ -421,3 +424,6 @@ class HttpServiceClient(ServiceClient):
 
     def put_discussion_transcript(self, turn_id: str, data: bytes) -> Dict[str, Any]:
         return self._call("PUT", self._discussion_turn_path(turn_id, "/transcript"), raw=data)
+
+    def post_learnings(self, body: Dict[str, Any]) -> Dict[str, Any]:
+        return self._call("POST", "/v1/learnings", body)

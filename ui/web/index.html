@@ -14,6 +14,7 @@
   <link rel="stylesheet" href="machines.css">
   <link rel="stylesheet" href="scouts.css">
   <link rel="stylesheet" href="task_lake.css">
+  <link rel="stylesheet" href="learnings.css">
   <link rel="stylesheet" href="trash.css">
   <link rel="stylesheet" href="attention.css">
   <link rel="stylesheet" href="result.css">
@@ -279,6 +280,16 @@
         <header class="page-head"><h1>Needs attention</h1></header>
         <p class="form-error" id="attention-error" role="alert"></p>
         <div id="attention-body"></div>
+      </div>
+
+      <!-- Learnings (SPEC, Learnings): what agents propose to remember. Nothing on it is applied. -->
+      <div class="screen learnings" id="learnings" hidden>
+        <header class="page-head"><h1>Learnings</h1></header>
+        <p class="quiet">What agents think other agents should know, in their own words. Nothing here is applied: Keep and Dismiss only record what you think of one.</p>
+        <p class="form-error" id="learnings-error" role="alert"></p>
+        <div class="switches" id="learnings-states" role="group" aria-label="Which learnings"></div>
+        <div id="learnings-filter"></div>
+        <div id="learnings-body"></div>
       </div>
 
       <!-- The Trash (SPEC, Trash, bell and what needs you): what the owner said no to, until it is restored or emptied. -->

@@ -14,7 +14,7 @@ def shipped_configs():
     for module in ("discussions", "task_lake"):
         service[module] = read_json("queue_service", module, "config.json")["settings"]
     worker = read_json("worker", "config.json")
-    for module in ("discussions", "task_lake"):
+    for module in ("discussions", "task_lake", "learnings"):
         worker[module] = read_json("worker", module + ".json")
     return {"service": service, "worker": worker, "isolation": shipped_isolation(),
             "ui": read_json("ui", "config.json"), "triage": read_json("ui", "triage", "config.json"),

@@ -24,7 +24,7 @@ CONFIG_PATH = Path(__file__).resolve().parent / "config.json"
 ISOLATION_PATH = CONFIG_PATH.with_name("isolation.json")
 SESSION_SHELL_PATH = CONFIG_PATH.with_name("session_shell.sh")
 # A module of the platform keeps its prompts and settings in a file of its own.
-MODULE_CONFIGS = ("task_lake", "discussions")
+MODULE_CONFIGS = ("task_lake", "discussions", "learnings")
 
 
 class ConfigError(Exception):

@@ -106,6 +106,14 @@ def test_config(root: Path, **overrides) -> worker_config.WorkerConfig:
     return worker_config.WorkerConfig(values)
 
 
+def form_asked(argv, config) -> dict:
+    """The answer form a session was given, without what every form gets for its learnings (SPEC, Learnings)."""
+    form = json.loads(argv[argv.index("--json-schema") + 1])
+    assert form["properties"].pop("learnings") == config["learnings"]["schema"]
+    form["required"].remove("learnings")
+    return form
+
+
 def notes_server(config) -> NotesServer:
     return NotesServer(config["notes"], config["notes_server_words"])
 

@@ -25,6 +25,8 @@ class Session(NamedTuple):
     schema: Dict[str, Any]
     model: str
     timeout_seconds: float
+    step: str  # what the session is for, as its learnings say it
+    repo: Optional[str] = None
     resume: bool = False
 
 
@@ -40,10 +42,13 @@ def run(worker: Any, session: Session, folder: RunFolder, stop: Any) -> TurnResu
         config, run_settings.places_of(worker), worktree=session.cwd, run_dir=str(folder.path), tools=tools,
         notes=notes), notes)
     folder.write_text(folder.turn_path(0, "prompt"), session.prompt)
-    turn = worker.runner.run_turn(TurnRequest(
+    request = TurnRequest(
         cwd=session.cwd, session_id=session.session_id, resume=session.resume, run_dir=str(folder.path), round_number=0,
         settings_path=str(folder.settings_path), model=session.model, timeout_seconds=session.timeout_seconds,
-        tools=tools, json_schema=session.schema, append_system_prompt=session.system), stop)
+        tools=tools, json_schema=session.schema, append_system_prompt=session.system)
+    worker.learnings.ask(request)
+    turn = worker.runner.run_turn(request, stop)
+    worker.learnings.take(turn, session.run_id, session.session_id, 0, session.step, session.repo)
     worker.tell_without_notes(session.run_id, turn)
     return turn
 

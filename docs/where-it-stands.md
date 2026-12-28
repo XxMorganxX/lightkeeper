@@ -68,7 +68,7 @@ Start here. Each of these should work, and nobody has seen it work. Before the f
    one from a fork, a merge made on GitHub itself, and the example that turns issues into tasks.
 5. **Starting at login.** The files for macOS and Linux are written in tests, and neither system has
    loaded one. systemd has only read its own.
-6. **Scouts, Task Lake, discussions, research, drawn plans, triage and films** with real sessions.
+6. **Scouts, Task Lake, discussions, learnings, research, drawn plans, triage and films** with real sessions.
 7. **CI on GitHub.** The workflows have not run on GitHub yet. The checks are run on your own computers
    instead, with `python3 tools/ci.py`, see above.
 8. **Other browsers** than Chrome, the desktop app, and a screen reader.

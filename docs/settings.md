@@ -85,7 +85,7 @@ the strictest wins.
 
 `NAME` stands for a machine's name, `PROJECT` for a project. All examples are invented.
 
-[owner](#owner) · [service](#service) · [page](#page) · [machine_order](#machine_order) · [machines](#machines) · [projects](#projects) · [models](#models) · [limits](#limits) · [isolation](#isolation) · [triage](#triage) · [prompts](#prompts) · [scouts](#scouts) · [verified_runs](#verified_runs) · [delivery](#delivery) · [films](#films) · [notes](#notes) · [diagnostics](#diagnostics)
+[owner](#owner) · [service](#service) · [page](#page) · [machine_order](#machine_order) · [machines](#machines) · [projects](#projects) · [models](#models) · [limits](#limits) · [isolation](#isolation) · [triage](#triage) · [prompts](#prompts) · [scouts](#scouts) · [verified_runs](#verified_runs) · [delivery](#delivery) · [films](#films) · [learnings](#learnings) · [notes](#notes) · [diagnostics](#diagnostics)
 
 ### owner
 
@@ -296,6 +296,14 @@ Short films that explain a task. Off unless you turn them on, and macOS only. Se
 | `films.voice` | The macOS voice that reads them. null: the system's own. | Null, or one line of text | `null` | `"Samantha"` |
 | `films.never_send` | Owners on GitHub whose tasks never become a film. Adds to the app's own list. | A list of at most 100 entries, each an owner on GitHub, such as octo-corp | `[]` | `["octo-corp"]` |
 
+### learnings
+
+What agents propose to remember. It is listed, and never applied. Set by the host.
+
+| Setting | What it does | Allowed | Default | Example |
+|---|---|---|---|---|
+| `learnings.collect` | Ask every agent session what it learned that other agents should know. The answers wait on the Learnings page. Nothing is applied. Adds some 500 words to each session. | True or false | `true` | `false` |
+
 ### notes
 
 A notes server of your own. Set by the host.
@@ -425,6 +433,7 @@ Nobody needs all of this. Take the lines you want.
   "verified_runs": {"repos": ["octo/demo"]},
   "delivery": {"default_how": "pull_request", "repos": {"octo/demo": "branch"}},
   "films": {"on": true, "voice": "Samantha", "never_send": ["octo-corp"]},
+  "learnings": {"collect": false},
   "notes": {
     "server": "notes",
     "tools": ["search", "read"],

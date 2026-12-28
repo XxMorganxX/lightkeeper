@@ -9,7 +9,7 @@ import json
 import unittest
 
 from tests.worker.fakes import make_job
-from tests.worker.helpers import TempDirTestCase, test_config
+from tests.worker.helpers import TempDirTestCase, form_asked, test_config
 from tests.worker.test_loop import JOB, LoopTestCase
 from tests.worker.test_research_loop import REPORT, ResearchLoopTestCase
 from worker import config as worker_config
@@ -25,7 +25,7 @@ class StructuredAnswerTests(LoopTestCase):
         self.queue_job()
         self.worker.run_once()
         [call] = [json.loads(line) for line in (self.bin / "claude.calls").read_text().splitlines()]
-        schema = json.loads(call["argv"][call["argv"].index("--json-schema") + 1])
+        schema = form_asked(call["argv"], self.config)
         self.assertEqual(sorted(schema["properties"]), sorted(worker_config.RUN_REPORT_FIELDS))
 
     def test_the_answer_is_reported_as_the_runs_self_report_and_its_summary_as_the_final_response(self):

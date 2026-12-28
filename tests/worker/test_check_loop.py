@@ -10,7 +10,7 @@ import os
 import json
 
 from tests.worker import fake_claude
-from tests.worker.helpers import git
+from tests.worker.helpers import form_asked, git
 from tests.worker.test_loop import JOB, LoopTestCase, calls_named
 from worker import config as worker_config
 from worker import plan_check
@@ -93,7 +93,7 @@ class CheckHappyPathTests(CheckLoopTestCase):
         self.assertEqual((self.root / "head.txt").read_text().strip(), self.base)
         self.assertEqual(argv[argv.index("--tools") + 1], ",".join(self.config["work_tools"]))
         self.assertEqual(argv[argv.index("--model") + 1], self.config["check_model"])
-        self.assertEqual(json.loads(argv[argv.index("--json-schema") + 1]), self.config["check_report_schema"])
+        self.assertEqual(form_asked(argv, self.config), self.config["check_report_schema"])
         self.assertNotIn("merge_conflicts", self.config["check_report_schema"]["properties"])
 
     def test_the_work_order_names_each_commit_its_criteria_and_the_combined_commit(self):

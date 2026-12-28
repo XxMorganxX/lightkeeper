@@ -59,6 +59,8 @@ class FakeService(ServiceClient):
         self.unreachable = False
         # Names of calls that fail as unreachable while the rest answer (a flaky link).
         self.unreachable_calls: set = set()
+        self.learnings: List[Dict[str, Any]] = []
+        self.learnings_refused: Optional[ServiceError] = None
 
     # --- test setup -------------------------------------------------------------------
 
@@ -310,6 +312,13 @@ class FakeService(ServiceClient):
         received_at = time.time()
         self.events.extend(dict(copy.deepcopy(event), received_at=received_at) for event in events)
         return {"results": [{"id": event["id"], "status": "accepted"} for event in events]}
+
+    def post_learnings(self, body):
+        self._check("post_learnings")
+        if self.learnings_refused:
+            raise self.learnings_refused
+        self.learnings.append(copy.deepcopy(body))
+        return {"learnings": [1]}
 
     def next_task_check(self):
         # Nothing to check; tests/worker/test_loop.py and test_preflight.py give it one.

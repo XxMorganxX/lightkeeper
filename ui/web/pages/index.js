@@ -21,6 +21,7 @@ import activity from './activity.js';
 import flow from './flow.js';
 import lake from './lake.js';
 import terminals from './terminals.js';
+import learnings from './learnings.js';
 import trash from './trash.js';
 import scouts from './scouts.js';
 import machines from './machines.js';
@@ -30,4 +31,4 @@ import keys from './keys.js';
 import job from './job.js';
 import nowhere from './nowhere.js';
 
-export const PAGES = [today, attention, merges, lake, activity, flow, terminals, trash, scouts, sources, machines, keys, source, job, nowhere];
+export const PAGES = [today, attention, merges, lake, activity, flow, terminals, learnings, trash, scouts, sources, machines, keys, source, job, nowhere];

@@ -20,6 +20,7 @@ TASK = "tracker:ITEM-9"
 
 # What each approver call records. A new one fails the test below until somebody has decided this.
 RECORDED = {
+    "learnings.post_keep": "learnings.kept", "learnings.post_dismiss": "learnings.dismissed", "learnings.post_reopen": "learnings.reopened",
     "release": "job.released", "approve_plan": "job.plan_approved", "add_watch": "research.watch_added",
     "remove_watch": "research.watch_removed", "accept": "job.accepted", "withdraw": "job.delivery_withdrawn", "merge": "job.approved",
     "send_back": "job.sent_back",

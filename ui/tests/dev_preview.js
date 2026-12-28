@@ -469,6 +469,18 @@ function route(req, res, body) {
     const page = told.filter((item) => item.seq < before);
     return sendJson(res, 200, { items: page.slice(0, 8), next: page.length > 8 ? page[7].seq : null, seen: bellSeen, unread: told.filter((item) => item.seq > bellSeen).length });
   }
+  // Learnings (SPEC, Learnings).
+  if (p === '/v1/learnings') {
+    const counts = { new: 0, kept: 0, dismissed: 0 };
+    for (const one of learnings) counts[one.state] += 1;
+    return sendJson(res, 200, { learnings, counts });
+  }
+  const judged = /^\/v1\/learnings\/([0-9]+)\/(keep|dismiss|reopen)$/.exec(p);
+  if (judged) {
+    const one = learnings.find((item) => item.n === Number(judged[1]));
+    one.state = { keep: 'kept', dismiss: 'dismissed', reopen: 'new' }[judged[2]];
+    return sendJson(res, 200, { learning: one });
+  }
   // The Trash (SPEC, Trash, bell and what needs you), with a few things already in it.
   if (p === '/v1/trash') return sendJson(res, 200, { items: trashItems, count: trashItems.length });
   const restoring = /^\/v1\/trash\/([0-9]+)\/restore$/.exec(p);
@@ -743,6 +755,17 @@ const heartbeat = setInterval(() => {
   workers[0].last_seen = now();
   addEvent({ job_id: 'jb_e1e1e1e1e1e1', kind: 'session.Notification', actor: 'buildbox-worker', actor_role: 'worker', machine: 'buildbox', summary: 'Still working', detail: {} });
 }, 20000);
+
+const learned = (n, state, seen, appliesTo, belongsIn, repo, text, step, evidence) => ({ n, ref: `LN-${n}`, learning: text, applies_to: appliesTo, belongs_in: belongsIn, repo, state, seen,
+  first_at: T - 86400, last_at: T - n * 1800, decided_by: null, decided_at: null,
+  sightings: [{ evidence, subject: step === 'scout' ? 'scouts:sr_0123456789ab' : F1, step, repo, machine: 'buildbox', session_id: 's', at: T - n * 1800 }] });
+const learnings = isNew ? [] : [
+  learned(1, 'new', 3, 'this_project', 'project_instructions', 'acme/web', 'Run the migrations before the tests: they read columns that a fresh database does not have.', 'implement', 'The first test run failed with "no such column: due". It passed after npm run migrate.'),
+  learned(2, 'new', 1, 'lightkeeper', 'lightkeeper', 'acme/web', 'An order that names a file should say which commit it was read at, because the file may have moved since.', 'cross_check', 'The order named src/login.js. That file was split in two the day before.'),
+  learned(3, 'new', 1, 'every_project', 'global_instructions', 'acme/web', 'Check whether a generated file has a source before you edit it.', 'verify', 'The change was made in docs/api.md, which the build writes again from openapi.yaml.'),
+  learned(4, 'kept', 2, 'other_projects', 'code', 'acme/web', 'In projects with a service worker, a test of the page must clear it first.', 'scout', 'tests/offline.js leaves one registered, and the next file reads its cache.'),
+  learned(5, 'dismissed', 1, 'this_project', 'unsure', 'acme/web', 'The project uses JavaScript.', 'scout', 'package.json is in the root.'),
+];
 
 let trashItems = [
   { n: 2, kind: 'idea', ref: 'task-lake:VI-4', title: 'One sign-in for the shop and admin page', repo: null, was: 'ready', put_at: Math.floor(Date.now() / 1000) - 7200, note: 'Good, but not this month.', reason: 'not_now', text: 'should the shop and the admin page share one sign-in' },

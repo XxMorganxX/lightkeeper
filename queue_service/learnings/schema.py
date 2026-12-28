@@ -1,0 +1,78 @@
+"""The tables of the learnings, and the few reads the platform makes of them (SPEC, The trace; Learnings)."""
+from __future__ import annotations
+
+import re
+
+REF_PREFIX = "learnings"
+REF = re.compile(REF_PREFIX + r":LN-([1-9][0-9]{0,8})\Z")
+
+SCHEMA = """
+CREATE TABLE IF NOT EXISTS learnings_items (
+    n INTEGER PRIMARY KEY AUTOINCREMENT,
+    -- The same words for the same place are one learning, however many sessions propose it.
+    sha256 TEXT NOT NULL UNIQUE,
+    learning TEXT NOT NULL,
+    applies_to TEXT NOT NULL,
+    belongs_in TEXT NOT NULL,
+    repo TEXT,
+    state TEXT NOT NULL,
+    first_at REAL NOT NULL,
+    last_at REAL NOT NULL,
+    decided_by TEXT,
+    decided_at REAL
+);
+CREATE INDEX IF NOT EXISTS learnings_items_by_state ON learnings_items (state, last_at);
+CREATE TRIGGER IF NOT EXISTS learnings_items_refuse_rewrite
+BEFORE UPDATE OF n, sha256, learning, applies_to, belongs_in, repo, first_at ON learnings_items
+BEGIN
+    SELECT RAISE(ABORT, 'a learning is kept as it was proposed');
+END;
+CREATE TRIGGER IF NOT EXISTS learnings_items_refuse_delete BEFORE DELETE ON learnings_items
+BEGIN
+    SELECT RAISE(ABORT, 'a learning is kept as it was proposed');
+END;
+-- Each time a session proposed it: which one, and on what grounds.
+CREATE TABLE IF NOT EXISTS learnings_sightings (
+    submission TEXT NOT NULL,
+    item_n INTEGER NOT NULL REFERENCES learnings_items(n),
+    evidence TEXT NOT NULL,
+    subject TEXT NOT NULL,
+    step TEXT NOT NULL,
+    repo TEXT,
+    machine TEXT NOT NULL,
+    session_id TEXT NOT NULL,
+    at REAL NOT NULL,
+    PRIMARY KEY (submission, item_n)
+);
+CREATE INDEX IF NOT EXISTS learnings_sightings_by_item ON learnings_sightings (item_n, at);
+CREATE TRIGGER IF NOT EXISTS learnings_sightings_refuse_update BEFORE UPDATE ON learnings_sightings
+BEGIN
+    SELECT RAISE(ABORT, 'a learning is kept as it was proposed');
+END;
+CREATE TRIGGER IF NOT EXISTS learnings_sightings_refuse_delete BEFORE DELETE ON learnings_sightings
+BEGIN
+    SELECT RAISE(ABORT, 'a learning is kept as it was proposed');
+END;
+"""
+
+
+def item_ref(n: int) -> str:
+    return "%s:LN-%d" % (REF_PREFIX, n)
+
+
+def _item(connection, ref):
+    match = REF.match(ref)
+    return connection.execute("SELECT * FROM learnings_items WHERE n = ?", (int(match.group(1)),)).fetchone() if match else None
+
+
+def describe(connection, ref):
+    item = _item(connection, ref)
+    # No title: the trace is read by more programs than the learnings are.
+    return item and {"kind": "learning", "title": "LN-%d" % item["n"], "state": item["state"], "at": item["first_at"],
+                     "repo": item["repo"]}
+
+
+def decided_text(connection, ref):
+    """The proposal as the owner had it before them."""
+    item = _item(connection, ref)
+    return item and {name: item[name] for name in ("learning", "applies_to", "belongs_in", "repo")}

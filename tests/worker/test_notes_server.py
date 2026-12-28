@@ -36,7 +36,8 @@ class NoServerTests(LoopTestCase):
         self.assertEqual(self.report()["outcome"], "ready")
         argv = fake_claude.calls(self.bin)[-1]["argv"]
         # What every session is told, and not a word of a server.
-        self.assertEqual(argv[argv.index("--append-system-prompt") + 1], self.config["completion_prompt"])
+        self.assertEqual(argv[argv.index("--append-system-prompt") + 1],
+                         self.config["learnings"]["prompt"] + "\n\n" + self.config["completion_prompt"])
         self.assertEqual(json.loads((self.folder().path / "mcp.json").read_text()), {"mcpServers": {}})
         self.assertNotIn("PostToolUse", json.loads(self.folder().settings_path.read_text())["hooks"])
         self.assertNotIn("worker.notes_unavailable", self.service.kinds())

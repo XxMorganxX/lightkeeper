@@ -8,7 +8,7 @@ from __future__ import annotations
 import json
 
 from tests.worker import fake_claude
-from tests.worker.helpers import git, make_origin_and_clone
+from tests.worker.helpers import form_asked, git, make_origin_and_clone
 from tests.worker.test_loop import BRANCH, JOB, LoopTestCase, calls_named
 from worker.service_client import ServiceError
 
@@ -129,7 +129,7 @@ class ResearchHappyPathTests(ResearchLoopTestCase):
         argv = fake_claude.calls(self.bin)[0]["argv"]
         self.assertEqual(argv[argv.index("--tools") + 1], "Read,Glob,Grep")
         self.assertEqual(argv[argv.index("--model") + 1], self.config["research_model"])
-        self.assertEqual(json.loads(argv[argv.index("--json-schema") + 1]), self.config["research_report_schema"])
+        self.assertEqual(form_asked(argv, self.config), self.config["research_report_schema"])
 
     def test_the_reading_folder_holds_the_other_repo_and_the_allowed_note_only(self):
         self.queue_research()
@@ -400,7 +400,7 @@ class CodingRunsUnchangedTests(LoopTestCase):
         self.worker.run_once()
         argv = fake_claude.calls(self.bin)[0]["argv"]
         # A coding run answers in a structured form too: how it went, not a plan.
-        self.assertEqual(json.loads(argv[argv.index("--json-schema") + 1]), self.config["run_report_schema"])
+        self.assertEqual(form_asked(argv, self.config), self.config["run_report_schema"])
         self.assertEqual(argv[argv.index("--tools") + 1], "Bash,Read,Edit,Write,Glob,Grep")
         self.assertFalse((self.worktrees / ("%s-1-reading" % JOB)).exists())
         self.assertEqual(self.service.events_of("worker.reading_prepared"), [])

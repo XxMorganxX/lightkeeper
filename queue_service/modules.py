@@ -81,9 +81,10 @@ class Module:
 
 def installed() -> Tuple[Module, ...]:
     from queue_service.discussions import MODULE as discussions
+    from queue_service.learnings import MODULE as learnings
     from queue_service.task_lake import MODULE as task_lake
     from queue_service.task_sources import MODULE as task_sources
-    return (task_lake, discussions, task_sources)
+    return (task_lake, discussions, learnings, task_sources)
 
 
 def runs_on(connection: sqlite3.Connection, machine: str, now: float) -> int:

@@ -1,0 +1,25 @@
+{
+  "settings": {
+    "shown": 200,
+    "sightings_shown": 10,
+    "applies_to": ["this_project", "lightkeeper", "other_projects", "every_project"],
+    "belongs_in": ["project_instructions", "global_instructions", "lightkeeper", "code", "unsure"],
+    "limits": {
+      "per_session_max": 3,
+      "learning_max": 500,
+      "evidence_max": 600,
+      "step_max": 40,
+      "session_id_max": 80
+    }
+  },
+  "event_summaries": {
+    "learnings.proposed": "{machine} proposed learning {ref}, from {from} ({step})",
+    "learnings.kept": "{actor} kept learning {ref}. Nothing was applied",
+    "learnings.dismissed": "{actor} dismissed learning {ref}",
+    "learnings.reopened": "{actor} put learning {ref} back among the new ones"
+  },
+  "error_messages": {
+    "learning_not_found": "No learning has that number.",
+    "learning_run_unknown": "This machine had no such run, so nothing can be learned from it."
+  }
+}

@@ -101,6 +101,7 @@ export const parts = {
   scouts: null,
   scoutsPanel: null,
   taskLake: null,
+  learnings: null,
   trash: null,
   attention: null,
   bell: null,

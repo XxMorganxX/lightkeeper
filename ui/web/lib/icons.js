@@ -16,6 +16,7 @@ const strokes = {
   today: 'M3 4h7v7H3zM14 4h7v4h-7zM3 15h7v5H3zM14 12h7v8h-7z',
   jobs: 'M4 6h2m4 0h10M4 12h2m4 0h10M4 18h2m4 0h10',
   attention: 'M12 4 3 20h18L12 4Zm0 6v5m0 2.5v.5',
+  learnings: 'M9 18h6m-5 3h4M12 3a6 6 0 0 0-4 10.5q1 1 1 2.5h6q0-1.5 1-2.5A6 6 0 0 0 12 3Z',
   trash: 'M4 6h16M9 6V4h6v2M6 6l1 14h10l1-14M10 10v6m4-6v6',
   log: 'M3 12a9 9 0 1 0 2.6-6.4L3 8m0-5v5h5m4-1v5l3 2',
   research: 'M9 3h6m-5 0v6L4 19q-1 2 2 2h12q3 0 2-2L14 9V3M8 13h8',

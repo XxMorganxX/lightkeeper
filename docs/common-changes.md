@@ -208,6 +208,7 @@ stops looking.
 | A coding job, a repair, research, a plan's check, scouts, films | `worker/config.json`, the names that end in `_template` or `_prompt` |
 | The steps of a checked job: understand, cross-check, implement, verify | `worker/config.json`, under `graph_instructions` |
 | Discussions, Task Lake | `worker/discussions.json`, `worker/task_lake.json` |
+| What every session is asked to have learned | `worker/learnings.json` |
 | Triage, the research proposer | `ui/triage/config.json`, `ui/research/config.json` |
 | The drawing of a plan | `visualPrompt` in `ui/research/visual_reports.js` |
 | The first look at a job | `worker/head_verify2.json`. Its exact text is pinned, see below |

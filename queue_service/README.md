@@ -201,7 +201,7 @@ may wait on the owner are under `scouts` in `config.json`.
 | `places.py`, `worker_about.py` | How much a machine is doing, and what it says of itself. |
 | `recovery.py`, `attention.py`, `background.py`, `notifications.py`, `trash.py` | What is tried again, what needs you, how triage and the proposer are doing, the bell, the Trash. |
 | `scouts.py` and `scout_*.py`, `projects.py`, `films.py` | See [Scouts](#scouts). |
-| `modules.py`, `links.py`, `task_sources/`, `task_lake/`, `discussions/` | See [Adding a module](#adding-a-module). `links.py` keeps what led to what. |
+| `modules.py`, `links.py`, `task_sources/`, `task_lake/`, `discussions/`, `learnings/` | See [Adding a module](#adding-a-module). `links.py` keeps what led to what. |
 | `owner_settings.py` | Your settings: what was read, what a worker may have, whether the file is still right. |
 | `model_calls.py` | What triage and the proposer were given, and what they said. |
 | `config.json` | Every tunable value and every message and summary template. |

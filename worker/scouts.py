@@ -352,7 +352,8 @@ class ScoutRuns:
             run_id=run["id"], session_id=session_id, cwd=copy, system=system, model=definition["model"],
             prompt=self._work_order(run, project, copy, copied, intention, pool),
             schema=self.config["scout_look_schema" if intention else "scout_report_schema"],
-            timeout_seconds=self.config["scout_turn_timeout_seconds"]), folder, stop)
+            timeout_seconds=self.config["scout_turn_timeout_seconds"], step=SCOUT if intention else CHOOSER,
+            repo=project.repo), folder, stop)
 
     def _work_order(self, run: Dict[str, Any], project: Any, copy: str, copied: Any,
                     intention: Optional[Dict[str, Any]], pool: Optional[List[Dict[str, Any]]]) -> str:

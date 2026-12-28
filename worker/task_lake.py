@@ -125,7 +125,7 @@ class TaskLakeRuns:
             turn = read_only_session.run(self.worker, read_only_session.Session(
                 run_id=run["id"], session_id=session_id, cwd=cwd, prompt=prompt, model=run["model"],
                 system=self.settings["system"][run["stage"]], schema=self.settings["schema"][run["stage"]],
-                timeout_seconds=timeout), folder, stop)
+                timeout_seconds=timeout, step="task_lake_" + run["stage"], repo=(run.get("idea") or {}).get("repo")), folder, stop)
             if stop.is_set():
                 raise RunLost()
             result = turn.result or {}
@@ -154,7 +154,7 @@ class TaskLakeRuns:
 
     def _generator(self, run: Dict[str, Any]) -> Dict[str, Any]:
         stage = run["stage"]
-        words = json.dumps([self.settings["system"][stage], self.config["completion_prompt"],
+        words = json.dumps([self.settings["system"][stage], self.config["completion_prompt"], self.config["learnings"],
                             self.settings["order"][stage], self.settings["schema"][stage]],
                            sort_keys=True)
         return {"model": run["model"], "prompt_sha256": hashlib.sha256(words.encode("utf-8")).hexdigest(),

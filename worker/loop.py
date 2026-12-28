@@ -78,6 +78,7 @@ from .service_client import ServiceClient, ServiceError, ServiceUnreachable
 from .task_lake import TaskLakeRuns
 from .scouts import ScoutRuns
 from .discussions import DiscussionTurns
+from .learnings import Learnings
 from .live_output import LiveOutputTail
 from .transcripts import command_receipts, find_transcript, last_assistant_text
 
@@ -251,6 +252,7 @@ class Worker:
             reporter.may_take_work = lambda: self.blocked is None
             reporter.doubted_at = lambda: getattr(self.runner, "refused_at", None) or 0.0
         self.spool = AnswerSpool(self.state_dir, client, config["answer_chunk_bytes"], self.record)
+        self.learnings = Learnings(self.state_dir, client, config["learnings"], self.record)
         self._recovered = False  # until then a turn the last process left could be mistaken for a live one
         # The commit this process started at; each round reads the checkout again.
         self.started_checkout = checkout_state(git, repo_root)
@@ -545,6 +547,8 @@ class Worker:
             log.warning("outbox flush stopped: %s", result.error)
         if result.rejected:
             log.warning("the service refused %d events; they are in outbox-dead.jsonl", result.rejected)
+        if not result.error:
+            self.learnings.flush()
 
     # --- events and notes ---------------------------------------------------------------
 
@@ -646,6 +650,7 @@ class Worker:
             # The worker died before it kept the result out of the session's stream.
             result = result_in(str(folder.turn_path(job["round"], "stream")))
         turn = TurnResult(None, result if isinstance(result, dict) else None, False, True, 0)
+        self._take_learnings(job, folder, session_id, job["round"], turn)
         if not meta.get("capture"):
             self._capture(job, folder, session_id, turn, seq)
         return turn
@@ -1406,6 +1411,9 @@ class Worker:
                     settings=settings, **prepared.execution)
         self.flush()
 
+    def _take_learnings(self, job, folder, session_id: str, round_number: int, turn: TurnResult) -> None:
+        self.learnings.take(turn, job["id"], session_id, round_number, self._read_meta(folder).get("node") or job_kind(job))
+
     def _capture(self, job, folder, session_id, turn: TurnResult, seq: int) -> str:
         answer = original(turn.result, None)
         if not answer:
@@ -1428,6 +1436,7 @@ class Worker:
         offset = os.path.getsize(path) if path else (None if prepared.resume else 0)
         prepared.folder.update_meta(round=prepared.round_number, turn_started_at=prepared.turn_started_at,
                                     transcript_offset=offset, turn_round=prepared.round_number, capture=None)
+        self.learnings.ask(request)
         self.stamp_round(prepared, request)
         # Live output: the session's new transcript lines go up while the turn runs.
         live = LiveOutputTail(self.client, prepared.job_id, prepared.round_number,
@@ -1439,6 +1448,7 @@ class Worker:
             turn = self.runner.run_turn(request, prepared.stop_turn)
         finally:
             live.halt()
+        self._take_learnings(prepared.job, prepared.folder, prepared.session_id, prepared.round_number, turn)
         capture = self._capture(prepared.job, prepared.folder, prepared.session_id, turn,
                                 prepared.execution.get("seq", 0))
         self.record_leftover_processes(prepared, turn)

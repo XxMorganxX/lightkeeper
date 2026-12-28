@@ -14,7 +14,7 @@ every setting in [settings](docs/settings.md), the contract for outside software
 | [A job and its states](#a-job-and-its-states) · [Checks before and during a run](#checks-before-and-during-a-run) · [Results and delivery](#results-and-delivery) · [When something fails](#when-something-fails) | What happens to work |
 | [The API](#the-api) · [API keys](#api-keys) · [Sources and connectors](#sources-and-connectors) | Every call, and who may make it |
 | [Isolation, and the proof](#isolation-and-the-proof) · [The trace](#the-trace) | What holds an agent in, and what is kept |
-| [The worker](#the-worker) · [Scouts](#scouts) · [Triage](#triage) · [Research, plans and checks](#research-plans-and-checks) · [Discussions](#discussions) · [Task Lake](#task-lake) · [Films](#films) | What runs |
+| [The worker](#the-worker) · [Scouts](#scouts) · [Triage](#triage) · [Research, plans and checks](#research-plans-and-checks) · [Discussions](#discussions) · [Task Lake](#task-lake) · [Learnings](#learnings) · [Films](#films) | What runs |
 | [Trash, bell and what needs you](#trash-bell-and-what-needs-you) · [The page](#the-page) | What you see and press |
 | [What is not here yet](#what-is-not-here-yet) | Limits, and what nobody has tried |
 
@@ -116,6 +116,7 @@ One word for one thing, in the code, on the page and in the docs.
 | **Scout** | An agent of Lightkeeper that reads your projects and proposes tasks. It is not a source. |
 | **Triage** | A model that judges tasks waiting for you. Off until you turn it on. |
 | **Plan** | What research found, in blocks. Each block you approve becomes a job. |
+| **Learning** | A short rule that an agent proposes to remember. It waits for you to read. Nothing applies it. |
 | **Trace** | The list of everything that happened. Rows are added, never changed. |
 | **Ref** | The name of one thing: a job by its id, anything else as `<where>:<its own ref>`, such as `home-tasks:demo-1`, `scouts:SC-3`, `task-lake:VI-12`. |
 | **API key** | What a program shows the service to say who it is. In the code: `keys`. |
@@ -917,6 +918,16 @@ rows the worker must hold the job or run. What each role is for is in [API keys]
 | `POST /v1/discussions/turns/{id}/finish` | worker | The answer, and details worth handing over → `{suggested}` |
 | `PUT /v1/discussions/turns/{id}/transcript` | worker | Raw lines → `{stored}` |
 
+### Learnings
+
+| Call | Role | Body, answer |
+|---|---|---|
+| `POST /v1/learnings` | worker | `{id, run_id, session_id, step, repo, learnings}` → `{learnings}`, their numbers. Only for work this machine had. The same `id` again adds nothing |
+| `GET /v1/learnings` | approver, reader | `{learnings, counts}`, each with the sessions that proposed it |
+| `POST /v1/learnings/{n}/keep` | approver | `{}` → `{learning}`. Applies nothing |
+| `POST /v1/learnings/{n}/dismiss` | approver | `{}` → `{learning}` |
+| `POST /v1/learnings/{n}/reopen` | approver | `{}` → `{learning}`: back among the new ones |
+
 | Decision | Why |
 |---|---|
 | Accept, take back and merge are the approver's alone. | They are what stands between an agent's work and the world. |
@@ -1114,7 +1125,7 @@ Beside the events, and just as fixed:
 the whole trace, one JSON line each, a file a month. It is only ever added to. When the disk is not
 there, nothing is written, and the trace says so.
 
-**Modules.** Task Lake, Discussions and the task sources are modules: folders in `queue_service/` with
+**Modules.** Task Lake, Discussions, Learnings and the task sources are modules: folders in `queue_service/` with
 their own tables, calls and events. The service checks at the start that each stays within its own name,
 and does not start otherwise. How to add one is in [queue_service/README.md](queue_service/README.md).
 
@@ -1399,6 +1410,39 @@ same page, holds the last 100, and there you can restore one as it was. Only you
 | Ideas are quoted. | A task you never said is the worst thing this could make. |
 | A reason is asked for with each no. | "Misheard" and "not worth it" call for different repairs. |
 
+## Learnings
+
+An agent often finds out something that the next one will have to find out again. Every Claude session that
+answers in a form is asked for it beside its answer: scouts, each step of a checked job, repairs, research,
+the checks of a plan, discussions and Task Lake. Most steps teach nothing, and then the list is empty. The
+first look at a job is not asked, because its words are fixed. `learnings.collect` turns all of it off.
+
+A **learning** is a rule of one or two sentences, with what happened that shows it, and two judgements of
+the agent:
+
+| Question | Answers |
+|---|---|
+| What does it apply to? | This project, Lightkeeper itself, other projects of some kind, every project |
+| Where would it be written? | A project's CLAUDE.md or AGENTS.md, your global one, Lightkeeper's prompts or settings, a test or script, not sure |
+
+The worker takes the field out of the answer before anything else sees it, so no check, report, commit or
+pull request has it. What cannot be sent waits in a file. A session gives at most three. The same words
+for the same place are one learning, with a count of how often it was proposed; the same thought in other
+words is another one.
+
+The **Learnings** page lists them, the most often proposed first. *Keep* and *Dismiss* are your opinion,
+recorded as every decision is. **Nothing is applied:** no prompt, no instruction file and no job is made
+from a learning, kept or not, and no session is shown one. The queue is there to see whether what agents
+propose is good enough to go further.
+
+| Decision | Why |
+|---|---|
+| Nothing reads a learning back into a session. | It is a model's text, made after reading files that anybody may have written. A rule that agents hand to agents could steer all of them. |
+| Asked for in the answer, not in a session of its own. | The agent still knows what it stumbled over, and it costs a few hundred words and no extra run. |
+| It never touches the result. | A step must pass or fail on its work, whatever it thinks it learned. |
+| One you dismissed stays dismissed when it is proposed again. | You have said what you think of it. The count still grows. |
+| Only you, and a reader's key, can read them. The trace has numbers, never the words. | A session may have read your notes, and many programs read the trace. |
+
 ## Films
 
 Off as shipped, and macOS only. A film is 30 to 45 seconds that explain one thing you have to decide on:
@@ -1458,6 +1502,7 @@ A plain web page, served from this machine by `ui/server.js`. `lightkeeper up` p
 | **Scouts** | What they proposed; each project, how often it is looked at and whether research watches it. Research is started here |
 | **Terminals** | A map of every session at work and how it is going, and each run while it happens. You can watch, not type |
 | **Sources**, **Machines**, **API keys** | Connected software, and triage; your machines; keys |
+| **Learnings** | What agents propose to remember, and on what grounds. Nothing on it is applied |
 | **Trash** | What you said no to |
 | **A job** | Its order, its result with the diff, what checked it, and everything that happened |
 
@@ -1589,7 +1634,7 @@ or a bird is out over the page. With reduced motion it is a still picture.
 - let a scout run a repository's tests, or look up known security holes.
 
 **It is not made for** several people who share one installation, for work other than code, or for
-changing its own prompts from what it learns. A repository with submodules, with SHA-256 objects or with
+changing its own prompts from what it learns: [learnings](#learnings) are only listed. A repository with submodules, with SHA-256 objects or with
 a git filter of its own cannot be worked on. Nothing helps you go back to an older version: keep a backup
 of `state/` if you want that way open.
 

@@ -160,7 +160,7 @@ class DiscussionTurns:
             ran = read_only_session.run(self.worker, read_only_session.Session(
                 run_id=turn["id"], session_id=session_id, cwd=cwd, prompt=prompt, model=turn["model"],
                 system=self.settings["system"], schema=self.settings["schema"], timeout_seconds=timeout,
-                resume=resumed), folder, stop)
+                step="discussion", repo=turn["discussion"]["repo"], resume=resumed), folder, stop)
             result = ran.result or {}
             body["cost_usd"], body["duration_ms"] = result.get("total_cost_usd"), result.get("duration_ms")
             if not stop.is_set():
@@ -206,7 +206,7 @@ class DiscussionTurns:
 
     def _generator(self, turn: Dict[str, Any]) -> Dict[str, Any]:
         words = json.dumps([self.settings[key] for key in ("system", "first", "next", "words", "schema")]
-                           + [self.config["completion_prompt"]], sort_keys=True)
+                           + [self.config["completion_prompt"], self.config["learnings"]], sort_keys=True)
         return {"model": turn["model"], "prompt_sha256": hashlib.sha256(words.encode("utf-8")).hexdigest(),
                 "commit": self.worker.started_checkout["commit"]}
 

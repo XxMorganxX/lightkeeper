@@ -14,7 +14,7 @@
     {"name": "projects by repository, by local repository and by folder", "settings": {"projects": {"octo/demo": {"fork": "forker/demo"}, "local.buildbox/old notes": {}, "my notes": {"scouts": {"level": "off", "why": "Only words."}}}},
      "problems": ["settings.json: projects has the name local.buildbox/old notes. It must be a repository as owner/name, such as octo/demo, or the name of a folder."]},
     {"name": "names JavaScript gives a meaning to are only names", "settings": {"constructor": 1, "projects": {"constructor": {}, "toString": {"valueOf": 1}}},
-     "problems": ["settings.json: constructor is not a setting. Settings here: owner, service, page, machine_order, machines, projects, models, limits, isolation, triage, prompts, scouts, verified_runs, delivery, films, notes, diagnostics.",
+     "problems": ["settings.json: constructor is not a setting. Settings here: owner, service, page, machine_order, machines, projects, models, limits, isolation, triage, prompts, scouts, verified_runs, delivery, films, learnings, notes, diagnostics.",
                   "settings.json: projects.toString.valueOf is not a setting. Settings here: fork, work_branch, scouts."]},
 
     {"name": "the file is not an object", "settings": [], "problems": ["settings.json: the whole file must be an object: {\"name\": value}."]},

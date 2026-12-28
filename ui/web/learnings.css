@@ -1,0 +1,14 @@
+/* The Learnings page (SPEC, Learnings). */
+.learnings { max-width: 980px; }
+.learnings > .form-error:empty { display: none; }
+.learnings > .switches { margin-bottom: 16px; }
+.learning-filter { display: flex; flex-wrap: wrap; gap: 8px; }
+.learning-list { display: flex; flex-direction: column; margin-top: 16px; }
+.learning { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; gap: 8px 16px; padding: 16px 0; border-top: 1px solid var(--line-soft); }
+.learning > div:first-child { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; min-width: 0; }
+.learning-text { font-weight: 500; overflow-wrap: anywhere; }
+.learning summary { min-height: 28px; cursor: pointer; }
+.learning-sightings { display: flex; flex-direction: column; gap: 12px; padding: 4px 0; overflow-wrap: anywhere; }
+.learning-sightings a { text-decoration: underline; }
+.learning-buttons { display: flex; flex-wrap: wrap; gap: 8px; }
+@media (max-width: 640px) { .learning { grid-template-columns: minmax(0, 1fr); } }

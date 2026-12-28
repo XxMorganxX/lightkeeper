@@ -17,13 +17,14 @@ import films from './routes/films.js';
 import taskLake from './routes/task_lake.js';
 import trash from './routes/trash.js';
 import discussions from './routes/discussions.js';
+import learnings from './routes/learnings.js';
 import { JOB_ID_PATTERN } from './routes/values.js';
 
 export { JOB_ID_PATTERN };
 
 // Each entry: path pattern, the methods it allows, and per method the role of the key, the query
 // parameters it accepts, whether a body is forwarded and whether the response is a stream.
-const ROUTES = [jobs, events, triage, machines, sources, research, scouts, films, taskLake, trash, discussions].flat();
+const ROUTES = [jobs, events, triage, machines, sources, research, scouts, films, taskLake, trash, discussions, learnings].flat();
 
 function refuse(status, code, extra = {}) {
   return { allowed: false, status, code, ...extra };

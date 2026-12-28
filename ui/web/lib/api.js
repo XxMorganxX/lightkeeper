@@ -9,13 +9,14 @@ import research from './calls/research.js';
 import scouts from './calls/scouts.js';
 import films from './calls/films.js';
 import taskLake from './calls/task_lake.js';
+import learnings from './calls/learnings.js';
 import trash from './calls/trash.js';
 import discussions from './calls/discussions.js';
 import keys from './calls/keys.js';
 
 export * from './call.js';
 
-export const api = { ...jobs, ...events, ...triage, ...machines, ...sources, ...research, ...scouts, ...films, ...taskLake, ...trash, ...discussions, ...keys };
+export const api = { ...jobs, ...events, ...triage, ...machines, ...sources, ...research, ...scouts, ...films, ...taskLake, ...learnings, ...trash, ...discussions, ...keys };
 
 /** Reads every page of events after `after` (for one job, or all). */
 export async function allEvents({ after = 0, job, limit }) {
