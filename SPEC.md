@@ -1567,8 +1567,9 @@ One call, `GET /v1/sessions`, answers for all of them. The service keeps the las
 reads only what was added since it was last asked. It does so only when asked, and writes nothing. The page
 asks every four seconds, and only while the map or Flow is open and the window can be seen.
 
-**Flow** is the graph of the runs, with a queue for each state: *Understand*, *Cross-check*, *Implement* and *Verify* for
-coding, two for research. It ends at what waits for you, and counts what landed in a week.
+**Flow** is the graph of the runs as a table, with a list for each state: *Understand*, *Cross-check*, *Implement* and
+*Verify* for coding, and under them two for research. Two states share one line, and its point shows the way. The graph
+ends at what waits for you, and counts what landed in a week.
 
 - The states, their order and the ways between them are not the page's. The service sends its own graph with every answer
   (`WAYS` in `queue_service/execution_graph.py`), and a test holds that to the code that picks the next step. A state that
@@ -1577,10 +1578,12 @@ coding, two for research. It ends at what waits for you, and counts what landed 
   what keeps it. Over it are the jobs that are being checked, under it how many wait for you to start them.
 - **Only that line waits.** A run keeps its machine from the first step to the last, so the queue of a state holds what is
   being worked on in it now. One that is handing its result in stays in the last.
-- Dashed ways lead back. An agent that comes to a state again says which time it is there.
+- An agent is one line: its loop, with the states that are done joined and the one it is in filled, its title and its
+  clock. It says which time it is there when it comes to a state again, and how it is going when that is not well.
+- The ways back of coding run over the table and those of research under it. The dashed one is what you send back.
 - Pressing an agent opens the way it went, how long each step took and its last lines, with links to watch it or open
   the job. Something that goes on to another queue glides there.
-- What has no steps, such as a plan check, a merge repair or a scout, stands under *In one step*.
+- What has no steps, such as a plan check, a merge repair or a scout, stands in a table of its own, *In one step*.
 
 How an agent is going is said as on the map, from the same call, asked only while Flow is open and can be seen.
 

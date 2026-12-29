@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Node } from './tiny_dom.js';
-import { createFlowPage } from '../web/lib/flow_page.js';
+import { createFlowPage, loopOf } from '../web/lib/flow_page.js';
 
 const step = (node, ...next) => ({ node, next });
 const GRAPH = [{ kind: 'code', steps: [step('understand', 'cross_check', 'parked'), step('cross_check', 'implement', 'understand'), step('implement', 'verify', 'implement'), step('verify', 'deliver', 'implement', 'verify')] },
@@ -76,5 +76,25 @@ test('text_from_a_job_stays_text', () => {
 
 test('with_nothing_at_work_it_says_so', () => {
   const one = made();
-  assert.match(one.root.textContent, /Understand0.*Empty.*Nothing waits for you/);
+  assert.match(one.root.textContent, /Understand0empty.*Nothing waits for you/);
+});
+
+test('coding_and_research_share_a_table_and_work_of_one_step_has_its_own', () => {
+  const one = made({ sessions: [session('a', 'implement'), session('p', 'plan_challenge', { job_kind: 'research' }), session('f', null, { job_kind: 'fix' })] });
+  const lanes = byClass(one.root, 'fl-table').map((table) => byClass(table, 'fl-lane').map((lane) => lane.getAttribute('data-track')));
+  assert.deepEqual(lanes, [['code', 'research'], ['singles']]);
+  assert.deepEqual(byClass(one.root, 'fl-lane').map((lane) => byClass(lane, 'fl-agent').length), [1, 1, 1]);
+});
+
+test('only_what_is_not_simply_at_work_needs_a_word', () => {
+  const one = made({ sessions: [session('a', 'implement'), session('b', 'implement', { claimed_at: NOW - 6000, started_at: NOW - 6000, last_output_at: NOW - 5000 })] });
+  assert.deepEqual(byClass(one.root, 'fl-agent').map((node) => byClass(node, 'fl-word').length), [0, 1]);
+});
+
+test('the_loop_joins_what_is_done_and_fills_the_step_it_is_at', () => {
+  const steps = GRAPH[0].steps.map((one) => ({ key: one.node }));
+  const marks = (step, of = steps) => ['data-done', 'data-now'].map((mark) => all(loopOf({ step }, of)).filter((node) => node.nodeName.toLowerCase() === 'circle').map((node) => (node.getAttribute(mark) === null ? 0 : 1)).join(''));
+  assert.deepEqual(marks('implement'), ['1100', '0010']);
+  assert.deepEqual(marks('end'), ['1111', '0000']);
+  assert.deepEqual(marks('fix', []), ['0', '1']);
 });

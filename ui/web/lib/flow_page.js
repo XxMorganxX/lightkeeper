@@ -1,13 +1,13 @@
-// Flow (SPEC, The page) as one graph: the line of work, a queue for every state of a run, what waits for the
-// owner, and what landed. The states and the ways between them are the service's own. It shows and links; it starts, stops and approves nothing. What stands where is in
-// lib/run_flow.js.
+// Flow (SPEC, The page) as one graph: the line of work, a table with a list for every state of a run, what waits for
+// the owner, and what landed. The states and the ways between them are the service's own. It shows and links; it
+// starts, stops and approves nothing. What stands where is in lib/run_flow.js.
 //
 // Every string shown is untrusted text (lib/dom.js). The wires are drawn from where the boxes are, after each draw.
 import { el, svg } from './dom.js';
 import { glide, mayMove, positions } from './flow_motion.js';
 import { repoName, shortDuration, statusLabel } from './format.js';
 import { morphChildren } from './reconcile.js';
-import { flowModel, stepName } from './run_flow.js';
+import { flowModel, stepName, whyBack } from './run_flow.js';
 import { plural } from './today_words.js';
 
 // How many rows a list shows before it only counts the rest.
@@ -17,6 +17,18 @@ const KINDS = { code: 'Code', research: 'Research', check: 'Plan check', fix: 'M
 const ORDINAL = ['', '2nd time', '3rd time'];
 
 const bend = ([x0, y0], [x1, y1]) => `M${x0} ${y0}C${(x0 + x1) / 2} ${y0} ${(x0 + x1) / 2} ${y1} ${x1} ${y1}`;
+/** An agent's loop: the steps that are done are joined, the one it is at is filled. */
+export function loopOf(agent, steps) {
+  const count = Math.max(1, steps.length);
+  const at = agent.step === 'end' ? count : Math.max(0, steps.findIndex((step) => step.key === agent.step));
+  const point = (k) => { const a = (k / count) * Math.PI * 2 - Math.PI / 2; return [12 + 8.5 * Math.cos(a), 12 + 8.5 * Math.sin(a)].map((n) => n.toFixed(1)); };
+  const done = (k) => (k < at ? '' : null), gap = 0.07 * count;
+  const all = Array.from({ length: count }, (_, k) => k);
+  return svg('svg', { class: 'fl-loop', viewBox: '0 0 24 24', 'aria-hidden': 'true' },
+    all.map((k) => svg('path', { 'data-done': done(k), d: `M${point(k + gap)}A8.5 8.5 0 ${(1 - 2 * gap) / count > 0.5 ? 1 : 0} 1 ${point(k + 1 - gap)}` })),
+    all.map((k) => { const [cx, cy] = point(k); return svg('circle', { cx, cy, r: k === at ? 3.4 : 1.9, 'data-done': done(k), 'data-now': k === at ? '' : null }); }));
+}
+
 const tip = ([x, y]) => `M${x - 8} ${y - 4}L${x} ${y}L${x - 8} ${y + 4}Z`;
 
 /**
@@ -34,14 +46,15 @@ export function createFlowPage({ root, about, feed, read, limits }) {
   const clock = (since) => (since === null || since === undefined ? null
     : el('span', { class: 'fl-clock', dataset: { since: String(Math.round(since + feed.offset())) }, text: shortDuration(feed.now() - since) }));
 
-  function agentCard(agent) {
+  /** One agent as a line of its state's list. That it works is said by the clock; only something else needs words. */
+  function agentLine(agent, steps) {
     const said = [agent.repeats ? ORDINAL[agent.repeats] ?? `${agent.repeats + 1}th time` : '', agent.round ? `round ${agent.round + 1}` : '', agent.step === 'end' ? 'handing in' : ''].filter(Boolean).join(', ');
+    const where = [agent.project ? repoName(agent.project) : '', agent.machine].filter(Boolean).join(' on ');
     return el('li', { dataset: { key: agent.id } },
-      el('button', { type: 'button', class: 'fl-agent', 'aria-pressed': chosen === agent.id ? 'true' : 'false', title: agent.title, dataset: { state: agent.state }, on: { click: () => choose(agent.id) } },
-        el('strong', { text: agent.title }),
-        el('span', { text: [agent.project ? repoName(agent.project) : '', agent.machine].filter(Boolean).join(' on ') }),
-        el('span', { class: 'fl-state' }, el('span', { class: 'fl-dot', 'aria-hidden': 'true' }), agent.word, clock(agent.since)),
-        said ? el('span', { class: 'fl-said', text: said }) : null));
+      el('button', { type: 'button', class: 'fl-agent', 'aria-pressed': chosen === agent.id ? 'true' : 'false', title: [agent.title, where, agent.word].filter(Boolean).join('\n'), dataset: { state: agent.state, again: agent.repeats ? '' : null }, on: { click: () => choose(agent.id) } },
+        loopOf(agent, steps),
+        el('span', { class: 'fl-body' }, el('strong', { text: agent.title }), el('span', { class: 'fl-where', text: where }),
+          el('span', { class: 'fl-state' }, agent.state === 'live' ? null : el('span', { class: 'fl-word', text: agent.word }), clock(agent.since), said ? el('span', { class: 'fl-said', text: said }) : null))));
   }
 
   const rest = (count, href, words) => (count > 0 ? el('li', { dataset: { key: 'rest' }, class: 'fl-rest' }, el('a', { href, text: words(count) })) : null);
@@ -75,17 +88,23 @@ export function createFlowPage({ root, about, feed, read, limits }) {
       held ? el('a', { class: 'fl-held', href: '#today', dataset: { key: 'held' }, text: `${plural(held, 'job waits', 'jobs wait')} for you to start ${held === 1 ? 'it' : 'them'}` }) : null);
   }
 
-  /** The queue of one state: everything that is in it now. */
-  const stateNode = ({ key, name, does, agents }) => el('div', { class: 'fl-queue-of', dataset: { key, busy: agents.length ? '' : null } },
-    el('h3', {}, name, el('span', { class: 'fl-count', text: String(agents.length) })), does ? el('p', { class: 'fl-hint', text: does }) : null,
-    agents.length ? el('ul', { class: 'fl-agents' }, agents.map(agentCard)) : el('p', { class: 'fl-none', text: 'Empty' }));
+  /** The list of one state: everything that is in it now. */
+  const stateNode = ({ key, name, does, agents }, steps) => el('div', { class: 'fl-queue-of', dataset: { key, busy: agents.length ? '' : null } },
+    el('h3', { title: does || null }, el('span', { text: name }), el('span', { class: 'fl-many', text: String(agents.length) })),
+    agents.length ? el('ul', { class: 'fl-agents' }, agents.map((agent) => agentLine(agent, steps))) : el('p', { class: 'fl-none', text: 'empty' }));
 
-  function lanesNode({ tracks, singles, agents }) {
+  const laneNode = (key, name, states, steps) => el('section', { class: 'fl-lane', 'aria-label': name, dataset: { key, track: key, wide: states.length < 3 ? '' : null } },
+    el('h2', { text: name }), el('div', { class: 'fl-states' }, states.map((state) => stateNode(state, steps))));
+
+  /** Two tracks share a table: the ways back of the upper one run over it, those of the lower one under it. */
+  function tablesNode({ tracks, singles, agents }) {
     const agent = agents.find((one) => one.id === chosen);
-    const lane = (key, name, states, mine) => el('section', { class: 'fl-lane', dataset: { key, track: key } }, el('h2', { text: name }), el('div', { class: 'fl-states' }, states.map(stateNode)), mine ? details(agent) : null);
     // What is handing its result in is still held by its machine, at the last step.
-    return [...tracks.map((track) => lane(track.key, track.name, track.steps.map((step, i) => (i === track.steps.length - 1 ? { ...step, agents: [...step.agents, ...track.handing] } : step)), agent?.track === track.key)),
-      singles.length ? lane('singles', 'In one step', singles, agent && !agent.track) : null].filter(Boolean);
+    const lanes = tracks.map((track) => laneNode(track.key, track.name, track.steps.map((step, i) => (i === track.steps.length - 1 ? { ...step, agents: [...step.agents, ...track.handing] } : step)), track.steps));
+    const tables = [];
+    for (let i = 0; i < lanes.length; i += 2) tables.push(el('div', { class: 'fl-table', dataset: { key: `table:${i}` } }, lanes.slice(i, i + 2)));
+    return [...tables, agent ? details(agent) : null,
+      singles.length ? el('div', { class: 'fl-table', dataset: { key: 'singles' } }, laneNode('singles', 'In one step', singles, [])) : null].filter(Boolean);
   }
 
   function gateNode(waits) {
@@ -100,8 +119,8 @@ export function createFlowPage({ root, about, feed, read, limits }) {
   function landedNode(days) {
     const most = Math.max(1, ...days);
     const total = days.reduce((sum, n) => sum + n, 0);
-    return el('section', { class: 'fl-landed', dataset: { key: 'landed' }, 'aria-label': 'Landed' }, el('h2', { text: 'Landed' }),
-      el('p', { class: 'fl-hint', text: `${total} in 7 days` }),
+    return el('section', { class: 'fl-landed', dataset: { key: 'landed' }, 'aria-label': 'Landed' }, el('h2', { text: String(total) }),
+      el('p', { class: 'fl-hint', text: 'landed in 7 days' }),
       svg('svg', { class: 'fl-bars', viewBox: '0 0 98 60', role: 'img', 'aria-label': `By day, today last: ${days.join(', ')}` },
         days.map((n, i) => svg('rect', { x: i * 14, y: 60 - Math.max(2, (n / most) * 60), width: 10, height: Math.max(2, (n / most) * 60), 'data-today': i === days.length - 1 ? '' : null }))));
   }
@@ -119,21 +138,34 @@ export function createFlowPage({ root, about, feed, read, limits }) {
     // One under the other there is nothing to join.
     if (!queue || !diamond || box(diamond).left < box(queue).right) { wires.replaceChildren(); return; }
     const q = box(queue), d = box(diamond), dy = (d.top + d.bottom) / 2, drawn = [];
-    const join = (a, b) => drawn.push(svg('path', { class: 'fl-wire', d: bend(a, b) }), svg('path', { class: 'fl-tip', d: tip(b) }));
-    for (const track of drawnTracks) {
-      const at = new Map([...graph.querySelectorAll(`[data-track="${track.key}"] .fl-queue-of`)].map((node) => [node.getAttribute('data-key'), box(node)]));
+    const line = (d, more = {}) => drawn.push(svg('path', { class: 'fl-wire', d, ...more }));
+    const head = (d) => drawn.push(svg('path', { class: 'fl-tip', d }));
+    const words = (x, y, text, anchor) => { if (text) drawn.push(svg('text', { class: 'fl-why-back', x, y, 'text-anchor': anchor }, text)); };
+    drawnTracks.forEach((track, i) => {
+      const states = [...graph.querySelectorAll(`[data-track="${track.key}"] .fl-queue-of`)];
+      const at = new Map(states.map((node) => [node.getAttribute('data-key'), box(node)]));
       const boxes = track.steps.map((step) => at.get(step.key));
-      if (boxes.some((one) => !one) || (boxes[1] && boxes[1].left < boxes[0].right)) continue;
-      const y = boxes[0].top + 22;
-      join([q.right, q.top + 40], [boxes[0].left - 2, y]);
-      boxes.slice(1).forEach((one, i) => join([boxes[i].right, y], [one.left - 2, y]));
-      // Down or up in the space beside the list of what waits, not across it.
-      const last = boxes.at(-1).right;
-      drawn.push(svg('path', { class: 'fl-wire', d: `M${last} ${y}C${last + 34} ${y} ${last + 10} ${dy} ${d.left - 2} ${dy}` }), svg('path', { class: 'fl-tip', d: tip([d.left - 2, dy]) }));
+      if (boxes.some((one) => !one) || (boxes[1] && boxes[1].left < boxes[0].right - 2)) return;
+      const y = boxes[0].top + 18, last = boxes.at(-1).right;
+      line(bend([q.right, Math.min(y, q.bottom - 14)], [boxes[0].left - 2, y])); head(tip([boxes[0].left - 2, y]));
+      // Up in the space beside the list of what waits, not across it.
+      line(`M${last} ${y}C${last + 26} ${y} ${last + 6} ${dy} ${d.left - 2} ${dy}`); head(tip([d.left - 2, dy]));
+      const under = i % 2 === 1, edge = under ? boxes[0].bottom : boxes[0].top, out = under ? 1 : -1;
       for (const [a, b] of track.back) {
-        const x0 = at.get(a).x + 12, x1 = at.get(b).x - 12, top = boxes[0].top;
-        drawn.push(svg('path', { class: 'fl-wire', 'data-back': '', d: `M${x0} ${top}C${x0} ${top - 34} ${x1} ${top - 34} ${x1} ${top - 3}` }), svg('path', { class: 'fl-tip', d: `M${x1 - 4} ${top - 9}L${x1} ${top - 1}L${x1 + 4} ${top - 9}Z` }));
+        const x0 = at.get(a).left + 40, x1 = at.get(b).right - 40;
+        line(`M${x0} ${edge}C${x0} ${edge + out * 40} ${x1} ${edge + out * 40} ${x1} ${edge + out * 3}`);
+        head(`M${x1 - 4} ${edge + out * 9}L${x1} ${edge + out}L${x1 + 4} ${edge + out * 9}Z`);
+        if (under) words(x0 + 10, edge + 24, whyBack(a, b), 'start'); else words((x0 + x1) / 2, edge - 38, whyBack(a, b), 'middle');
       }
+    });
+    const landed = graph.querySelector('.fl-landed') && box(graph.querySelector('.fl-landed')), gate = box(graph.querySelector('.fl-gate'));
+    if (landed && landed.left >= gate.right) {
+      line(`M${d.right} ${dy}H${landed.left - 2}`); head(tip([landed.left - 2, dy]));
+      // What the owner sends back goes round under everything to the head of the line.
+      const low = graph.clientHeight - 14;
+      line(`M${d.x} ${gate.bottom + 8}V${low - 14}Q${d.x} ${low} ${d.x - 14} ${low}H${q.x + 14}Q${q.x} ${low} ${q.x} ${low - 14}V${q.bottom + 10}`, { 'data-back': '' });
+      head(`M${q.x - 4} ${q.bottom + 12}L${q.x} ${q.bottom + 4}L${q.x + 4} ${q.bottom + 12}Z`);
+      words((q.x + d.x) / 2, low - 8, 'sent back with your note', 'middle');
     }
     wires.setAttribute('width', graph.clientWidth);
     wires.setAttribute('height', graph.clientHeight);
@@ -143,7 +175,7 @@ export function createFlowPage({ root, about, feed, read, limits }) {
   let drawnTracks = [];
   let answered = false;
   let framed = false;
-  const parts = Object.fromEntries(['queue', 'work', 'gate'].map((name) => [name, el('div', { class: `fl-col fl-col-${name}` })]));
+  const parts = Object.fromEntries(['queue', 'work', 'gate', 'landed'].map((name) => [name, el('div', { class: `fl-col fl-col-${name}` })]));
   function frame() {
     framed = true;
     graph.append(wires, ...Object.values(parts));
@@ -170,8 +202,9 @@ export function createFlowPage({ root, about, feed, read, limits }) {
     if (!framed) frame();
     morphChildren(parts.queue, [lineNode(model)]);
     drawnTracks = model.tracks;
-    morphChildren(parts.work, lanesNode(model));
-    morphChildren(parts.gate, [gateNode(model.waits), landedNode(model.landed)]);
+    morphChildren(parts.work, tablesNode(model));
+    morphChildren(parts.gate, [gateNode(model.waits)]);
+    morphChildren(parts.landed, [landedNode(model.landed)]);
     wire();
     if (before) glide(root, before);
     if (focused && !root.contains(document.activeElement)) root.querySelector(`li[data-key="${focused}"] .fl-agent`)?.focus({ preventScroll: true });

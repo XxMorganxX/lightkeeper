@@ -1,8 +1,8 @@
-/* Flow (SPEC, The page): one graph from the line of work, through a queue for each state, to the owner and what landed. Its
+/* Flow (SPEC, The page): one graph from the line of work, through a table of states, to the owner and what landed. Its
    wires are drawn by lib/flow_page.js from where the boxes are. */
 #flow { container-type: inline-size; }
 #flow-body { margin-top: 24px; }
-.fl-graph { position: relative; display: grid; grid-template-columns: 200px minmax(0, 1fr) 168px; gap: 44px; align-items: start; }
+.fl-graph { position: relative; display: grid; grid-template-columns: 180px minmax(0, 1fr) 140px 80px; gap: 34px; align-items: start; padding-bottom: 50px; }
 .fl-graph h2 { display: flex; align-items: baseline; gap: 10px; font-size: 15px; font-weight: 600; }
 .fl-graph h2 .quiet { font-size: 13px; font-weight: 400; color: var(--muted); }
 .fl-graph :is(ol, ul) { margin: 0; padding: 0; list-style: none; }
@@ -13,7 +13,8 @@
 #flow :is([data-state=stalling], [data-state=stalled]) { --state: var(--red); }
 
 /* ---------- the line ---------- */
-.fl-queue { display: grid; align-content: start; gap: 20px; padding: 16px; border: 1px solid var(--line-strong); border-radius: 12px; background: var(--ground); }
+.fl-col-queue { align-self: stretch; }
+.fl-queue { display: grid; min-height: 100%; align-content: start; gap: 20px; padding: 16px; border: 1px solid var(--line-strong); border-radius: 12px; background: var(--ground); }
 .fl-queue :is(ol, ul) { margin-top: 8px; }
 .fl-queue li + li { border-top: 1px solid var(--line); }
 .fl-queue li a { display: flex; gap: 10px; padding: 9px 0; }
@@ -28,33 +29,63 @@
 /* ---------- the wires ---------- */
 .fl-wires { position: absolute; left: 0; top: 0; overflow: visible; pointer-events: none; }
 .fl-wire { fill: none; stroke: var(--dot-off); stroke-width: 1.3; }
-.fl-wire[data-on] { stroke: var(--accent); stroke-width: 2.4; }
 .fl-wire[data-back] { stroke-dasharray: 7 6; }
 .fl-tip { fill: var(--dot-off); }
+.fl-why-back { fill: var(--muted); font-size: 12.5px; font-style: italic; }
 
-/* ---------- a queue for each state ---------- */
+/* ---------- the table: a list for each state, and one line between two of them ---------- */
 .fl-col { position: relative; min-width: 0; }
-.fl-lane + .fl-lane { margin-top: 34px; }
-.fl-states { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 30px; margin-top: 34px; align-items: start; }
-[data-track=singles] .fl-states { margin-top: 12px; }
-.fl-queue-of { min-width: 0; padding: 11px; border: 1.3px solid var(--dot-off); border-radius: 10px; background: var(--ground); }
-.fl-queue-of[data-busy] { border-color: var(--accent); }
-.fl-queue-of h3 { display: flex; align-items: center; justify-content: space-between; gap: 6px; font: 600 13px/22px var(--mono); }
-.fl-queue-of[data-busy] .fl-count { background: var(--accent); color: var(--ground); }
-.fl-agents { display: grid; gap: 7px; margin-top: 9px !important; }
-.fl-agent { display: grid; gap: 2px; width: 100%; padding: 8px 9px; border: 1px solid var(--line-strong); border-radius: 6px; background: var(--canvas); color: var(--muted); font-size: 12px; line-height: 1.4; text-align: left; cursor: pointer; overflow-wrap: anywhere; }
-.fl-agent strong { color: var(--ink); font-size: 12.5px; font-weight: 600; line-height: 1.35; }
-.fl-agent:hover { border-color: var(--accent); }
-.fl-agent[aria-pressed=true] { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
-#flow .fl-agent:is([data-state=stalling], [data-state=stalled]) { border-color: var(--red); }
-.fl-state { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 6px; color: var(--ink-2); font-variant-numeric: tabular-nums; }
+.fl-table + *, .fl-details + .fl-table { margin-top: 26px; }
+.fl-lane { display: flex; flex-direction: column; }
+/* Room for the ways back: over the upper track, under the lower one, whose name stands there too. */
+.fl-lane > h2 { min-height: 22px; margin-bottom: 42px; }
+.fl-lane + .fl-lane > h2 { order: 1; min-height: 44px; margin: 10px 0 0; }
+[data-key=singles] > .fl-lane > h2 { margin-bottom: 10px; }
+.fl-states { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); border: 1.3px solid var(--dot-off); border-radius: 12px; background: var(--ground); }
+.fl-lane:not(:last-child) > .fl-states { border-radius: 12px 12px 0 0; }
+.fl-lane + .fl-lane > .fl-states { border-top: 0; border-radius: 0 0 12px 12px; }
+.fl-queue-of { display: flex; flex-direction: column; min-width: 0; min-height: 150px; }
+:is([data-wide], [data-track=singles]) .fl-queue-of { min-height: 112px; }
+.fl-queue-of + .fl-queue-of { border-left: 1.3px solid var(--dot-off); }
+.fl-queue-of h3 { --head: var(--ground); position: relative; display: flex; align-items: center; justify-content: space-between; gap: 6px; height: 37px; padding: 0 12px 0 14px; border-bottom: 1.3px solid var(--dot-off); background: var(--head); font: 600 13px/1 var(--mono); }
+.fl-queue-of h3 > :first-child { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; line-height: 1.4; }
+.fl-queue-of[data-busy] h3 { --head: color-mix(in srgb, var(--accent) 14%, var(--ground)); }
+.fl-queue-of + .fl-queue-of h3 { padding-left: 20px; }
+/* The line between two states has a point, which shows the way. */
+.fl-lane:not([data-track=singles]) .fl-queue-of:not(:last-child) h3::after { content: ''; position: absolute; z-index: 1; top: 11px; right: -8px; width: 13px; height: 13px; border: solid var(--dot-off); border-width: 1.3px 1.3px 0 0; background: linear-gradient(45deg, transparent 38%, var(--head) 38%); transform: rotate(45deg); }
+.fl-lane:not(:first-child) .fl-queue-of:first-child h3, .fl-lane:last-child .fl-queue-of:last-child h3 { border-radius: 0; }
+.fl-table > .fl-lane:first-child .fl-queue-of:first-child h3 { border-top-left-radius: 11px; }
+.fl-table > .fl-lane:first-child .fl-queue-of:last-child h3 { border-top-right-radius: 11px; }
+.fl-many { flex: none; color: var(--muted); font-weight: 400; }
+[data-busy] .fl-many { color: var(--accent); font-weight: 600; }
+.fl-agents { padding: 3px 8px !important; }
+.fl-agents li + li { border-top: 1px solid var(--line); }
+.fl-agent { display: flex; gap: 8px; width: 100%; margin: 3px 0; padding: 6px 5px; border: 0; border-radius: 6px; background: none; color: var(--muted); font-size: 12px; line-height: 1.4; text-align: left; cursor: pointer; }
+.fl-agent:hover { background: var(--canvas); }
+.fl-agent[aria-pressed=true] { background: color-mix(in srgb, var(--accent) 10%, var(--ground)); }
+.fl-body { display: flex; flex: 1; flex-wrap: wrap; gap: 1px 12px; min-width: 0; }
+.fl-body strong { flex: 1 1 110px; -webkit-line-clamp: 3 !important; color: var(--ink); font-size: 12.5px; font-weight: 600; line-height: 1.4; }
+.fl-where { display: none; }
+[data-wide] .fl-where { display: block; }
+.fl-state { display: flex; flex-wrap: wrap; gap: 0 8px; font-variant-numeric: tabular-nums; }
 .fl-agent:is([data-state=stalling], [data-state=stalled]) .fl-state { color: var(--red); }
 .fl-said { color: var(--amber); font-weight: 600; }
-.fl-none { margin-top: 9px; color: var(--muted); font-size: 12px; }
+.fl-loop { flex: none; width: 24px; height: 24px; margin: -3px 0 0 -3px; overflow: visible; fill: none; stroke: var(--line-strong); stroke-width: 1.5; }
+.fl-loop circle { fill: var(--ground); stroke: var(--dot-off); stroke-width: 1.2; }
+.fl-loop [data-done] { stroke: var(--accent); }
+.fl-loop [data-now] { fill: var(--accent); stroke: var(--accent); }
+[data-again] .fl-loop [data-now] { fill: var(--lamp); stroke: var(--amber); }
+[data-state=quiet] .fl-loop [data-now] { fill: var(--dot-off); stroke: var(--dot-off); }
+:is([data-state=stalling], [data-state=stalled]) .fl-loop [data-now] { fill: var(--red); stroke: var(--red); }
+.fl-none { margin: auto; padding: 12px; color: var(--muted); font-size: 12.5px; font-style: italic; }
 [data-gliding] { position: relative; z-index: 2; }
+[data-gliding] .fl-agent { background: var(--ground); box-shadow: 0 0 0 1.3px var(--dot-off); }
 
 /* ---------- the owner, and what landed ---------- */
-.fl-gate { display: grid; gap: 26px; justify-items: center; }
+.fl-gate { display: grid; gap: 20px; justify-items: center; }
+/* The diamond and what landed stand at the height of the first track's headings. */
+.fl-col-gate { margin-top: 47px; }
+.fl-col-landed { margin: 47px 0 0 -22px; }
 .fl-reviews { display: grid; gap: 6px; width: 100%; }
 .fl-waits { display: grid; gap: 1px; padding: 7px 10px; border: 1.3px solid var(--dot-off); border-radius: 5px; background: var(--ground); color: var(--amber); font-size: 12px; line-height: 1.35; }
 .fl-waits strong { color: var(--ink); font-size: 12.5px; font-weight: 600; }
@@ -63,7 +94,7 @@
 .fl-diamond { width: 72px; height: 72px; margin-bottom: 6px; fill: var(--ground); }
 .fl-diamond > path:first-child { fill: var(--dot-off); }
 [data-waits] .fl-diamond > path:first-child { fill: var(--ink); }
-.fl-landed { margin-top: 26px; padding: 14px; border: 1.3px solid var(--dot-off); border-radius: 8px; background: var(--ground); }
+.fl-landed { min-width: 90px; padding: 10px; border: 1.3px solid var(--dot-off); border-radius: 8px; background: var(--ground); }
 .fl-bars { display: block; width: 100%; margin-top: 10px; fill: var(--accent); }
 .fl-bars rect:not([data-today]) { opacity: .5; }
 
@@ -83,10 +114,28 @@
 .fl-lines code { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .fl-lines [data-kind=error] { color: var(--red); }
 
-/* Too narrow for a graph: one under the other, in the same order, without wires. */
-@container (max-width: 900px) {
-  .fl-graph { grid-template-columns: minmax(0, 1fr); gap: 24px; }
-  .fl-wires { display: none; }
-  .fl-states { margin-top: 12px; gap: 12px; }
+/* Less wide: what landed goes under what waits for the owner. */
+@container (max-width: 1060px) {
+  .fl-graph { grid-template-columns: 170px minmax(0, 1fr) 140px; gap: 30px; }
+  .fl-col-landed { grid-column: 3; margin: 0; }
+  .fl-col-work, .fl-col-queue { grid-row: 1 / span 2; }
 }
-@container (max-width: 620px) { .fl-states { grid-auto-flow: row; } .fl-bars { max-width: 160px; } }
+/* Too narrow for a graph: one under the other, in the same order, without wires. */
+@container (max-width: 860px) {
+  .fl-graph { grid-template-columns: minmax(0, 1fr); gap: 24px; padding-bottom: 0; }
+  .fl-graph > .fl-col { grid-area: auto; margin: 0; }
+  .fl-wires { display: none; }
+  .fl-lane > h2, .fl-lane + .fl-lane > h2 { order: 0; min-height: 0; margin: 0 0 10px; }
+  .fl-lane + .fl-lane { margin-top: 24px; }
+  .fl-table .fl-lane > .fl-states.fl-states { border: 1.3px solid var(--dot-off); border-radius: 12px; }
+  .fl-table .fl-lane.fl-lane .fl-queue-of:first-child h3 { border-top-left-radius: 11px; }
+  .fl-table .fl-lane.fl-lane .fl-queue-of:last-child h3 { border-top-right-radius: 11px; }
+  .fl-bars { max-width: 160px; }
+}
+@container (max-width: 620px) {
+  .fl-states { grid-auto-flow: row; overflow: hidden; }
+  .fl-lane .fl-queue-of { min-height: 0; }
+  .fl-queue-of + .fl-queue-of { border-top: 1.3px solid var(--dot-off); border-left: 0; }
+  .fl-table .fl-lane.fl-lane .fl-queue-of.fl-queue-of h3 { padding-left: 14px; border-radius: 0; }
+  .fl-lane .fl-queue-of:not(:last-child) h3::after { display: none; }
+}

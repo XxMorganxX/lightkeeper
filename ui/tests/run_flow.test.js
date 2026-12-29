@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { flowModel, tracksOf, landedByDay, stepName, stepsDone, waysTaken, whyWaiting } from '../web/lib/run_flow.js';
+import { flowModel, whyBack, tracksOf, landedByDay, stepName, stepsDone, waysTaken, whyWaiting } from '../web/lib/run_flow.js';
 
 const LIMITS = { quietSeconds: 180, stallingSeconds: 600, stallingInStepSeconds: 1500 };
 const step = (node, ...next) => ({ node, next });
@@ -118,4 +118,8 @@ test('what_landed_is_counted_by_day_with_today_last', () => {
   const noon = new Date(2026, 0, 15, 12).getTime() / 1000;
   const at = (status, days) => job('x', status, { updated_at: noon - days * 86400 });
   assert.deepEqual(landedByDay([at('merged', 0), at('delivered', 0), at('merged', 2), at('merged', 9), at('failed', 0)], noon), [0, 0, 0, 0, 1, 0, 2]);
+});
+
+test('a_way_back_has_words_and_one_that_is_new_has_none', () => {
+  assert.deepEqual([whyBack('verify', 'implement'), whyBack('planning', 'understand')], ['not proven, repair', '']);
 });
