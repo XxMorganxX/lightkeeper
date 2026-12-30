@@ -184,6 +184,30 @@ class BaseTests(FinalizeCase):
             self.on_base(1)
 
 
+class LostLeaseTests(FinalizeCase):
+    def silent_for(self, seconds):
+        self.f.clock.advance(seconds)
+        self.jobs.heartbeat(self.f.buildbox, {"state": "ready", "repos": [REPO]})
+        self.jobs._settle_expired_leases(self.f.clock())
+        return self.jobs.get_job(self.id)
+
+    def test_a_machine_that_comes_back_hands_in_the_work_it_had_verified(self):
+        self.to_finalize()
+        gone = self.jobs.config["lease_seconds"] + self.jobs.config["lost_run_after_seconds"] + 60
+        self.assertEqual((self.silent_for(gone)["status"], self.jobs.get_job(self.id)["attempt"]), ("running", 1))
+        self.jobs.renew(self.f.buildbox, self.id)
+        self.assertEqual(self.skip(), "finalize")
+        self.assertEqual(self.skip(), "deliver")
+        self.assertEqual(self.ready()["status"], "in_review")
+
+    def test_it_is_still_given_up_once_the_time_of_the_run_is_over(self):
+        self.to_finalize()
+        job = self.silent_for(self.jobs.config["graph"]["max_seconds"] + 60)
+        self.assertNotEqual((job["status"], job["attempt"]), ("running", 1))
+        with self.assertRaises(ServiceError):
+            self.jobs.renew(self.f.buildbox, self.id)
+
+
 class GapTests(FinalizeCase):
     OPEN = dict(risks=["slow on big files"], follow_ups=["choose a cache"],
                 actions=[dict(id="n", instruction="rotate the key", effect="follow_up", ref="x")])

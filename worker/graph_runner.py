@@ -140,7 +140,7 @@ class GraphRunner:
             if run.stop_turn.is_set():
                 break
             self.worker.flush()
-            assignment = self.asking(lambda: self.client.node_result(run.job_id, body))
+            assignment = self.asking(lambda: self.hand_on(body))
             if assignment.get("seq", 0) <= body["seq"]:
                 self.fail("The service did not advance the assignment.")
         raise LeaseLost()
@@ -157,6 +157,19 @@ class GraphRunner:
                 pass  # the call itself says what is wrong
         return again.trying(call, (ServiceUnreachable, ServiceError), self.config["service_wait_seconds"], wait,
                             passing=lambda error: isinstance(error, ServiceUnreachable) or error.transient)
+
+    def hand_on(self, body):
+        """A step's receipt, to the service. A machine that was cut off during the last step still holds its attempt
+        for a while, and its lease may have run out: it is renewed first, or the verified work would be refused."""
+        if body["node"] == "finalize":
+            self.renew()
+        return self.client.node_result(self.run_info.job_id, body)
+
+    def renew(self):
+        try:
+            self.client.renew(self.run_info.job_id)
+        except (ServiceUnreachable, ServiceError):
+            pass  # the call that follows says what is wrong
 
     def check_base(self, candidate):
         """The base may have moved during the run: others are merged meanwhile."""
@@ -307,9 +320,14 @@ class GraphRunner:
                                   duration=meta["duration"] + cost["duration_ms"])
             commands = []
             for attempt in range(self.config["report_retry_attempts"]):
+                if last:
+                    self.renew()
                 if self.worker.upload_transcript(run.job_id, folder, session, self.round, commands=commands):
                     break
                 if attempt + 1 == self.config["report_retry_attempts"]:
+                    if last:  # the work is verified: it is not to be lost over a record of what came after
+                        return self.skip(assignment, folder, session, "The execution transcript could not be uploaded.",
+                                         run, cost)
                     self.fail("The execution transcript could not be uploaded.")
                 if run.stop_turn.wait(self.config["report_retry_seconds"]):
                     raise LeaseLost()

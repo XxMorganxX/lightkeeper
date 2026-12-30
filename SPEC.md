@@ -500,7 +500,10 @@ folder or words from your notes give no result, whatever was refused before.
   closes it only when you ticked it, and only if its text is still the one that was read.
 
 An account with holes is asked for once more, then shown with the holes. When the session gives no answer, or
-no budget is left for it, the verified result is still handed in, and says that these checks were not made.
+no budget is left for it, the verified result is still handed in, and says that these checks were not made. A
+machine that was cut off while this step ran, or before it handed in, keeps its attempt for as long as a run may take
+(`graph.max_seconds`), so that it can hand in what it verified when it is back; a run is not given up as lost
+before that. A job that was cancelled, started again or given up takes no report, here as anywhere.
 
 **The review packet.** At the end the service puts together what you decide on: the commit, what was
 tested on which base, each check with its evidence, the CI checks and whether each ran, what became of the

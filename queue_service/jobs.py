@@ -304,6 +304,11 @@ class JobService:
                     # Its source could not take back a job that a machine held. Now it waits again, on a text that is gone.
                     modules.tasks_of(connection, ref).lapse(connection, self, ref, now)
         for job in self._lost_runs(connection, now):
+            # A run whose work is verified keeps its attempt for as long as a run may take at all: a machine that
+            # was only cut off then hands in what it has, and does not find it done again from the start.
+            if (job["graph_version"] and now - (job["graph_started"] or now) < self.config["graph"]["max_seconds"]
+                    and graph.awaits_hand_in(connection, job)):
+                continue
             self._fail_lost_run(connection, job, now)
 
     def _lost_runs(self, connection: sqlite3.Connection, now: float) -> List[sqlite3.Row]:

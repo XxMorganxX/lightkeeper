@@ -87,3 +87,10 @@ test('a_press_names_the_text_that_was_read_and_goes_to_the_tasks_own_source', as
     [`${at}/decline`, 'POST', { revision: one.revision }], [`${at}/finish`, 'POST', {}]]);
   assert.deepEqual([back.ref, back.own_ref, back.blocked_by], ['github:octo.demo-12', 'octo.demo-12', ['github:octo.demo-9']]);
 });
+
+test('a_follow_up_links_to_the_job_it_came_from', () => {
+  const root = new Node('div');
+  root.append(...sourcePage({ source: { ...SOURCE, id: 'followups', name: 'Follow-ups' }, tasks: [pageTask({ ref: 'F-1', links: ['jb_000000000007'] }, 'followups', 'Follow-ups'), pageTask({ ref: 'demo-9', links: ['ACME-1'] }, 'github', 'GitHub issues')],
+    jobs: [], busy: () => false, changing: false, now: NOW, onApprove() {}, onChange() {}, declineButton: () => null, finishButton: () => null, discussButton: () => null, checkbox: () => null }));
+  assert.deepEqual(all(root).filter((node) => node.nodeName === 'A' && node.textContent === 'Open the job it came from').map((node) => node.getAttribute('href')), ['#job=jb_000000000007']);
+});

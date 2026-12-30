@@ -410,6 +410,12 @@ def proposals(steps):
     return next((s["final"]["follow_ups"] for s in reversed(steps or []) if s["node"] == "finalize"), [])
 
 
+def awaits_hand_in(db, job):
+    """Whether the run's work is verified and only the last step and handing it in are left."""
+    steps = history(db, job)
+    return bool(steps) and steps[-1]["next"] in ("finalize", "deliver")
+
+
 def settlement(db, job, body):
     steps = history(db, job)
     outcome = body["outcome"]

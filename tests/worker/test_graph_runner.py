@@ -431,6 +431,30 @@ class FinalizeTests(LoopTestCase):
         self.assertAlmostEqual(results[-1]["cost_usd"], 0.24)
         self.assertEqual(list(self.worktrees.glob("*-base-*")), [])
 
+    def test_a_lease_that_ran_out_while_cut_off_is_renewed_before_the_last_step_is_handed_in(self):
+        results = script(self, SUCCESS_3)
+        live = []
+        renew, advance, turn = self.service.renew, self.service.node_result, self.worker.runner.run_turn
+
+        def renewed(job_id):
+            live.append(True)
+            return renew(job_id)
+
+        def cut_off(request, stop):
+            answer = turn(request, stop)
+            del live[:]  # nothing reached the service while this session ran
+            return answer
+
+        def result(job_id, body):
+            if body["node"] == "finalize" and not live:
+                raise ServiceError(409, "inactive_graph")
+            return advance(job_id, body)
+        self.service.renew, self.service.node_result, self.worker.runner.run_turn = renewed, result, cut_off
+        self.queue_job(graph_version=3)
+        self.worker.run_once()
+        self.assertEqual(self.report()["outcome"], "ready", self.report())
+        self.assertEqual(results[-1]["node"], "finalize")
+
     def test_no_second_session_when_nothing_failed(self):
         results = script(self, SUCCESS_3)
         self.queue_job(graph_version=3)

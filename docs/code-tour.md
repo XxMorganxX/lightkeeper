@@ -215,7 +215,7 @@ To run only the service, with no agent and at no cost: `python3 -m queue_service
   for you.
 - **A machine does not come back:** its running job shows as stalled, and waits for you to start it over,
   on another machine if one has the repository. One that is back and has lost the run is noticed by
-  `_lost_runs` in `jobs.py`. A finished result is not lost, but it waits for its machine.
+  `_lost_runs` in `jobs.py`. A finished result is not lost, but it waits for its machine. A run that is verified and only has to be checked and handed in is not given up before `graph.max_seconds`.
 - **The database changes little.** Tables and indexes are made when they are missing. A column added to
   a table is named in `ADDED_COLUMNS` in `queue_service/store.py`, which adds it to an older database at
   the start. Any other change to a table has to bring its own migration.

@@ -32,7 +32,8 @@ function taskLine(task, before, ...after) {
   const line = el('div', { class: 'line', dataset: { key: `task:${task.ref}:${task.state}` } }, before,
     el('span', { class: 'ref', text: task.own_ref }),
     el('span', { class: 'title', text: task.title }),
-    tags([stageWord(task) || task.kind, task.repo && { text: repoName(task.repo), kind: 'code' }], 'meta tags') || el('span', { class: 'meta' }), after);
+    tags([stageWord(task) || task.kind, task.repo && { text: repoName(task.repo), kind: 'code' }], 'meta tags') || el('span', { class: 'meta' }),
+    task.ref.startsWith('followups:') && task.links?.[0] ? el('a', { class: 'where', href: `#job=${encodeURIComponent(task.links[0])}`, text: 'Open the job it came from' }) : null, after);
   return task.problem ? [line, el('p', { class: 'task-problem', dataset: { key: `problem:${task.ref}` }, text: `Reported problem: ${task.problem}` })] : line;
 }
 
