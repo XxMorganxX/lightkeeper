@@ -160,6 +160,11 @@ class GhLookTests(unittest.TestCase):
                          (True, True, True, True, False))
         self.assertEqual((found.reviewers, dict(found.checks)), (("robin",), {"tests": "failed", "lint": "green"}))
 
+    def test_behind_is_only_what_github_says_is_behind(self):
+        self.assertTrue(self.look(mergeStateStatus="BEHIND")[0].behind)
+        for said in ("CLEAN", "BLOCKED", "UNSTABLE", "UNKNOWN", "DIRTY"):
+            self.assertFalse(self.look(mergeStateStatus=said)[0].behind, said)
+
     def test_a_conflict_github_has_not_worked_out_is_not_known(self):
         self.assertIsNone(self.look(mergeable="UNKNOWN")[0].conflicts)
 

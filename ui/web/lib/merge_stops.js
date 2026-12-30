@@ -6,6 +6,7 @@ const SHORT = {
   new_commits: 'New commits',
   conflicts: 'Has a conflict',
   other_base: 'Goes into another branch',
+  behind: 'Behind its base',
   base_moved: 'Base has changed',
   changes_requested: 'Changes requested',
   checks_failed: 'Required check failed',

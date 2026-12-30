@@ -4,7 +4,7 @@ from __future__ import annotations
 import unittest
 
 from lightkeeper.settings import Settings
-from queue_service import merge_concerns, results
+from queue_service import fixes, merge_concerns, results
 from queue_service.errors import ServiceError
 from tests.queue_service.support import SESSION_B, SHA_1, SHA_2, result_of
 from tests.queue_service.test_fixes import ALL, SHA_3, SHA_4
@@ -238,6 +238,113 @@ class StartedOverTests(RepairCase):
         self.host.looks[job["pr_url"]] = {"blocked": True}
         self.asked(job)
         self.assertEqual((self.now(job)["attempt"], self.fixes()), (1, []))
+
+
+class RaceTests(RepairCase):
+    """The owner acts between what was decided and the doing of it. What was decided then no longer holds."""
+
+    def meanwhile(self, target, name, act):
+        original = getattr(target, name)
+
+        def later(*arguments, **named):
+            setattr(target, name, original)
+            act()
+            return original(*arguments, **named)
+        setattr(target, name, later)
+        self.addCleanup(setattr, target, name, original)
+
+    def changed(self, job, **columns):
+        with self.fx.store.transaction() as db:
+            self.jobs._update(db, job["id"], self.fx.clock(), **columns)
+
+    def asked_on_a_conflict(self, checked):
+        job = self.open_one()
+        if checked:
+            self.checked(job)
+        self.conflicting(job)
+        with self.fx.store.transaction() as db:
+            row = self.jobs._load(db, job["id"])
+            said = {"pr_url": row["pr_url"], "head_sha": row["head_sha"]}
+            self.jobs._record(db, self.fx.approver, "job.approved", row, self.fx.clock(), detail=said)
+            self.jobs._record(db, self.fx.approver, "job.merge_failed", row, self.fx.clock(), detail=dict(said, reason=CONFLICT))
+        return job
+
+    def test_you_ran_it_again_first_so_it_is_not_run_a_second_time(self):
+        job = self.asked_on_a_conflict(checked=True)
+        self.meanwhile(self.jobs, "requeue", lambda: self.jobs.requeue(self.fx.approver, job["id"]))
+        self.look()
+        self.assertEqual(self.now(job)["attempt"], 2)
+
+    def test_a_job_that_is_merging_or_has_another_result_is_not_started_over(self):
+        for columns in ({"status": "merging"}, {"head_sha": SHA_2}, {"status": "in_review"}):
+            job = self.asked_on_a_conflict(checked=True)
+
+            def act(job=job, columns=columns):
+                self.changed(job, **columns)
+                if "head_sha" in columns:  # GitHub was looked at again, and the new commit conflicts too
+                    with self.fx.store.transaction() as db:
+                        db.execute("UPDATE pull_request_looks SET head_sha = ? WHERE job_id = ?", (columns["head_sha"], job["id"]))
+            self.meanwhile(self.jobs, "requeue", act)
+            self.look()
+            self.assertEqual((self.now(job)["attempt"], self.host.calls_named("close")), (1, []), columns)
+            self.changed(job, status="rejected")
+
+    def test_a_session_is_not_started_for_a_commit_that_was_not_decided_on(self):
+        job = self.asked_on_a_conflict(checked=False)
+
+        def act():
+            self.changed(job, head_sha=SHA_2)
+            self.host.add(job["pr_url"], job["branch"], SHA_2)
+            with self.fx.store.transaction() as db:
+                db.execute("UPDATE pull_request_looks SET head_sha = ? WHERE job_id = ?", (SHA_2, job["id"]))
+        self.meanwhile(fixes, "start", act)
+        self.look()
+        self.assertEqual(self.fixes(), [])
+        self.assertIsNone(self.now(job)["fix_job"])
+
+
+class BehindTests(RepairCase):
+    """GitHub says that the branch has to be brought up to date first."""
+
+    def behind(self, job):
+        self.host.looks[job["pr_url"]] = {"behind": True}
+
+    def test_merge_says_so_and_hands_it_to_a_session(self):
+        job = self.open_one()
+        self.behind(job)
+        error = self.press(job)
+        self.assertIn("behind", error.details["reason"])
+        self.assertEqual(self.host.calls_named("merge"), [])
+        started, = [e for e in self.fx.events(job["id"]) if e["kind"] == "job.fix_started"]
+        self.assertEqual((started["actor"], started["detail"]["cause"]), ("service", ["behind"]))
+
+    def test_nobody_is_given_it_before_you_asked_to_merge(self):
+        job = self.open_one()
+        self.behind(job)
+        self.look()
+        self.assertEqual(self.fixes(), [])
+        item, = self.items()
+        self.assertEqual(item["actions"], ["fix", "open"])
+
+    def test_the_same_limits_hold(self):
+        job = self.open_one()
+        self.behind(job)
+        self.press(job)
+        self.finish_fix(job)
+        self.look()
+        self.assertEqual(len(self.fixes()), 1)
+
+    def test_checked_work_starts_over(self):
+        job = self.open_one()
+        self.checked(job)
+        with self.fx.store.transaction() as db:
+            row = self.jobs._load(db, job["id"])
+            said = {"pr_url": row["pr_url"], "head_sha": row["head_sha"]}
+            self.jobs._record(db, self.fx.approver, "job.approved", row, self.fx.clock(), detail=said)
+            self.jobs._record(db, self.fx.approver, "job.merge_failed", row, self.fx.clock(), detail=dict(said, reason="behind"))
+        self.behind(job)
+        self.look()
+        self.assertEqual((self.now(job)["attempt"], self.fixes()), (2, []))
 
 
 class CutOffTests(RepairCase):

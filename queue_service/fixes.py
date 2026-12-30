@@ -135,6 +135,7 @@ def _prompt(service, targets, facts) -> str:
 def start(service, caller, body: Any, repair: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
     """`POST /v1/fixes`. GitHub is asked outside any transaction; everything is checked again after. With a `repair`
     the service starts it by itself (merge_repair.py), and the trace says so and why."""
+    from queue_service import merge_repair  # it starts fixes through here
     ids = _asked_for(service, body)
     words, reasons = service.config["fixes"], service.config["fixes"]["left_out"]
     facts: Dict[str, Dict[str, Any]] = {}
@@ -164,7 +165,8 @@ def start(service, caller, body: Any, repair: Optional[Dict[str, Any]] = None) -
             problem, reason = not_fixable(db, job)
             if job_id in for_him:
                 problem = "only_owner"
-            elif problem is None and (job_id not in facts or any(job[name] != seen[job_id][name] for name in ("attempt", "round", "head_sha"))):
+            elif problem is None and (job_id not in facts or any(job[name] != seen[job_id][name] for name in ("attempt", "round", "head_sha"))
+                                      or repair and not merge_repair.still_holds(service, db, job, repair)):
                 problem = "changed"
             if problem:
                 leave(job, problem)

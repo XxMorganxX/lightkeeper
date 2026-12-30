@@ -572,7 +572,7 @@ asked, and a look older than an hour is dropped, so that an old answer does not 
 repository without GitHub has no pull request and is never looked at.
 
 A **stop** is something a look found that a merge cannot get past: closed, new commits, a conflict, another base
-branch, for checked work a base that moved, changes requested by a required review, a required check that failed
+branch, a branch that GitHub says is behind and must be brought up to date, for checked work a base that moved, changes requested by a required review, a required check that failed
 or never ran, a required review nobody gave, a draft, or a block GitHub does not explain. The latest look is kept
 (`pull_request_looks`): it is a copy of what GitHub said, never the record, which is the trace. A job with a stop
 is under *Needs attention*, on that page and on Review & merge, says what stops it, offers what deals with it in
@@ -583,8 +583,9 @@ GitHub has not answered for half an hour, that is one item under *Needs attentio
 
 Nothing is merged or pushed without a press, and a stop alone starts nothing: only one that is in the way of a
 merge you asked for is acted on [by itself](#a-merge-that-fails-is-put-right). Without that, you can give a session
-a conflict, requested changes, a failed required check or another base, with no failed merge first. Checked work
-whose result can no longer be merged (a conflict, a moved base, commits nobody verified) is offered **Run
+a conflict, a branch behind, requested changes, a failed required check or another base, with no failed merge
+first. Checked work whose result can no longer be merged (a conflict, a branch behind or a moved base, commits
+nobody verified) is offered **Run
 again**: that closes its pull request and starts the job over from the base branch as it is now, and it asks
 twice. The words and buttons of an item name only presses that are there.
 
@@ -630,7 +631,8 @@ say is acted on, also after a restart.
 | What is in the way | Work not checked in steps | Checked work |
 |---|---|---|
 | A conflict | A session | Starts over from the current base |
-| A base that moved | (does not stop it) | Starts over from the current base |
+| GitHub says the branch is behind, where it must be up to date to merge | A session: the worker merges the base in | Starts over from the current base |
+| A base that moved | (does not stop it, unless GitHub says behind) | Starts over from the current base |
 | Another base branch, changes requested by a required review, a failed required check | A session | Stays under *Needs attention* |
 | Checks still running | Waited for | Waited for |
 | Closed, commits no result of the job made, a check that only needs your reason, a missing review, a draft, a block or refusal no look explains, checks that never ran | Never by itself | Never by itself |
@@ -638,7 +640,8 @@ say is acted on, also after a restart.
 What comes of it is new work: a new result that waits for you, or a new attempt that is run, checked and waits for
 you. **It is never merged or published by itself.** Starting over is what **Run again** does: it closes the pull
 request, and leaves the branch when it holds commits the job did not make. It does not start over when a task says
-something else now than was approved.
+something else now than was approved. What was decided is checked once more in the transaction that acts on it:
+when you have merged, rejected or run the job again meanwhile, or it has another result, nothing is done.
 
 It is bounded, and counted from the trace, so a restart forgets nothing: at most `fixes.automatic_tries_max` tries
 for a job (2 as shipped), over all its attempts. The same commit is not given to a session twice for the same
@@ -766,7 +769,7 @@ rows the worker must hold the job or run. What each role is for is in [API keys]
 | `GET /v1/jobs/{id}/preflight` | approver, reader | `{records}`: every check made before a run of it |
 | `POST /v1/jobs/{id}/send_back` | approver | `{note}` → `{job}` |
 | `POST /v1/jobs/{id}/reject` | approver | `{note?}` → `{job}`. Closes an open pull request. Dismisses a plan |
-| `POST /v1/jobs/{id}/requeue` | approver | `{}` → `{job}`, a new attempt. Also of checked work in `pr_open` whose latest look has `new_commits`, `conflicts` or `base_moved` |
+| `POST /v1/jobs/{id}/requeue` | approver | `{}` → `{job}`, a new attempt. Also of checked work in `pr_open` whose latest look has `new_commits`, `conflicts`, `behind` or `base_moved` |
 | `POST /v1/jobs/{id}/cancel` | approver | `{note?}` → `{job}` |
 | `POST /v1/fixes` | approver | `{job_ids}` → `201 {jobs, handed, left_out}`, or `200` when there was nothing to hand over |
 

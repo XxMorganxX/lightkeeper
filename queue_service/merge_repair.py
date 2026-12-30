@@ -48,7 +48,7 @@ def _had_a_session(db: Any, job: Any, reason: str) -> bool:
 
 
 def _decide(service: Any, db: Any, job: Any) -> Optional[Dict[str, Any]]:
-    """`{"cause", "reason"}` when something is to be done, else None."""
+    """What is to be done, else None: `cause` and `reason`, and the `attempt` and `head_sha` it was decided on."""
     look = merge_watch.kept(db, job)
     if not look or job["fix_job"] or not _asked(db, job):
         return None
@@ -61,14 +61,20 @@ def _decide(service: Any, db: Any, job: Any) -> Optional[Dict[str, Any]]:
     stops = [one for one in look["stops"] if one["kind"] in wanted]
     if not stops:
         return None
-    cause = [one["kind"] for one in stops]
+    decided = {"cause": [one["kind"] for one in stops], "attempt": job["attempt"], "head_sha": job["head_sha"]}
     if job["graph_version"]:
         # What was approved is not what the task says now: a new start needs a new press.
-        return None if graph.changed(db, job) else {"cause": cause, "reason": " ".join(one["text"] for one in stops)}
+        return None if graph.changed(db, job) else dict(decided, reason=" ".join(one["text"] for one in stops))
     problem, reason = fixes.not_fixable(db, job)
     if problem is not None or _had_a_session(db, job, reason):
         return None
-    return {"cause": cause, "reason": reason}
+    return dict(decided, reason=reason)
+
+
+def still_holds(service: Any, db: Any, job: Any, decided: Dict[str, Any]) -> bool:
+    """Asked again in the transaction that acts: the owner may have done something since the decision."""
+    return (job["status"] == PR_OPEN and (job["attempt"], job["head_sha"]) == (decided["attempt"], decided["head_sha"])
+            and _decide(service, db, job) is not None)
 
 
 def after_look(service: Any, job_id: str) -> Optional[str]:
@@ -76,7 +82,7 @@ def after_look(service: Any, job_id: str) -> Optional[str]:
     if not service.config["fixes"]["automatic"]:
         return None
     said = service.config["fixes"]["automatic_said"]
-    # One at a time, so that what was decided still holds when it is done.
+    # One at a time. What the owner does meanwhile is seen by `still_holds`, where it is acted on.
     with service.repairing:
         with service.store.reading() as db:
             job = service._load(db, job_id)

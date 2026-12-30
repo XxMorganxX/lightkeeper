@@ -62,6 +62,7 @@ class PullRequestLook:
     conflicts: Optional[bool] = False  # None while GitHub is still working it out
     blocked: bool = False  # the branch's rules do not allow the merge now
     draft: bool = False
+    behind: bool = False  # GitHub says the branch has to be brought up to date before it may merge
     changes_requested: bool = False  # by a review the branch's rules require
     review_required: bool = False
     reviewers: Tuple[str, ...] = ()  # the repo's own people who ask for changes
@@ -264,6 +265,7 @@ class GhPullRequestHost(PullRequestHost):
                 pull_request=state,
                 conflicts={"CONFLICTING": True, "MERGEABLE": False}.get(data["mergeable"]),
                 blocked=data["mergeStateStatus"] == "BLOCKED", draft=data["isDraft"] is True,
+                behind=data["mergeStateStatus"] == "BEHIND",
                 changes_requested=data["reviewDecision"] == "CHANGES_REQUESTED",
                 review_required=data["reviewDecision"] == "REVIEW_REQUIRED",
                 reviewers=tuple(_asking_for_changes(data["latestReviews"])),

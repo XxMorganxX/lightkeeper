@@ -32,15 +32,15 @@ CREATE TABLE IF NOT EXISTS pull_request_looks (
 Stop = Dict[str, Any]
 
 # In the order they are dealt with: the first one a job has is the one its row speaks of.
-KINDS = ("closed", "new_commits", "conflicts", "other_base", "base_moved", "changes_requested", "checks_failed",
+KINDS = ("closed", "new_commits", "conflicts", "other_base", "behind", "base_moved", "changes_requested", "checks_failed",
          "checks_missing", "review_required", "draft", "refused", "checks_pending")
 # A session can put these right on the job's own branch.
-FIXABLE = frozenset(("conflicts", "other_base", "changes_requested", "checks_failed"))
+FIXABLE = frozenset(("conflicts", "other_base", "behind", "changes_requested", "checks_failed"))
 # A checked run starts over for these: its result is bound to the commit it was verified on.
-RUN_AGAIN = frozenset(("new_commits", "conflicts", "base_moved"))
+RUN_AGAIN = frozenset(("new_commits", "conflicts", "behind", "base_moved"))
 # What GitHub itself would refuse for, which Merge says before it calls. `checks_pending` is left to the merge, which
 # has its own words for checks that are still running.
-_OF_GITHUB = frozenset(("conflicts", "changes_requested", "checks_failed", "checks_missing", "review_required", "draft",
+_OF_GITHUB = frozenset(("conflicts", "behind", "changes_requested", "checks_failed", "checks_missing", "review_required", "draft",
                         "refused"))
 # After these a pull request may look different, so the next look is soon.
 NEWS = frozenset(("job.delivered", "job.merged", "job.fix_ended"))
@@ -80,6 +80,8 @@ def _of_github(service: Any, job: Any, look: PullRequestLook, ask: Asked) -> Lis
     found = []
     if look.conflicts:
         found.append(_stop(service, "conflicts", base=base))
+    if look.behind:
+        found.append(_stop(service, "behind", base=base))
     if look.changes_requested:
         found.append(_stop(service, "changes_requested", names=_named(service, look.reviewers) or "A reviewer"))
     if look.review_required:

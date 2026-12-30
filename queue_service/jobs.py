@@ -2705,10 +2705,12 @@ class JobService:
             if abandoned["status"] not in REQUEUEABLE_STATUSES and not stalled_or_stopped:
                 raise ServiceError(409, "wrong_state", {"status": abandoned["status"],
                                                         "expected": " or ".join(REQUEUEABLE_STATUSES + ("stalled",))})
+            if repair and not merge_repair.still_holds(self, connection, abandoned, repair):
+                raise ServiceError(409, "wrong_state", {"status": abandoned["status"], "expected": PR_OPEN})
             if abandoned["status"] == RUNNING:
                 final_reports.seal(connection, abandoned, now, "interrupted", "Requeued after loss of worker")
             self._require_revivable(connection, abandoned)
-            said = dict(repair, automatic=True) if repair else {}
+            said = {"automatic": True, "cause": repair["cause"], "reason": repair["reason"]} if repair else {}
             job = self._new_attempt(connection, caller, abandoned, now, stalled=stalled,
                                     summary_key="job.requeued.merge" if repair else None, **said)
         self._close_pull_request(caller, abandoned, "requeued", None, new_attempt=job["attempt"])
