@@ -585,7 +585,7 @@ dl.decision-summary {
   .sidebar { gap: 6px 10px; }
   .sidebar .nav { flex-basis: 100%; }
   .sidebar .nav a { gap: 5px; }
-  #nav-toggle[aria-expanded=false] ~ .nav a:is(#nav-lake, #nav-activity, #nav-terminals, #nav-trash):not([aria-current]),
+  #nav-toggle[aria-expanded=false] ~ .nav a:is(#nav-lake, #nav-activity, #nav-trash):not([aria-current]),
   #nav-toggle[aria-expanded=false] ~ .side-group,
   #nav-toggle[aria-expanded=false] ~ .side-foot .side-buttons { display: none; }
   .sidebar .side-foot { flex-basis: 100%; padding-left: 8px; }
