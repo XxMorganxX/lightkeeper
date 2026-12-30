@@ -181,7 +181,8 @@ class TaskLakeRuns:
         if run["stage"] == SORT:
             # Nothing in the dump may close the block it sits in.
             text = run["dump"]["text"].replace("</brain_dump>", "")
-            return holder, order.format(repos=repos, title=json.dumps(run["dump"]["title"], ensure_ascii=False), text=text), []
+            decided = self._listed([words["decided"].format(**idea) for idea in run["dump"].get("decided", [])])
+            return holder, order.format(repos=repos, decided=decided, title=json.dumps(run["dump"]["title"], ensure_ascii=False), text=text), []
         idea = run["idea"]
         given = {"title": idea["title"], "ask": idea["ask"], "repos": repos,
                  "said": self._listed(["> " + _one_line(quote) for quote in idea["said"]]),

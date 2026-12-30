@@ -39,6 +39,25 @@ CREATE TRIGGER IF NOT EXISTS task_lake_dumps_refuse_delete BEFORE DELETE ON task
 BEGIN
     SELECT RAISE(ABORT, 'a brain dump is kept as it came');
 END;
+-- What was said later in the same conversation, in order. The text of a dump is its own and then these.
+CREATE TABLE IF NOT EXISTS task_lake_additions (
+    n INTEGER PRIMARY KEY AUTOINCREMENT,
+    dump_n INTEGER NOT NULL REFERENCES task_lake_dumps(n),
+    text TEXT NOT NULL,
+    sha256 TEXT NOT NULL,
+    channel TEXT NOT NULL,
+    saved_by TEXT NOT NULL,
+    saved_at REAL NOT NULL
+);
+CREATE INDEX IF NOT EXISTS task_lake_additions_by_dump ON task_lake_additions (dump_n, n);
+CREATE TRIGGER IF NOT EXISTS task_lake_additions_refuse_update BEFORE UPDATE ON task_lake_additions
+BEGIN
+    SELECT RAISE(ABORT, 'a brain dump is kept as it came');
+END;
+CREATE TRIGGER IF NOT EXISTS task_lake_additions_refuse_delete BEFORE DELETE ON task_lake_additions
+BEGIN
+    SELECT RAISE(ABORT, 'a brain dump is kept as it came');
+END;
 -- The dumps that are deleted now. A row is all that deleting is: the words stay, and restoring takes the row away.
 CREATE TABLE IF NOT EXISTS task_lake_deleted (
     dump_n INTEGER PRIMARY KEY REFERENCES task_lake_dumps(n),
@@ -115,6 +134,24 @@ def idea_ref(n: int) -> str:
     return "%s:VI-%d" % (REF_PREFIX, n)
 
 
+def full_text(connection, dump):
+    """Everything that was said in it: the words it was saved with, then those that were added."""
+    added = connection.execute("SELECT text FROM task_lake_additions WHERE dump_n = ? ORDER BY n", (dump["n"],))
+    return "\n\n".join([dump["text"]] + [row["text"] for row in added])
+
+
+def last_saved_at(connection, dump):
+    added = connection.execute("SELECT MAX(saved_at) FROM task_lake_additions WHERE dump_n = ?", (dump["n"],)).fetchone()[0]
+    return added or dump["saved_at"]
+
+
+def saves_since(connection, since, saved_by=None):
+    """How often something was saved, as a dump or as more of one."""
+    return sum(connection.execute("SELECT COUNT(*) FROM " + table + " WHERE saved_at > ? AND (? IS NULL OR saved_by = ?)",
+                                  (since, saved_by, saved_by)).fetchone()[0]
+               for table in ("task_lake_dumps", "task_lake_additions"))
+
+
 def is_deleted(connection, dump_n):
     return connection.execute("SELECT 1 FROM task_lake_deleted WHERE dump_n = ?", (dump_n,)).fetchone() is not None
 
@@ -175,8 +212,7 @@ def restore(connection, ref, was, now):
 
 
 def sent_by(connection, source, since):
-    return connection.execute("SELECT COUNT(*) FROM task_lake_dumps WHERE saved_by = ? AND saved_at > ?",
-                              ("source:" + source, since)).fetchone()[0]
+    return saves_since(connection, since, "source:" + source)
 
 
 def failures(connection):

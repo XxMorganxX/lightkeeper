@@ -882,7 +882,7 @@ rows the worker must hold the job or run. What each role is for is in [API keys]
 
 | Call | Role | Body, answer |
 |---|---|---|
-| `POST /v1/task_lake` | sender, source:dumps | `{title, text}` → `201 {dump, duplicate}`, `200` for a text it already has |
+| `POST /v1/task_lake` | sender, source:dumps | `{title, text, channel?, continues?}` → `201 {dump, duplicate}`, `200` for a text it already has. `continues: "BD-7"` adds the text to that one, which this key saved |
 | `GET /v1/task_lake/mine` | sender, source:dumps | `{dumps}`: the last ones this key saved, and how far each is |
 | `POST /v1/task_lake/{n}/delete` | approver, sender, source:dumps | `{}` → `{deleted: {ref, title}}`. A sender or a source: only what it saved, else `404`. Again: the same answer |
 | `POST /v1/task_lake/{n}/restore` | approver | `{}` → `{dump}` |
@@ -1395,8 +1395,14 @@ have been, or reject it with one of eight reasons. A dump whose key was limited 
 never lead to work in others.
 
 Nothing here starts code without your press. Triage can never release such a job. The job says where it
-came from, and so does its pull request, but the words of the dump stay in Lightkeeper. At most 40 dumps
+came from, and so does its pull request, but the words of the dump stay in Lightkeeper. At most 40 saves
 and 60 sessions a day.
+
+**One conversation is one brain dump.** A program that saves again in the same conversation names the dump
+it `continues`. The words are added at its end, and all of it is sorted again. Ideas you had not decided on are replaced by
+what the whole text says; what you decided stays, and so do the first steps of a proposal you approved. One dump may
+still hold several ideas. The parts of one outcome are one idea, and two are separate only when you would want either
+without the other.
 
 **Deleting a brain dump** takes it off every list, with the ideas in it that you have not decided on. A
 session at work on it is stopped, and no other starts. What you decided stays, and so do the jobs you
@@ -1405,7 +1411,8 @@ same page, holds the last 100, and there you can restore one as it was. Only you
 
 | Decision | Why |
 |---|---|
-| The dump is kept as it came. | Everything made from it can be held against it. |
+| The dump is kept as it came. Later words are added, never written over. | Everything made from it can be held against it. |
+| A dump that goes on is sorted again as a whole. | Sorted alone, each part of one thought would become an idea of its own. |
 | Deleting hides a dump and erases nothing. | A program may delete too, and may get the wrong one. Jobs and the trace still point at it. |
 | Ideas are quoted. | A task you never said is the worst thing this could make. |
 | A reason is asked for with each no. | "Misheard" and "not worth it" call for different repairs. |

@@ -134,6 +134,111 @@ class SavingTests(TaskLakeTestCase):
                     connection.execute(statement)
 
 
+class ContinuingTests(TaskLakeTestCase):
+    """One conversation is one dump, however often it was saved."""
+    MORE = "And that age should be in days, not hours, when it is shown."
+
+    def more(self, text=MORE, continues="BD-1", token=None, expect=201):
+        return self.call("POST", ROOT, token or self.notes_app,
+                         {"title": "More of it", "text": text, "channel": "voice", "continues": continues}, expect)
+
+    def test_more_words_join_the_dump_and_all_of_it_is_sorted_again(self):
+        self.sort()
+        answer = self.more()
+        self.assertEqual((answer["dump"]["ref"], answer["dump"]["title"], answer["dump"]["state"], answer["dump"]["ideas"]),
+                         ("BD-1", "Morning walk", "saved", []))
+        run = self.claim()
+        self.assertEqual((run["stage"], run["dump"]["text"]), ("sort", TEXT + "\n\n" + self.MORE))
+        made = self.finish(run, {"summary": "One.", "ideas": [sorted_idea(said=["age should be in days, not hours"])]})["made"]
+        self.assertEqual((made, list(self.ideas())), (["VI-2"], ["VI-2"]))
+        [dump] = self.call("GET", ROOT, self.reader)["dumps"]
+        self.assertEqual(dump["text"], TEXT + "\n\n" + self.MORE)
+        self.assertEqual(self.kinds().count("task_lake.continued"), 1)
+
+    def test_it_says_when_something_was_last_added(self):
+        first = self.save()["dump"]
+        self.fixture.clock.advance(60)
+        more = self.more()["dump"]
+        self.assertEqual((first["last_saved_at"], more["saved_at"], more["last_saved_at"]),
+                         (first["saved_at"], first["saved_at"], first["saved_at"] + 60))
+
+    def test_a_replaced_idea_can_no_longer_be_decided_on(self):
+        run = self.ready_change()["result_run"]
+        self.more()
+        self.call("POST", ROOT + "/ideas/1/approve", self.approver, {"result_run": run}, 409)
+        self.press("reject", body={"reason": "not_now"}, expect=409)
+
+    def test_what_was_decided_stays_and_the_sorter_is_told(self):
+        self.ready_change()
+        job = self.press("approve")["job"]
+        self.more()
+        self.assertEqual(self.ideas()["VI-1"]["job_id"], job["id"])
+        run = self.claim()
+        self.assertEqual([(one["title"], one["state"]) for one in run["dump"]["decided"]], [(sorted_idea()["title"], "approved")])
+        answer = self.finish(run, {"summary": "Same.", "ideas": [sorted_idea()]})
+        self.assertEqual((answer["made"], len(answer["refused"])), ([], 1))
+
+    def test_the_first_steps_of_an_approved_proposal_go_on(self):
+        self.sort(sorted_idea(title="One login", kind="proposal", repo=None, said=["maybe one login for both apps"]))
+        self.finish(self.claim(), surveyed())
+        self.press("approve")
+        step = self.claim()
+        self.more()
+        self.finish(step, researched())
+        self.assertEqual(self.ideas()["VI-2"]["state"], "ready")
+
+    def test_a_run_on_the_shorter_text_is_stopped(self):
+        self.save()
+        early = self.claim()
+        self.more()
+        self.finish(early, {"summary": "Late.", "ideas": [sorted_idea()]}, expect=409)
+        again = self.claim()
+        self.assertIn(self.MORE, again["dump"]["text"])
+        self.finish(again, {"summary": "One.", "ideas": [sorted_idea()]})
+        look = self.claim()
+        self.more("One more thing about that list of tasks.")
+        self.finish(look, researched(), expect=409)
+        self.assertNotIn("task_lake.run_failed", self.kinds())
+
+    def test_the_same_words_again_change_nothing(self):
+        self.sort()
+        self.assertTrue(self.more(TEXT, expect=200)["duplicate"])
+        self.more()
+        self.assertTrue(self.more(expect=200)["duplicate"])
+        self.assertTrue(self.save(self.MORE, expect=200)["duplicate"])
+        self.assertEqual(self.kinds().count("task_lake.continued"), 1)
+
+    def test_only_a_dump_of_ones_own_that_is_there_can_go_on(self):
+        self.save()
+        self.more(token=self.sender, expect=404)
+        self.more(continues="BD-9", expect=404)
+        for bad in ("7", "VI-1", 1, ""):
+            self.more(continues=bad, expect=400)
+        self.call("POST", ROOT + "/1/delete", self.approver, {})
+        self.more(expect=409)
+
+    def test_a_key_for_some_repos_adds_no_words_to_a_dump_for_any(self):
+        self.save()
+        limited = self.fixture.keys.create("notes-app-2", "source", source="notes-app", can=["dumps"], repos=[REPO])
+        self.more(token=limited, expect=409)
+
+    def test_the_whole_has_the_same_limits_as_one(self):
+        self.fixture.config["task_lake"]["limits"]["text_max"] = len(TEXT) + 10
+        self.save()
+        self.more(expect=409)
+        self.fixture.config["task_lake"]["dumps_daily_max"] = 2
+        self.more("Short.")
+        self.more("Again.", expect=409)
+
+    def test_added_words_are_kept_as_they_came(self):
+        self.save()
+        self.more()
+        with self.fixture.store.transaction() as connection:
+            for statement in ("UPDATE task_lake_additions SET text = 'x'", "DELETE FROM task_lake_additions"):
+                with self.assertRaises(sqlite3.IntegrityError):
+                    connection.execute(statement)
+
+
 class DeletingTests(TaskLakeTestCase):
     def delete(self, n=1, token=None, expect=200):
         return self.call("POST", ROOT + "/%d/delete" % n, token or self.approver, {}, expect)

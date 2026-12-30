@@ -17,7 +17,8 @@ from typing import Any, Dict, List, Optional, Tuple
 
 from queue_service import links, places, validation
 from queue_service.body_checks import BodyChecks
-from queue_service.task_lake.schema import NOT_DELETED, RUN_ID, dump_ref, idea_ref, is_deleted, origin
+from queue_service.task_lake.schema import (NOT_DELETED, REF, REF_PREFIX, RUN_ID, dump_ref, full_text, idea_ref, is_deleted,
+                                             last_saved_at, origin, saves_since)
 from queue_service.errors import ServiceError, render_template
 from queue_service.jobs import QUEUED, JobService
 from queue_service.premise import from_evidence
@@ -33,6 +34,7 @@ VOICE, TYPED = "voice", "typed"
 SAVED, SORTING, SORTED, FAILED = "saved", "sorting", "sorted", "failed"
 WAITING, LOOKING, READY, SET_ASIDE, NEEDS_REPO, KEPT = "waiting", "looking", "ready", "set_aside", "needs_repo", "kept"
 APPROVED, REJECTED = "approved", "rejected"
+REPLACED = "replaced"  # its dump went on, so it was sorted again: on no list, and nothing can be done with it
 UNDECIDED = (WAITING, READY, SET_ASIDE, NEEDS_REPO, KEPT, FAILED)
 DECIDED = (APPROVED, REJECTED)
 RUNNING, DONE = "running", "done"
@@ -145,38 +147,86 @@ class TaskLake(BodyChecks):
     def save(self, caller: Caller, body: Any) -> Dict[str, Any]:
         body = dict(body) if isinstance(body, dict) else body
         channel = (body.pop("channel", None) if isinstance(body, dict) else None) or TYPED
-        given = self._only(body, ("title", "text"), "body")
+        given = self._only(body, ("title", "text", "continues"), "body")
         if channel not in (VOICE, TYPED):
             raise self.jobs._bad("channel", "one_of", values=", ".join((VOICE, TYPED)))
         self._line(given["title"], "title", self.limits["dump_title_max"])
         self._text(given["text"], "text", self.limits["text_max"])
+        continued = None if given["continues"] is None else self._dump_number(given["continues"])
         digest = hashlib.sha256(given["text"].strip().encode("utf-8")).hexdigest()
         now = self.jobs.clock()
         with self.store.transaction() as connection:
-            existing = connection.execute("SELECT * FROM task_lake_dumps WHERE saved_by = ? AND sha256 = ? AND n " + NOT_DELETED,
-                                          (caller.holder, digest)).fetchone()
-            if existing is not None:
+            existing = self._with_words(connection, caller, digest)
+            if existing is not None and continued in (None, existing["n"]):
                 return {"dump": self._shown_to_saver(connection, existing), "duplicate": True}
             limit = self.settings["dumps_daily_max"]
-            if connection.execute("SELECT COUNT(*) FROM task_lake_dumps WHERE saved_at > ?",
-                                  (now - DAY,)).fetchone()[0] >= limit:
+            if saves_since(connection, now - DAY) >= limit:
                 raise ServiceError(409, "dump_cap_reached", {"limit": limit})
+            if continued is not None:
+                return self._continue(connection, caller, continued, given["text"], digest, channel, now)
             n = connection.execute(
                 "INSERT INTO task_lake_dumps (title, text, sha256, channel, saved_by, saved_at, state, repos)"
                 " VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
                 (given["title"].strip(), given["text"], digest, channel, caller.holder, now, SAVED,
-                 None if caller.repos is None else json.dumps(sorted(caller.repos)))).lastrowid
+                 self._repos_of(caller))).lastrowid
             require_day_room(connection, caller, now)
             self._record(connection, caller, "saved", dump_ref(n), now,
                          {"channel": channel, "sha256": digest, "characters": len(given["text"])},
                          channel=channel, title=given["title"].strip())
             return {"dump": self._shown_to_saver(connection, self._dump(connection, n)), "duplicate": False}
 
+    def _dump_number(self, ref: Any) -> int:
+        match = REF.match("%s:%s" % (REF_PREFIX, ref)) if isinstance(ref, str) else None
+        if match is None or match.group(1) != "BD":
+            raise self.jobs._bad("continues", "dump_ref")
+        return int(match.group(2))
+
+    @staticmethod
+    def _with_words(connection: sqlite3.Connection, caller: Caller, digest: str) -> Optional[sqlite3.Row]:
+        """The caller's dump that holds these words already, as its first ones or as added ones."""
+        return connection.execute(
+            "SELECT * FROM task_lake_dumps WHERE saved_by = ? AND n " + NOT_DELETED + " AND (sha256 = ? OR n IN"
+            " (SELECT dump_n FROM task_lake_additions WHERE sha256 = ?)) ORDER BY n DESC LIMIT 1",
+            (caller.holder, digest, digest)).fetchone()
+
+    def _continue(self, connection: sqlite3.Connection, caller: Caller, number: int, text: str, digest: str, channel: str,
+                  now: float) -> Dict[str, Any]:
+        """More of the same conversation. All of it is sorted again, because what came later may change what the first
+        words meant. What the owner decided stays, with the first steps of an approved proposal; the rest is replaced."""
+        dump = self._any_dump(connection, number)
+        if dump["saved_by"] != caller.holder:
+            raise ServiceError(404, "dump_not_found")
+        self._require_kept(connection, number)
+        if dump["repos"] != self._repos_of(caller):  # its words would lead where this key may not
+            raise ServiceError(409, "dump_other_repos")
+        if len(full_text(connection, dump)) + len(text) > self.limits["text_max"]:
+            raise ServiceError(409, "dump_too_long", {"limit": self.limits["text_max"]})
+        stale = [row["n"] for row in connection.execute(
+            "SELECT n FROM task_lake_ideas WHERE dump_n = ? AND parent_n IS NULL AND state NOT IN (?, ?, ?)",
+            (number, REPLACED) + DECIDED)]
+        stopped = self._stop_runs(connection, number, now, self.settings["continued_note"], [None] + stale)
+        for idea_n in stale:
+            self._change_idea(connection, idea_n, now, state=REPLACED)
+        connection.execute("INSERT INTO task_lake_additions (dump_n, text, sha256, channel, saved_by, saved_at)"
+                           " VALUES (?, ?, ?, ?, ?, ?)", (number, text, digest, channel, caller.holder, now))
+        connection.execute("UPDATE task_lake_dumps SET state = ?, tries = 0, note = NULL, summary = NULL WHERE n = ?",
+                           (SAVED, number))
+        require_day_room(connection, caller, now)
+        self._record(connection, caller, "continued", dump_ref(number), now,
+                     {"channel": channel, "sha256": digest, "characters": len(text), "stopped_runs": stopped,
+                      "replaced": ["VI-%d" % idea_n for idea_n in stale]}, title=dump["title"])
+        return {"dump": self._shown_to_saver(connection, self._dump(connection, number)), "duplicate": False}
+
+    @staticmethod
+    def _repos_of(caller: Caller) -> Optional[str]:
+        return None if caller.repos is None else json.dumps(sorted(caller.repos))
+
     def _shown_to_saver(self, connection: sqlite3.Connection, dump: sqlite3.Row) -> Dict[str, Any]:
         """What the caller that saved it may read back: titles and states, no text and no findings."""
         ideas = connection.execute("SELECT i.*, j.status AS job_status FROM task_lake_ideas i LEFT JOIN jobs j"
-                                   " ON j.id = i.job_id WHERE i.dump_n = ? ORDER BY i.n", (dump["n"],))
+                                   " ON j.id = i.job_id WHERE i.dump_n = ? AND i.state <> ? ORDER BY i.n", (dump["n"], REPLACED))
         return {"ref": "BD-%d" % dump["n"], "title": dump["title"], "state": dump["state"], "saved_at": dump["saved_at"],
+                "last_saved_at": last_saved_at(connection, dump),
                 "ideas": [{"ref": "VI-%d" % idea["n"], "title": idea["title"], "kind": idea["kind"],
                            "state": idea["state"], "job_status": idea["job_status"]} for idea in ideas]}
 
@@ -199,18 +249,21 @@ class TaskLake(BodyChecks):
             answer = {"deleted": {"ref": "BD-%d" % dump["n"], "title": dump["title"]}}
             if is_deleted(connection, dump["n"]):
                 return answer
-            stopped = self._stop_runs(connection, dump["n"], now)
+            stopped = self._stop_runs(connection, dump["n"], now, self.settings["deleted_note"])
             connection.execute("INSERT INTO task_lake_deleted (dump_n, deleted_at, deleted_by) VALUES (?, ?, ?)",
                                (dump["n"], now, caller.holder))
             self._record(connection, caller, "deleted", dump_ref(dump["n"]), now,
                          {"title": dump["title"], "stopped_runs": stopped}, title=dump["title"])
             return answer
 
-    def _stop_runs(self, connection: sqlite3.Connection, dump_n: int, now: float) -> List[str]:
-        """Ends what is under way for it. That was no failed try, so a restored one has as many left as before."""
+    def _stop_runs(self, connection: sqlite3.Connection, dump_n: int, now: float, note: str,
+                   ideas: Optional[List[Optional[int]]] = None) -> List[str]:
+        """Ends what is under way for it, or only for these ideas, where None is the sorting. That was no
+        failed try, so a restored one has as many left as before."""
         runs = connection.execute("SELECT * FROM task_lake_runs WHERE dump_n = ? AND state = ?", (dump_n, RUNNING)).fetchall()
+        runs = [run for run in runs if ideas is None or run["idea_n"] in ideas]
         for run in runs:
-            self._end_run(connection, run, FAILED, now, note=self.settings["deleted_note"])
+            self._end_run(connection, run, FAILED, now, note=note)
             if run["idea_n"]:
                 connection.execute("UPDATE task_lake_ideas SET state = ?, tries = tries - 1, changed_at = ?"
                                    " WHERE n = ? AND state = ?", (WAITING, now, run["idea_n"], LOOKING))
@@ -296,7 +349,8 @@ class TaskLake(BodyChecks):
             if idea is None:
                 connection.execute("UPDATE task_lake_dumps SET state = ?, tries = tries + 1 WHERE n = ?",
                                    (SORTING, dump["n"]))
-                run["dump"]["text"] = dump["text"]
+                run["dump"]["text"] = full_text(connection, dump)
+                run["dump"]["decided"] = self._decided_in(connection, dump["n"])
                 subject = dump_ref(dump["n"])
             else:
                 self._change_idea(connection, idea["n"], now, state=LOOKING, tries=idea["tries"] + 1, note=None)
@@ -308,6 +362,13 @@ class TaskLake(BodyChecks):
             self._record(connection, caller, "run_started", subject, now,
                          {"run_id": run_id, "stage": stage, "model": run["model"]}, on_machine=machine)
             return {"run": run}
+
+    @staticmethod
+    def _decided_in(connection: sqlite3.Connection, dump_n: int) -> List[Dict[str, str]]:
+        """What the owner decided on before the dump went on: the sorter must not find it a second time."""
+        rows = connection.execute("SELECT title, state FROM task_lake_ideas WHERE dump_n = ? AND state IN (?, ?) ORDER BY n",
+                                  (dump_n,) + DECIDED)
+        return [{"title": row["title"], "state": row["state"]} for row in rows]
 
     def _known(self, connection: sqlite3.Connection, repo: Optional[str], now: float) -> List[Dict[str, str]]:
         """What was asked for in this repo lately, so research can say an idea is already on its way."""
@@ -411,7 +472,8 @@ class TaskLake(BodyChecks):
     def _keep_ideas(self, connection: sqlite3.Connection, caller: Caller, run: sqlite3.Row, answer: Dict[str, Any],
                     now: float) -> Tuple[List[str], List[Dict[str, str]]]:
         dump = self._dump(connection, run["dump_n"])
-        said, titles = words_of(dump["title"] + "\n" + dump["text"]), set()
+        said = words_of(dump["title"] + "\n" + full_text(connection, dump))
+        titles = {words_of(idea["title"]) for idea in self._decided_in(connection, dump["n"])}
         made, refused = [], []
         for idea in answer["ideas"]:
             quotes = [quote for quote in idea["said"] if words_of(quote) in said
@@ -720,8 +782,8 @@ class TaskLake(BodyChecks):
             held = self._held_repos(connection)
             marks = ",".join("?" for _ in DECIDED)
             base = "SELECT i.*, d.channel FROM task_lake_ideas i JOIN task_lake_dumps d ON d.n = i.dump_n WHERE i.state "
-            open_ideas = connection.execute(base + "NOT IN (%s) AND i.dump_n " % marks + NOT_DELETED + " ORDER BY i.n DESC",
-                                            DECIDED).fetchall()
+            open_ideas = connection.execute(base + "NOT IN (?, %s) AND i.dump_n " % marks + NOT_DELETED + " ORDER BY i.n DESC",
+                                            (REPLACED,) + DECIDED).fetchall()
             decided = connection.execute(base + "IN (%s) ORDER BY i.decided_at DESC, i.n DESC LIMIT ?" % marks,
                                          DECIDED + (self.settings["ideas_decided_shown"],)).fetchall()
             dumps = connection.execute("SELECT * FROM task_lake_dumps WHERE n " + NOT_DELETED + " ORDER BY n DESC LIMIT ?",
@@ -731,11 +793,13 @@ class TaskLake(BodyChecks):
                                          " LIMIT ?", (self.settings["deleted_shown"],)).fetchall()
             runs = connection.execute("SELECT * FROM task_lake_runs ORDER BY started_at DESC, rowid DESC LIMIT ?",
                                       (self.settings["runs_shown"],)).fetchall()
-            return {"dumps": [dict({key: dump[key] for key in ("n", "title", "text", "channel", "saved_by", "saved_at",
-                                                               "state", "note", "summary")}, ref="BD-%d" % dump["n"])
+            return {"dumps": [dict({key: dump[key] for key in ("n", "title", "channel", "saved_by", "saved_at",
+                                                               "state", "note", "summary")}, ref="BD-%d" % dump["n"],
+                                   text=full_text(connection, dump))
                               for dump in dumps],
-                    "deleted": [dict({key: dump[key] for key in ("n", "title", "text", "channel", "saved_by", "saved_at",
-                                                                 "deleted_at", "deleted_by")}, ref="BD-%d" % dump["n"])
+                    "deleted": [dict({key: dump[key] for key in ("n", "title", "channel", "saved_by", "saved_at",
+                                                                 "deleted_at", "deleted_by")}, ref="BD-%d" % dump["n"],
+                                     text=full_text(connection, dump))
                                 for dump in deleted],
                     "ideas": [self._idea_dict(connection, idea, held) for idea in open_ideas + decided],
                     "runs": [self._run_dict(run) for run in runs], "reasons": self.settings["reasons"],

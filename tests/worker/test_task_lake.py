@@ -87,6 +87,11 @@ class TaskLakeRunTests(ScoutTestCase):
         self.assertTrue(self.service.dump_transcripts)
         self.assertEqual([p.name for p in (self.root / "worktrees").iterdir() if p.name.startswith("task-lake-")], [])
 
+    def test_sorting_again_is_told_what_was_decided(self):
+        dump = {"ref": "BD-1", "title": "Walk", "text": "Hello.", "decided": [{"title": "Show ages", "state": "approved"}]}
+        self.run_stage("sort", {"summary": "s", "ideas": []}, dump=dump)
+        self.assertIn("- Show ages (approved)", self.seen()["stdin"])
+
     def test_a_session_may_only_read(self):
         self.clone("app")
         self.run_stage("research", research_answer())

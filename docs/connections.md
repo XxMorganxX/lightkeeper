@@ -338,7 +338,7 @@ lightkeeper keys revoke home-tasks    # ends it at once
 | New tasks and brain dumps of one source in 24 hours | 1,000, or what you gave the key with `--tasks-per-day`. A task that changes is not new |
 | Calls of one source in a minute | 120 |
 | Sources | 50 |
-| Brain dumps in 24 hours | 40, of 100,000 characters |
+| Brain dumps in 24 hours | 40, of 100,000 characters. Adding to one counts too |
 
 If `source_too_busy` surprises you, a clock or a counter is in one of your texts.
 
@@ -348,8 +348,14 @@ If `source_too_busy` surprises you, a clock or a counter is in one of your texts
 sorts it into ideas and looks into each. Nothing is started before you approve an idea.
 
 `POST /v1/task_lake` with `{"title": "After the meeting", "text": "..."}` answers `201 {"dump": {...},
-"duplicate": false}`, or `200` with `duplicate: true` for a text it already has. `GET /v1/task_lake/mine`
-lists the last ones this key saved, and how far each is. `POST /v1/task_lake/7/delete` with `{}` deletes
+"duplicate": false}`, or `200` with `duplicate: true` for a text it already has.
+
+One conversation is one brain dump. When your program saves more of the same one, send only the new words, with
+`"continues": "BD-7"`, the `ref` of the first answer. They are added to it, its title stays, and all of it is sorted again;
+ideas that you decided on stay. It must be one this source saved, with a key for the same repositories.
+
+`GET /v1/task_lake/mine`
+lists the last ones this key saved, how far each is, and in `last_saved_at` when words were last added. `POST /v1/task_lake/7/delete` with `{}` deletes
 `BD-7`, if this source saved it, with the ideas in it that you have not decided on. Again: the same answer.
 Only you can restore it, on the page.
 [send_a_brain_dump.py](../examples/send_a_brain_dump.py) does this.
