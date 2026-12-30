@@ -1808,7 +1808,8 @@ class JobService:
                 raise ServiceError(409, "expired_lease")
             if job["graph_version"]:
                 a = graph.assignment(db, job)
-                graph.require(seq == a["seq"] and a["node"] not in graph.TERMINALS
+                graph.require((seq == a["seq"] or a["node"] == "finalize" and seq == a["seq"] + graph.BASE_SEQ)
+                              and a["node"] not in graph.TERMINALS
                               and validation.is_session_id(body.get("session_id")), "stale_assignment")
             elif seq != 0 or body.get("session_id") != job["session_id"]:
                 raise ServiceError(409, "session_mismatch")

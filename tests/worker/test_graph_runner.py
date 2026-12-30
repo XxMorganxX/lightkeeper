@@ -4,6 +4,7 @@ import time
 from unittest.mock import patch
 
 from tests.worker.helpers import push_from_seed
+from worker.service_client import ServiceError
 from tests.worker import fake_claude
 from tests.worker.test_loop import JOB, LoopTestCase
 
@@ -23,7 +24,7 @@ SUCCESS_2 = [("understand", UNDERSTOOD), ("cross_check", HOLDS)] + BUILD
 SUCCESS_3 = SUCCESS_2[:-1] + [("finalize", FINAL), ("deliver", None)]
 
 
-def script(case, steps):
+def script(case, steps, on_base=None):
     results = []
     def assignment(job_id):
         seq = len(results) + 1
@@ -36,12 +37,16 @@ def script(case, steps):
         case.assertEqual(body["seq"], step["seq"])
         case.assertEqual(body["node"], step["node"])
         if "skipped" not in body:
-            case.assertEqual(case.service.answers[-1][1], step["seq"])
+            case.assertIn(step["seq"], [seq for _, seq, _ in case.service.answers])
         results.append(body)
         return assignment(job_id)
 
     original = case.worker.runner.run_turn
     def turn(request, stop):
+        from worker.run_folder import RunFolder
+        if RunFolder(request.run_dir).read_meta()["node"] == "baseline":
+            case.scenario(structured_output=on_base, by_node={})
+            return original(request, stop)
         node, output = steps[len(results)]
         case.scenario(commit=node == "implement", structured_output=output)
         return original(request, stop)
@@ -404,6 +409,34 @@ class FinalizeTests(LoopTestCase):
         self.worker.run_once()
         self.assertEqual(self.report()["outcome"], "ready", self.report())
         self.assertTrue(results[-1]["changed"])
+
+    def test_a_check_that_failed_is_run_again_in_a_copy_of_the_base_commit(self):
+        from queue_service import execution_graph
+        from worker import graph_runner
+        self.assertEqual(graph_runner.BASE_SEQ, execution_graph.BASE_SEQ)
+        failing = dict(FINAL, ci=[dict(file="ci.yml", name="tests", command="false", result="failed", why="broken")])
+        results = script(self, SUCCESS_2[:-1] + [("finalize", failing), ("deliver", None)],
+                         on_base=dict(checks=[dict(command="false", same=True, why="fails here too")]))
+        self.queue_job(graph_version=3)
+        self.worker.run_once()
+        self.assertEqual(self.report()["outcome"], "ready", self.report())
+        last, base = fake_claude.calls(self.bin)[-2:]
+        self.assertNotEqual(last["cwd"], base["cwd"])
+        self.assertIn('"command": "false"', base["stdin"])
+        said = results[-1]["baseline"]
+        self.assertEqual((said["changed"], said["checks"]), (False, [dict(command="false", same=True)]))
+        self.assertNotEqual(said["session_id"], results[-1]["session_id"])
+        self.assertIn(said["session_id"], [one["session_id"] for one in self.service.transcripts
+                                           if one.get("seq") == results[-1]["seq"] + graph_runner.BASE_SEQ])
+        self.assertAlmostEqual(results[-1]["cost_usd"], 0.24)
+        self.assertEqual(list(self.worktrees.glob("*-base-*")), [])
+
+    def test_no_second_session_when_nothing_failed(self):
+        results = script(self, SUCCESS_3)
+        self.queue_job(graph_version=3)
+        self.worker.run_once()
+        self.assertEqual(len(fake_claude.calls(self.bin)), 5)
+        self.assertNotIn("baseline", results[-1])
 
     def test_without_an_answer_it_is_given_up_and_the_verified_work_is_handed_in(self):
         results = script(self, SUCCESS_2[:-1] + [("finalize", None), ("deliver", None)])

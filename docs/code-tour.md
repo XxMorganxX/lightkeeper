@@ -97,7 +97,7 @@ A job that you write yourself skips this and the next step. `JobService.add_job`
 | `cross_check` | Read | Tries to disprove both |
 | `implement` | Work, in the copy | What it did, and what is left |
 | `verify` | Work, in another fresh copy of the commit | For each point: met, not met or not known |
-| `finalize` | Work, in one more fresh copy, whose edits are dropped | Which CI checks ran, what became of each open point, follow-ups, other tasks it resolves. `assess` in `finalize.py` holds it to the run |
+| `finalize` | Work, in one more fresh copy, whose edits are dropped | Which CI checks ran, what became of each open point, follow-ups, other tasks it resolves. `assess` in `finalize.py` holds it to the run. A check that failed is run again on the base commit by a second session (`on_base` in `graph_runner.py`) |
 
 - **Hands on:** `deliver`, which here means "ready to be read", or an ending without a result: `parked`,
   `partial` or `no_change`.

@@ -480,7 +480,13 @@ folder or words from your notes give no result, whatever was refused before.
   must be answered for. A check counts as passed only when the sealed transcript holds a successful run of
   exactly that command and the copy's tracked files were still the commit's. A check that needs a secret, a
   service or another system is `not_run`, with the reason, and is shown as such. A failed check sends the run
-  back to implement, within its three codings; after them it is `partial`. CI on GitHub runs only once you have
+  back to implement, within its three codings; after them it is `partial`.
+- **Already broken.** Before that, a second session runs each failed command on the base commit, in a copy of
+  its own and in the same sandbox. It is `failed_before` only when its sealed transcript shows exactly that
+  command failing there, it changed no tracked file, and it says nothing that fails on the new commit passes on
+  the base. Then it neither sends the run back nor holds anything up, the result says it was broken already,
+  and one follow-up proposes to fix it. When that cannot be shown, the check is `failed`. The second session
+  counts against the run's money and time. CI on GitHub runs only once you have
   accepted and a pull request is open, and merging waits for it as before.
 - **Open points.** The service collects what every step left open: the remaining work, blockers, follow-ups,
   risks and actions of each implement, the criteria the last verify did not find met, and missing evidence.

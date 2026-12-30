@@ -14,7 +14,7 @@ const RELATIONS = { same: 'may say the same thing', contradicts: 'may contradict
 // A job made from a learning that ended this way left nothing behind, so another may be made.
 const DEAD = ['failed', 'rejected', 'cancelled'];
 export const BELONGS_IN = { project_instructions: "The project's CLAUDE.md or AGENTS.md", global_instructions: 'Your global CLAUDE.md', lightkeeper: "Lightkeeper's prompts or settings", code: 'A test, a script or a comment', unsure: 'The agent is not sure' };
-const STEPS = { understand: 'Understanding a job', cross_check: 'Cross-checking a job', implement: 'Coding', verify: 'Verifying', finalize: 'The last checks', code: 'Coding', fix: 'Repairing a merge',
+const STEPS = { understand: 'Understanding a job', cross_check: 'Cross-checking a job', implement: 'Coding', verify: 'Verifying', finalize: 'The last checks', baseline: 'Checking the base commit', code: 'Coding', fix: 'Repairing a merge',
   research: 'Research', plan_challenge: 'Challenging a plan', check: 'Checking a plan', scout: 'A scout', chooser: 'Choosing what scouts propose', discussion: 'A discussion',
   task_lake_sort: 'Sorting a brain dump', task_lake_research: 'Looking into an idea', task_lake_survey: 'Looking into a proposal' };
 const VERBS = { new: [['Keep', 'keep'], ['Dismiss', 'dismiss']], kept: [['Dismiss', 'dismiss'], ['Back to new', 'reopen']], dismissed: [['Keep', 'keep'], ['Back to new', 'reopen']] };

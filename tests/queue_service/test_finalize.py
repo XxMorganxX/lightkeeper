@@ -31,7 +31,7 @@ class FinalizeCase(GraphCase):
                                  summary="ok"), HEAD)
 
     def account(self, ran=("python3 -m unittest",), ci=(CI,), ci_files=(".github/workflows/ci.yml",), gaps=None,
-                follow_ups=(), related=(), failed=False, changed=False, shown=None, idle=()):
+                follow_ups=(), related=(), failed=False, changed=False, shown=None, idle=(), base=None):
         """One finalize answer, with a transcript that shows the commands of `ran`."""
         step, sid = self.step, str(uuid.uuid4())
         if gaps is None:
@@ -58,8 +58,23 @@ class FinalizeCase(GraphCase):
         body.update(output=output, base_sha=BASE, head_sha=HEAD, session_id=sid, cost_usd=self.cost,
                     duration_ms=200, commands=commands, ci_files=list(ci_files), changed=changed,
                     shown=shown if shown is not None else {t["ref"]: t["revision"] for t in step["open_tasks"]})
+        if base is not None:
+            body["baseline"] = self.on_base(step["seq"], **base)
         self.step = self.jobs.node_result(self.f.buildbox, self.id, body)
         return self.step["node"]
+
+    def on_base(self, seq, command=CI["command"], fails=True, same=True, changed=False, ran=True):
+        """The second session of the step, which runs what failed in a copy of the base commit."""
+        sid = str(uuid.uuid4())
+        rows = [dict(sessionId=sid, type="assistant", message=dict(content=[
+            dict(type="tool_use", id="b", name="Bash", input=dict(command=command))])),
+            dict(sessionId=sid, type="user", message=dict(content=[
+                dict(type="tool_result", tool_use_id="b", is_error=fails)]))]
+        log = "\n".join(json.dumps(row) for row in (rows if ran else [])).encode()
+        with self.f.store.transaction() as db:
+            execution_graph.store_stream(db, self.jobs._load(db, self.id), seq + execution_graph.BASE_SEQ, 1, 0, sid,
+                                         log, None, 65536)
+        return dict(session_id=sid, changed=changed, checks=[dict(command=command, same=same)])
 
     def skip(self, why="it ran out of time"):
         body = {k: self.step[k] for k in ("attempt", "round", "seq", "node", "assignment_id", "input_digest")}
@@ -135,6 +150,38 @@ class CheckTests(FinalizeCase):
         self.assertEqual(self.verify(), "deliver")
         self.assertEqual(self.ready()["status"], "in_review")
         self.assertTrue(self.final()["not_done"])
+
+
+class BaseTests(FinalizeCase):
+    """A check that fails on the base commit too was broken before this change."""
+    FAILING = dict(CI, result="failed", why="two tests fail")
+
+    def failing(self, **base):
+        self.to_finalize()
+        return self.account(ci=(self.FAILING,), failed=True, base=base)
+
+    def test_a_check_that_fails_on_the_base_too_neither_sends_the_work_back_nor_blocks_it(self):
+        self.assertEqual(self.failing(), "deliver")
+        self.assertEqual(self.ready()["status"], "in_review")
+        final = self.final()
+        self.assertEqual(final["ci"][0]["result"], "failed_before")
+        self.assertIn("two tests fail", final["ci"][0]["why"])
+        one, = final["follow_ups"]
+        self.assertIn("tests", one["title"])
+        self.assertEqual(len([t for t in self.f.sources.tasks(False, False)["tasks"] if t["source"] == "followups"]), 1)
+
+    def test_it_stays_failed_unless_the_base_is_shown_to_fail_the_same_way(self):
+        for base in (dict(fails=False), dict(same=False), dict(changed=True), dict(ran=False),
+                     dict(command="python3 -m unittest || false")):
+            with self.subTest(base=base):
+                self.tearDown()
+                self.setUp()
+                self.assertEqual(self.failing(**base), "implement")
+
+    def test_the_second_session_has_a_transcript_only_at_the_last_step(self):
+        self.start_graph()
+        with self.assertRaises(execution_graph.ServiceError):
+            self.on_base(1)
 
 
 class GapTests(FinalizeCase):

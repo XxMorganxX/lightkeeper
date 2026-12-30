@@ -11,6 +11,8 @@ from .research import sha256_of
 FOLLOW_UP_KINDS = ("gap", "decision", "trade-off", "information")
 STATUSES = ("done", "not_needed", "follow_up")
 RESULTS = ("passed", "failed", "not_run")
+# Not one a session may answer: code alone says that a failed check was failing before the change.
+BEFORE = "failed_before"
 # What an implement answer holds that is still open, or worth knowing, when the step is over.
 SAID_BY_IMPLEMENT = (("remaining_work", "remaining_work"), ("blockers", "blocker"), ("follow_ups", "follow_up"),
                      ("risks", "risk"))
@@ -94,10 +96,11 @@ def _title_key(title):
     return " ".join(re.findall(r"\w+", str(title).casefold()))
 
 
-def assess(steps, answer, ci_files, changed, ran, known_titles, open_tasks, config):
+def assess(steps, answer, ci_files, changed, ran, known_titles, open_tasks, config, before=()):
     """What the last session's answer is worth. `ran` is `commands_of` its transcript, `changed` whether it changed
     tracked files of its copy, `ci_files` the CI files of the commit as the worker saw them, `known_titles` what is
-    already listed or in hand for this repository, `open_tasks` the tasks it was shown."""
+    already listed or in hand for this repository, `open_tasks` the tasks it was shown, `before` the commands shown
+    to fail on the base commit too."""
     words, limit = config["words"], config["gap_chars"]
     problems, ci = [], []
     covered = set()
@@ -110,6 +113,9 @@ def assess(steps, answer, ci_files, changed, ran, known_titles, open_tasks, conf
             why = words["changed" if changed else "unbacked"]
             result = "not_run"
             problems.append("%s: %s" % (one_line(one.get("name"), 200), why))
+        elif result == "failed" and command in before:
+            why = cut(words["failed_before"] + (" " + why if why else ""), limit)
+            result = BEFORE
         elif result == "not_run" and not why:
             why = words["no_reason"]
             problems.append("%s: %s" % (one_line(one.get("name"), 200), why))
@@ -134,6 +140,13 @@ def assess(steps, answer, ci_files, changed, ran, known_titles, open_tasks, conf
             status, why = "unaccounted", ""
             problems.append("%s %s: %s" % (gap["id"], words["unaccounted"], one_line(gap["text"], 200)))
         gap.update(status=status, why=why)
+
+    # What was broken already is worth one task, whatever the session proposed.
+    broken = [one for one in ci if one["result"] == BEFORE]
+    if broken:
+        names = ", ".join(sorted({one["name"] for one in broken}))
+        proposed = [dict(title=words["broken_title"].format(names=names), kind="gap", reason=words["broken_reason"],
+                         evidence="; ".join(one["command"] for one in broken), gaps=[])] + proposed
 
     kept, dropped = [], []
     taken = {_title_key(title) for title in known_titles}

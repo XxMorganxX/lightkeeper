@@ -39,6 +39,11 @@ def array(items):
     return {"type": "array", "items": items}
 
 
+# Where the second session of the last step keeps its transcript: this far above the step's own number. The service
+# has the same number (execution_graph.BASE_SEQ), and a test holds the two to each other.
+BASE_SEQ = 10000
+
+
 def schema(config, node):
     if node == "implement":
         return config["run_report_schema"]
@@ -52,6 +57,8 @@ def schema(config, node):
             follow_ups=array(fields(title=TEXT, kind=dict(TEXT, enum=["gap", "decision", "trade-off", "information"]),
                                     reason=TEXT, evidence=words, gaps=array(TEXT))),
             related=array(fields(ref=TEXT, evidence=TEXT)), summary=TEXT)
+    if node == "baseline":
+        return fields(checks=array(fields(command=TEXT, same={"type": "boolean"}, why={"type": "string"})))
     if node == "verify":
         result = dict(TEXT, enum=["met", "unmet", "unverified"])
         return fields(criteria=array(fields(id=TEXT, result=result, evidence=TEXT)), summary=TEXT, high_alert=BOOL)
@@ -378,10 +385,79 @@ class GraphRunner:
             if len(json.dumps(body, ensure_ascii=False).encode()) > 250 * 1024:
                 body["output"] = {"merge_conflicts": meta["check_merge_conflicts"]} if node == "check" else {}
             folder.write_text(receipt, json.dumps(body))
-            return body
         finally:
             if record != run.record:
                 self.remove_disposable(record)
+        # The receipt is on disk already: a restart from here on hands it in as it is, and a failed check stays one.
+        return self.on_base(assignment, body, receipt, deadline) if last else body
+
+    def on_base(self, assignment, body, receipt, deadline):
+        """A check that failed is run once more on the base commit, by a second session in a copy of that commit and
+        in the same sandbox: what fails there too was not broken by this work. Where that cannot be done, the check
+        stays failed. The service reads the outcome from the transcript (SPEC, Checks before and during a run)."""
+        failed = [one for one in body["output"].get("ci", [])
+                  if one.get("result") == "failed" and str(one.get("command") or "").strip()]
+        run, meta = self.run_info, self.root.read_meta()
+        spent = meta["cost"] + (self.recovery.get("spent_usd") or 0)
+        timeout = min(deadline - time.time(), self.config["check_turn_timeout_seconds"])
+        if not failed or timeout <= 0 or spent >= self.config["graph_cost_limit_usd"]:
+            return body
+        seq = assignment["seq"] + BASE_SEQ
+        try:
+            record = self.git.create_detached_worktree(run.record.clone, "%s-base-%d-%d" % (
+                run.record.path, self.round, assignment["seq"]), self.base)
+        except (GitError, OSError):
+            return body  # no copy of the base, so nothing is shown about it: the check stays failed
+        try:
+            self.root.update_meta(disposable=record.to_dict())
+            session = str(uuid.uuid4())
+            folder = RunFolder(self.root.path / (self.prefix + "node-%d-base" % assignment["seq"]))
+            folder.create()
+            folder.write_meta(dict(job_id=run.job_id, attempt=self.job["attempt"], round=self.round, seq=seq,
+                                   session_id=session, node="baseline", kind="check", worktree=record.path,
+                                   outbox_path=str(self.worker.outbox.path), read_roots=meta.get("read_roots", [])))
+            step = PreparedRun(dict(self.job, kind="check"), folder, record, session, False, run.base_branch,
+                               self.base, run.feedback)
+            step.execution = dict(attempt=self.job["attempt"], seq=seq, session_id=session)
+            step.renewer, step.stop_turn = run.renewer, run.stop_turn
+            asked = [dict(name=one.get("name"), command=one["command"], seen_on_the_change=one.get("why")) for one in failed]
+            try:
+                self.worker.write_round_files(step, self.config["graph_step_template"].format(
+                    order="", step="baseline", worktree=record.path,
+                    instructions=self.config["graph_instructions"]["baseline"],
+                    evidence=json.dumps(dict(base=self.base, checks=asked), ensure_ascii=False)),
+                    None, meta.get("read_roots", []))
+            except RoundFailed:
+                return body
+            request = TurnRequest(record.path, session, False, str(folder.path), self.round, str(folder.settings_path),
+                                  self.config["check_model"], timeout, tools=None,
+                                  json_schema=schema(self.config, "baseline"))
+            if run.stop_turn.is_set():
+                raise LeaseLost()
+            turn, _, failure = self.worker.execute_turn(step, request)
+            amount = self.worker._cost(turn)["cost_usd"]
+            amount = amount if type(amount) in (int, float) and math.isfinite(amount) and amount >= 0 else 0
+            duration = int(turn.duration_seconds * 1000)
+            self.root.update_meta(cost=meta["cost"] + amount, duration=meta["duration"] + duration)
+            body.update(cost_usd=body["cost_usd"] + amount, duration_ms=body["duration_ms"] + duration)
+            uploaded = self.worker.upload_transcript(run.job_id, folder, session, self.round)
+            if run.stop_turn.is_set():
+                raise LeaseLost()
+            if turn.isolation_problem:
+                raise RoundFailed(failure)
+            # The copy that is handed in is the one that was verified, whatever this session ran.
+            self.require_clean(run, meta["candidate"])
+            self.worker.check_record(step, record)
+            answer = (turn.result or {}).get("structured_output")
+            if uploaded and not failure and isinstance(answer, dict):
+                body["baseline"] = dict(
+                    session_id=session,
+                    changed=self.git.head_sha(record) != self.base or self.git.has_tracked_changes(record),
+                    checks=[dict(command=one.get("command"), same=one.get("same")) for one in answer.get("checks", [])])
+            folder.write_text(receipt, json.dumps(body))
+            return body
+        finally:
+            self.remove_disposable(record)
 
     def skip(self, assignment, folder, session, reason, run=None, cost=None):
         """The receipt of a last step that gave nothing. The service asks once more, then hands in what was verified

@@ -154,12 +154,16 @@ export function createFlowPage({ root, about, feed, read, limits }) {
       const spans = [];
       for (const [a, b] of track.back) {
         const x0 = at.get(a).left + 40, x1 = at.get(b).right - 40;
-        // Two ways back over the same states would run and be named on top of each other: the later one goes higher.
-        const high = spans.filter(([l, r]) => Math.min(x0, x1) < r && Math.max(x0, x1) > l).length * 22;
+        // Two ways back over the same states would run and be named on top of each other: the later one runs flat
+        // over the earlier one and its words, and comes down at the far side of the state, clear of both.
+        const over = spans.some(([l, r]) => Math.min(x0, x1) < r && Math.max(x0, x1) > l);
         spans.push([Math.min(x0, x1), Math.max(x0, x1)]);
-        line(`M${x0} ${edge}C${x0} ${edge + out * (40 + high)} ${x1} ${edge + out * (40 + high)} ${x1} ${edge + out * 3}`);
-        head(`M${x1 - 4} ${edge + out * 9}L${x1} ${edge + out}L${x1 + 4} ${edge + out * 9}Z`);
-        if (under) words(x0 + 10, edge + 24 + high, whyBack(a, b), 'start'); else words((x0 + x1) / 2, edge - 38 - high * 0.8, whyBack(a, b), 'middle');
+        const end = over ? at.get(b).left + 40 : x1, flat = edge + out * 56;
+        line(over
+          ? `M${x0} ${edge}V${flat - out * 14}Q${x0} ${flat} ${x0 - 14} ${flat}H${end + 14}Q${end} ${flat} ${end} ${flat - out * 14}V${edge + out * 3}`
+          : `M${x0} ${edge}C${x0} ${edge + out * 40} ${x1} ${edge + out * 40} ${x1} ${edge + out * 3}`);
+        head(`M${end - 4} ${edge + out * 9}L${end} ${edge + out}L${end + 4} ${edge + out * 9}Z`);
+        if (under) words(x0 + 10, edge + (over ? 70 : 24), whyBack(a, b), 'start'); else words((x0 + end) / 2 + (over ? 60 : 0), edge - (over ? 64 : 38), whyBack(a, b), 'middle');
       }
     });
     const landed = graph.querySelector('.fl-landed') && box(graph.querySelector('.fl-landed')), gate = box(graph.querySelector('.fl-gate'));

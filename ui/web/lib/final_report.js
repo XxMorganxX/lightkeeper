@@ -29,7 +29,7 @@ const CHECKED = {
   no_change: ['wait', 'The run found nothing that had to change.'],
   unknown: ['bad', 'The run ended before its work was checked.'],
 };
-const CI_WORDS = { passed: ['good', 'Passed'], failed: ['bad', 'Failed'], not_run: ['wait', 'Not run'] };
+const CI_WORDS = { passed: ['good', 'Passed'], failed: ['bad', 'Failed'], failed_before: ['wait', 'Already broken'], not_run: ['wait', 'Not run'] };
 const GAP_WORDS = { done: 'done', not_needed: 'not needed', follow_up: 'proposed as a follow-up', unaccounted: 'not accounted for' };
 const RESULT_WORDS = { met: ['good', 'Met'], unmet: ['bad', 'Not met'], unverified: ['wait', 'Could not test'] };
 
@@ -60,6 +60,7 @@ export function finalChecks(final) {
       check.command ? el('p', { class: 'quiet' }, el('code', { text: check.command })) : null,
       check.why ? el('p', { class: 'quiet', text: check.why }) : null);
   })));
+  if (final.ci.some((check) => check.result === 'failed_before')) part.append(el('p', { class: 'step-warning' }, 'Already broken before this change: it fails on the base commit too. Your CI will fail on it when a pull request is open.'));
   if (final.ci.some((check) => check.result === 'not_run')) part.append(el('p', { class: 'quiet', text: 'A check that did not run here has not passed. It runs where your CI runs, once a pull request is open.' }));
   if (final.follow_ups.length) part.append(el('strong', {}, 'Proposed follow-ups'),
     el('ul', { class: 'plain-list' }, final.follow_ups.map((item) => el('li', {}, item.title, el('span', { class: 'quiet', text: ` · ${item.kind}` }),
@@ -92,7 +93,8 @@ export function reportView({ report, digest, supplements = [] }, records = []) {
   // A graph job's actions are in its obligations, with their buttons.
   const actions = report.steps ? [] : report.answers.findLast(a => a.structured_output)?.structured_output.actions || [];
   const items = report.answers.map(answer => {
-    const node = nodes.find(step => step.seq === answer.seq)?.node;
+    // The last step's second session keeps its answer far up in the numbering (execution_graph.BASE_SEQ).
+    const node = answer.seq >= 10000 ? 'the check of the base commit' : nodes.find(step => step.seq === answer.seq)?.node;
     const text = answerText(answer);
     return el('details', {}, el('summary', {}, node ? 'Agent response · ' + node : 'Original agent response'),
       el('pre', { text }), answer.result && text !== answer.result && fold('Full text', answer.result),

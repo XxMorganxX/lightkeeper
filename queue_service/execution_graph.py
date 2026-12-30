@@ -31,6 +31,10 @@ TERMINALS = {"deliver": "ready", "parked": "parked", "partial": "partial", "no_c
 # How much of one open point a sealed report keeps beside its steps. The whole of it stays in its step.
 GAP_CHARS = 2000
 
+# The last step before handing in may need a second session, in a copy of the base commit. Its transcript is kept
+# beside the step's own, this far up in the numbering.
+BASE_SEQ = 10000
+
 # The graph as it is told to whoever draws it (GET /v1/sessions): the steps of a new run of each kind, in order, and
 # where each may lead. `route` decides; a test reads it and fails when the two differ.
 WAYS = {
@@ -331,7 +335,8 @@ def advance(db, job, b, now, config):
     final = None
     if a["node"] == "finalize":
         final = finalize.not_done(steps, finalize.cut(skipped, config["gap_chars"]), config) if skipped else \
-            _account(db, job, a, b, out, finalize.commands_of(transcript or b"", sid), config)
+            _account(db, job, a, b, out, finalize.commands_of(transcript or b"", sid), config,
+                     _failing_on_base(db, job, seq, sid, b))
     next_node = route(job, steps, a["node"], out, head, final)
     missing = []
     if a["node"] == "verify" and next_node in ("deliver", "finalize") and not any(c.get("failed") is False for c in commands):
@@ -365,7 +370,25 @@ def advance(db, job, b, now, config):
     return assignment(db, job, steps+[item], config), True
 
 
-def _account(db, job, a, b, out, ran, config):
+def _failing_on_base(db, job, seq, sid, b):
+    """The commands that the second session of the last step is shown to have run on the base commit and seen fail,
+    and of which it says that nothing fails on the candidate that passes there. Its word alone proves nothing: the
+    sealed transcript must hold the call."""
+    base = b.get("baseline")
+    if base is None:
+        return set()
+    require(isinstance(base, dict) and validation.is_session_id(base.get("session_id"))
+            and base["session_id"] != sid and isinstance(base.get("checks"), list))
+    stream = db.execute("SELECT data FROM graph_streams WHERE " + KEY + " AND seq=? AND session_id=? AND sealed=1",
+                        (*identity(job), seq + BASE_SEQ, base["session_id"])).fetchone()
+    if not stream or base.get("changed"):
+        return set()
+    ran = finalize.commands_of(stream["data"], base["session_id"])
+    return {one["command"].strip() for one in base["checks"] if isinstance(one, dict) and one.get("same") is True
+            and words(one.get("command")) and ran.get(one["command"].strip()) is False}
+
+
+def _account(db, job, a, b, out, ran, config, before=()):
     """The last session's answer, held against the steps, its transcript and what is already listed."""
     ci_files = b.get("ci_files", [])
     require(isinstance(ci_files, list) and all(words(path) for path in ci_files))
@@ -379,7 +402,7 @@ def _account(db, job, a, b, out, ran, config):
     # Only a task whose text is still the one the session was given can be called resolved by it.
     shown = b.get("shown") if isinstance(b.get("shown"), dict) else {}
     seen = [task for task in a["open_tasks"] if shown.get(task["ref"]) == task["revision"]]
-    return finalize.assess(a["history"], out, ci_files, bool(b.get("changed")), ran, listed, seen, config)
+    return finalize.assess(a["history"], out, ci_files, bool(b.get("changed")), ran, listed, seen, config, before)
 
 
 def proposals(steps):
@@ -411,7 +434,6 @@ def settlement(db, job, body):
                 base_sha=steps[0]["base_sha"] if steps else None, source_keys=json.loads(job["source_keys"] or "{}"))
 
 
-
 def store_stream(db, job, seq, attempt, rnd, sid, data, offset, limit):
     require(attempt == job["attempt"] and rnd == job["round"] and validation.is_session_id(sid))
     key = (*identity(job), seq)
@@ -420,7 +442,9 @@ def store_stream(db, job, seq, attempt, rnd, sid, data, offset, limit):
     if old:
         require(old["session_id"] == sid, "session_mismatch")
     if not old or not old["sealed"]:
-        require(assignment(db, job)["seq"] == seq, "stale_assignment")
+        expected = assignment(db, job)
+        require(seq == expected["seq"] or (expected["node"] == "finalize" and seq == expected["seq"] + BASE_SEQ),
+                "stale_assignment")
     prior = old["data"] if old else b""
     if offset is not None:
         if offset != len(prior) or (old and old["sealed"]):
