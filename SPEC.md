@@ -1707,7 +1707,8 @@ declines, Review & merge merges open pull requests and accepts results to be mer
 out. A confirmation names every row, its commit, how much it changes and each task a merge would finish, and says
 that it accepts results without showing their changes. A result is accepted this way only when a list can say all
 there is to know before a yes. One with files that can run by themselves, a change that was cut, a task that
-changed since, or something the checks hold against it has to be opened, and one that has a concern is left for you
+changed since, something the checks hold against it, or something the last step found that is to be seen first (a CI
+check not shown to pass here, an open point nobody accounted for, another task it may finish) has to be opened, and one that has a concern is left for you
 to open. One merge of a plan goes through at a time. Checked work is merged only into the commit it was checked on, so
 of several changes for one branch it is left as it is when another goes first, and nothing follows it in the same batch.
 

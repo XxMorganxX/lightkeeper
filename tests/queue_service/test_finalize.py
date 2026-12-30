@@ -4,7 +4,7 @@ import hashlib
 import json
 import uuid
 
-from queue_service import execution_graph, finalize
+from queue_service import execution_graph, finalize, review_gate
 from queue_service.errors import ServiceError
 from tests.queue_service.support import REPO
 from tests.queue_service.test_execution_graph import BASE, HEAD, GraphCase
@@ -112,6 +112,28 @@ class CheckTests(FinalizeCase):
                 self.setUp()
                 self.to_finalize()
                 self.assertEqual(self.account(**fields), "finalize")
+
+    def test_a_list_is_told_what_has_to_be_seen_before_a_yes(self):
+        words = self.jobs.config["graph"]["words"]
+        clean = dict(ci=[dict(CI)], gaps=[dict(status="done")])
+        said = lambda related=(), **final: review_gate._open_first(dict(clean, **final), list(related), words)
+        self.assertIsNone(said())
+        self.assertEqual(said(not_done="It broke."), words["open_checks"])
+        for result in ("not_run", "failed_before"):
+            self.assertEqual(said(ci=[dict(CI, result=result)]), words["open_ci"])
+        self.assertEqual(said(gaps=[dict(status="unaccounted")]), words["open_gaps"])
+        self.assertEqual(said(related=[dict(ref="tracker:T-1")]), words["open_related"])
+
+    def test_the_board_carries_it_and_leaves_the_rest_of_the_account_out(self):
+        self.to_finalize()
+        self.skip()
+        self.skip()
+        self.ready()
+        with self.f.store.reading() as db:
+            job = self.jobs._load(db, self.id)
+            listed = review_gate.summary(db, job, self.jobs.clock(), self.jobs.config["graph"], None)
+        self.assertEqual(listed["open_first"], self.jobs.config["graph"]["words"]["open_checks"])
+        self.assertNotIn("final", listed)
 
     def test_a_ci_file_nobody_looked_at_is_named_as_not_run(self):
         self.to_finalize()

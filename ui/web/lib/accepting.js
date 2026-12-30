@@ -147,7 +147,7 @@ export function acceptNeedsLook(job) {
   if (Object.keys(job.changed_tasks || {}).length) return 'Its task changed since this work was approved. Open it.';
   if (!job.graph_version) return null;
   if (!job.packet) return 'What the checks found could not be read. Open it.';
-  return job.packet.accept_blockers[0] || job.packet.merge_blockers[0] || null;
+  return job.packet.accept_blockers[0] || job.packet.merge_blockers[0] || job.packet.open_first || null;
 }
 
 /** What accepting from a list sends: the merge of the commit it showed, and the tasks a merge starts ticked with. */

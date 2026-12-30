@@ -121,7 +121,7 @@ def packet(db, job, now, config, assessed=None):
         core["related"] = related
     digest = sha256_of(core)
     if final:
-        core = dict(core, final=final)
+        core = dict(core, final=final, open_first=_open_first(final, related, config["words"]))
     # Outside the digest, and a number alone: the words are read on the Learnings page, by who may read them.
     learned = graph.learned_count(report.get("steps"))
     if learned is not None:
@@ -129,6 +129,17 @@ def packet(db, job, now, config, assessed=None):
     return dict(core, packet_digest=digest, actions=items, parent=parent, summary=report["run"].get("final_response"),
                 authorized_refs=sorted(chosen_refs(db, job).intersection(core["eligible_refs_after_merge"])),
                 lifted_by_reading=[blocker for blocker in blockers if blocker in ANSWERED_BY_READING])
+
+
+def _open_first(final, related, words):
+    """What the last step found that forbids nothing but is to be seen before a yes, so that no list accepts past it."""
+    if final.get("not_done"):
+        return words["open_checks"]
+    if any(one["result"] in ("not_run", "failed_before") for one in final["ci"]):
+        return words["open_ci"]
+    if any(gap.get("status") == "unaccounted" for gap in final["gaps"]):
+        return words["open_gaps"]
+    return words["open_related"] if related else None
 
 
 def summary(db, job, now, config, assessed):

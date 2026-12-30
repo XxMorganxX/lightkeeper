@@ -696,6 +696,10 @@
   "graph": {"repos": ["*"], "max_seconds": 7200, "max_cost_usd": 10,
     "follow_ups_max": 5, "open_tasks_max": 20, "gap_chars": 1000, "title_chars": 200,
     "words": {
+      "open_checks": "Checks of its CI were not made here. Open it.",
+      "open_ci": "Not every CI check could be shown to pass. Open it.",
+      "open_gaps": "A point its steps left open was not accounted for. Open it.",
+      "open_related": "It may finish other open tasks too. Open it to tick them.",
       "unbacked": "Said to pass, but the session's transcript shows no successful run of exactly this command.",
       "changed": "Said to pass, but the session changed the files of its copy, so it did not run on this commit.",
       "no_reason": "Not run, with no reason given.",

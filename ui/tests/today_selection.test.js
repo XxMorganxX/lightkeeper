@@ -72,6 +72,7 @@ test('a result with something a list cannot show has to be opened', () => {
     [{ ...readable, openActions: 1 }, /part for you/],
     [{ ...checked, packet: null }, /could not be read/],
     [{ ...checked, packet: { ...packet, merge_blockers: ['Set the key first.'] } }, /Set the key/],
+    [{ ...checked, packet: { ...packet, open_first: 'Checks of its CI were not made here. Open it.' } }, /not made here/],
   ]) {
     const row = decision(item);
     assert.match(row.skip, why);
