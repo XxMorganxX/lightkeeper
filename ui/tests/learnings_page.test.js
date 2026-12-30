@@ -14,7 +14,7 @@ const press = async (id, words) => {
   button.listeners.click[0]();
   await settle();
 };
-const learning = (n, fields) => ({ n, ref: `LN-${n}`, learning: `Rule ${n}.`, applies_to: 'this_project', belongs_in: 'project_instructions', repo: 'octo/demo', state: 'new', seen: 1, first_at: 1, last_at: n,
+const learning = (n, fields) => ({ n, ref: `LN-${n}`, learning: `Rule ${n}.`, applies_to: 'this_project', belongs_in: 'project_instructions', repo: 'octo/demo', state: 'new', seen: 1, proposed: 1, first_at: 1, last_at: n,
   sightings: [{ evidence: `Seen in ${n}.`, subject: 'jb_0123456789ab', step: 'verify', repo: 'octo/demo', machine: 'buildbox', at: 1 }], ...fields });
 
 async function page(learnings, fail) {
@@ -29,9 +29,9 @@ async function page(learnings, fail) {
 }
 
 test('a_new_learning_shows_its_rule_its_reach_its_place_and_its_grounds', async () => {
-  await page([learning(1, { seen: 3 }), learning(2, { state: 'kept' })]);
+  await page([learning(1, { seen: 3, proposed: 5 }), learning(2, { state: 'kept' })]);
   const words = byId('learnings-body').textContent;
-  for (const part of ['Rule 1.', 'LN-1', 'This project', 'demo', 'Proposed 3 times', 'CLAUDE.md or AGENTS.md', 'Seen in 1.', 'Verifying', 'And 2 earlier.']) assert.ok(words.includes(part), part);
+  for (const part of ['Rule 1.', 'LN-1', 'This project', 'demo', 'Seen in 3 runs', 'CLAUDE.md or AGENTS.md', 'Seen in 1.', 'Verifying', 'And 4 earlier.']) assert.ok(words.includes(part), part);
   assert.ok(!words.includes('Rule 2.'));
   assert.equal(byId('nav-learnings-count').textContent, '1');
   assert.ok(all(byId('learnings-body')).some((node) => node.getAttribute?.('href') === '#job=jb_0123456789ab'));
@@ -61,7 +61,7 @@ test('the_tabs_and_the_filter_narrow_the_list', async () => {
   assert.match(byId('learnings-body').textContent, /Rule 3\./);
 });
 
-test('what_most_sessions_proposed_comes_first_and_an_unknown_step_is_said_as_it_is', () => {
+test('what_most_runs_met_comes_first_and_an_unknown_step_is_said_as_it_is', () => {
   assert.deepEqual(shownOf([learning(1, { seen: 2 }), learning(2), learning(3)], 'new', '').map((one) => one.n), [1, 3, 2]);
   assert.equal(stepWords('some_step'), 'some step');
 });

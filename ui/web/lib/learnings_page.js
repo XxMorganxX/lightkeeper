@@ -18,7 +18,7 @@ const NONE = { new: 'Nothing new. Agents add to this list as they finish their s
 
 export const stepWords = (step) => STEPS[step] || step.replaceAll('_', ' ');
 
-/** The learnings one tab and one filter show, those that most sessions proposed first. */
+/** The learnings one tab and one filter show, those that most runs met first. */
 export const shownOf = (learnings, state, appliesTo) => learnings
   .filter((one) => one.state === state && (!appliesTo || one.applies_to === appliesTo))
   .sort((a, b) => b.seen - a.seen || b.last_at - a.last_at);
@@ -73,12 +73,12 @@ export function createLearnings({ api, toast, onError }) {
   // A redraw keeps a button's first listener (lib/reconcile.js), so each is keyed by what it does to what.
   function row(one) {
     const key = `learning:${one.n}`;
-    const older = one.seen - one.sightings.length;
+    const older = one.proposed - one.sightings.length;
     return el('li', { class: 'learning', dataset: { key } },
       el('div', {},
         el('p', { class: 'learning-text', text: one.learning }),
         tags([{ text: one.ref, kind: 'ref' }, APPLIES_TO[one.applies_to] || one.applies_to, one.repo && { text: repoName(one.repo), kind: 'code', title: one.repo },
-          one.seen > 1 && `Proposed ${one.seen} times`]),
+          one.seen > 1 && `Seen in ${one.seen} runs`]),
         el('p', { class: 'quiet', text: `Would go in: ${BELONGS_IN[one.belongs_in] || one.belongs_in}` }),
         el('details', { dataset: { key: `${key}:why` } }, el('summary', { text: 'What it is based on' }),
           el('ul', { class: 'learning-sightings' }, one.sightings.map(sighting)),

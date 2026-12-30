@@ -63,7 +63,19 @@ class LearningTests(ServerTestCase):
         self.propose()
         self.propose(learning(learning=WORDS.upper().replace(" ", "  "), evidence="Again."), number=2)
         one, = self.queue()["learnings"]
-        self.assertEqual((one["seen"], one["learning"], one["sightings"][0]["evidence"]), (2, WORDS, "Again."))
+        self.assertEqual((one["proposed"], one["learning"], one["sightings"][0]["evidence"]), (2, WORDS, "Again."))
+
+    def test_one_run_that_proposes_it_again_is_still_one_run(self):
+        for number in (1, 2, 3):
+            self.propose(number=number)
+        self.propose(learning(learning="Read the lock file first."), number=4)
+        self.propose(learning(learning="Read the lock file first."), number=5, job=self.job_at_work())
+        self.assertEqual(sorted((one["seen"], one["proposed"]) for one in self.queue()["learnings"]), [(1, 3), (2, 2)])
+
+    def test_the_same_words_from_another_session_are_counted_and_not_listed_twice_over_runs(self):
+        self.propose()
+        self.propose(number=2, job=self.job_at_work())
+        self.assertEqual(self.queue()["learnings"][0]["seen"], 2)
 
     def test_what_is_true_of_one_project_is_not_taken_for_another(self):
         other = self.job_at_work(OTHER_REPO)
@@ -72,13 +84,14 @@ class LearningTests(ServerTestCase):
         self.propose(learning(applies_to="every_project"), number=3)
         self.propose(learning(applies_to="every_project"), number=4, job=other)
         self.assertEqual(sorted(one["seen"] for one in self.queue()["learnings"]), [1, 1, 2])
+        self.assertEqual(sorted(one["proposed"] for one in self.queue()["learnings"]), [1, 1, 2])
 
     def test_one_that_was_dismissed_stays_so_when_it_is_proposed_again(self):
         self.propose()
         self.call("POST", ROOT + "/1/dismiss", self.approver, {})
         self.propose(number=2)
         one, = self.queue()["learnings"]
-        self.assertEqual((one["state"], one["seen"]), ("dismissed", 2))
+        self.assertEqual((one["state"], one["proposed"]), ("dismissed", 2))
 
     def test_the_owners_opinion_is_recorded_and_changes_nothing_else(self):
         self.propose()

@@ -10,7 +10,7 @@ import hashlib
 import json
 import re
 import sqlite3
-from typing import Any, Dict, Optional
+from typing import Any, Dict, Optional, Tuple
 
 from queue_service import modules, validation
 from queue_service.body_checks import BodyChecks
@@ -72,7 +72,7 @@ class Learnings(BodyChecks):
                     (given["id"], n, entry["evidence"], subject, step, repo, caller.machine, session_id, now)).rowcount
                 if added:
                     connection.execute("UPDATE learnings_items SET last_at = ? WHERE n = ?", (now, n))
-                    seen = self._seen(connection, n)
+                    seen = self._counts(connection, n)[0]
                     self._record(connection, caller, "learnings.proposed", n, now,
                                  {"from": subject, "step": step, "seen": seen, "applies_to": entry["applies_to"],
                                   "belongs_in": entry["belongs_in"]})
@@ -104,8 +104,10 @@ class Learnings(BodyChecks):
         return connection.execute("SELECT n FROM learnings_items WHERE sha256 = ?", (digest,)).fetchone()["n"]
 
     @staticmethod
-    def _seen(connection: sqlite3.Connection, n: int) -> int:
-        return connection.execute("SELECT COUNT(*) FROM learnings_sightings WHERE item_n = ?", (n,)).fetchone()[0]
+    def _counts(connection: sqlite3.Connection, n: int) -> Tuple[int, int]:
+        """(how many pieces of work met it, how often it was proposed). One run with repair steps is one run."""
+        return tuple(connection.execute(
+            "SELECT COUNT(DISTINCT subject), COUNT(*) FROM learnings_sightings WHERE item_n = ?", (n,)).fetchone())
 
     # ------------------------------------------------------------------ the owner
 
@@ -125,7 +127,8 @@ class Learnings(BodyChecks):
             "SELECT evidence, subject, step, repo, machine, session_id, at FROM learnings_sightings WHERE item_n = ?"
             " ORDER BY at DESC, rowid DESC LIMIT ?", (item["n"], self.settings["sightings_shown"])).fetchall()
         shown = {name: item[name] for name in item.keys() if name != "sha256"}
-        return dict(shown, ref="LN-%d" % item["n"], seen=self._seen(connection, item["n"]),
+        seen, proposed = self._counts(connection, item["n"])
+        return dict(shown, ref="LN-%d" % item["n"], seen=seen, proposed=proposed,
                     sightings=[dict(row) for row in sightings])
 
     def decide(self, caller: Caller, number: Any, state: str) -> Dict[str, Any]:

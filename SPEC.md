@@ -1439,10 +1439,10 @@ the agent:
 
 The worker takes the field out of the answer before anything else sees it, so no check, report, commit or
 pull request has it. What cannot be sent waits in a file. A session gives at most three. The same words
-for the same place are one learning, with a count of how often it was proposed; the same thought in other
-words is another one.
+for the same place are one learning; the same thought in other words is another one. What counts is the
+number of runs that met it, not the number of proposals: a job whose steps say it three times is one run.
 
-The **Learnings** page lists them, the most often proposed first. *Keep* and *Dismiss* are your opinion,
+The **Learnings** page lists them, those that most runs met first. *Keep* and *Dismiss* are your opinion,
 recorded as every decision is. **Nothing is applied:** no prompt, no instruction file and no job is made
 from a learning, kept or not, and no session is shown one. The queue is there to see whether what agents
 propose is good enough to go further.
