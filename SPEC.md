@@ -529,8 +529,10 @@ is refused (`merge_needs_reason`). The reason and what was wrong are in the trac
 - **Merge** on an open pull request asks about the checks and the run.
 - **Accept and merge** asks about the run only, because there is no pull request yet. When it is open, the
   service reads the checks before it merges by itself. When one is not green, or they cannot be read, it does
-  not merge: the job stays in `pr_open` with the reason as its note, and no session is handed it. Press Merge,
-  with a reason, or wait for the checks. What you ticked still counts for that press.
+  not merge: the job stays in `pr_open` with the reason as its note. Press Merge, with a reason, or wait for the
+  checks. What you ticked still counts for that press. A check that only needs your reason is never given to a
+  session. A required check that failed is another matter: GitHub would refuse it even with a reason, so it is
+  [put right by itself](#a-merge-that-fails-is-put-right).
 - GitHub lists the checks of a new commit a little after it gets it, so the service waits
   `merge_concerns.settle_seconds` before it reads them. A check listed later than that cannot be seen. For a
   check that must pass whatever happens, protect the branch on GitHub.
@@ -539,10 +541,15 @@ is refused (`merge_needs_reason`). The reason and what was wrong are in the trac
 branch, of the same repository or of the fork you set, at that commit, into the expected base. It merges
 by `service.merge_method` (squash as shipped). It deletes the branch afterwards, except that of a checked
 run. When only GitHub's checks are still running, the job simply waits in `pr_open`. When the pull
-request goes into another branch than expected, you can accept that branch by naming it. When GitHub still shows an earlier result of the same job, it is behind: nothing is merged, the job
+request goes into another branch than expected, you can accept that branch by naming it, unless a session is
+already moving it. When GitHub still shows an earlier result of the same job, it is behind: nothing is merged, the job
 keeps the commit you accepted, and you press Merge again in a moment. A checked run is
-merged only while the base is the very commit it was tested on. When the base has moved, you send the run
-back, and it is checked again.
+merged only while the base is the very commit it was tested on. When the base has moved, it starts over from
+the base as it is now and is checked again.
+
+A merge that was cut off between your press and its result, by an error here, does not stay in `merging`: after a
+minute, once nothing is at work on it, GitHub is asked what became of it, as at a restart. It is recorded as
+merged or as failed, and nothing is merged then.
 
 **What finishes a task.** The tasks you tick are finished as soon as the work is out: when the branch is
 made, when the pull request is open, or with the merge. Work that was not checked in steps also finishes,
@@ -574,11 +581,12 @@ list. **Merge** looks again first and refuses a stop that GitHub itself would re
 recorded `job.merge_failed`. A look that cannot be made does not stop a merge: GitHub still judges it. When
 GitHub has not answered for half an hour, that is one item under *Needs attention*.
 
-No session starts and nothing is merged, closed or pushed without a press. A session can be given a conflict,
-requested changes, a failed required check or another base without a failed merge first. Checked work whose
-result can no longer be merged (a conflict, a moved base, commits nobody verified) is offered **Run again**:
-that closes its pull request and starts the job over from the base branch as it is now, and it asks twice. The
-words and buttons of an item name only presses that are there.
+Nothing is merged or pushed without a press, and a stop alone starts nothing: only one that is in the way of a
+merge you asked for is acted on [by itself](#a-merge-that-fails-is-put-right). Without that, you can give a session
+a conflict, requested changes, a failed required check or another base, with no failed merge first. Checked work
+whose result can no longer be merged (a conflict, a moved base, commits nobody verified) is offered **Run
+again**: that closes its pull request and starts the job over from the base branch as it is now, and it asks
+twice. The words and buttons of an item name only presses that are there.
 
 **Closing a pull request deletes only the job's own work.** When its branch has a commit that no result of the job
 made, **Run again**, **Reject** and **Cancel** close the pull request and leave the branch on GitHub.
@@ -611,7 +619,34 @@ and a result can only become a branch.
 where you may not write to the project, or where its CI holds secrets: GitHub gives a pull request from a
 fork none.
 
-**Merges that failed** can be handed to one session. `POST /v1/fixes` makes one `fix` job for each
+### A merge that fails is put right
+
+Your **Merge**, or **Accept and merge**, asked for the work to land. When it does not, and a session can put right
+what is in the way, the service starts the same `fix` job that `POST /v1/fixes` would, without another press
+(`fixes.automatic`, the setting `service.repair_failed_merges`, on as shipped). It looks at the pull request right
+after the refusal, and again with every later look, so checks that were still running are waited for and what they
+say is acted on, also after a restart.
+
+| What is in the way | Work not checked in steps | Checked work |
+|---|---|---|
+| A conflict | A session | Starts over from the current base |
+| A base that moved | (does not stop it) | Starts over from the current base |
+| Another base branch, changes requested by a required review, a failed required check | A session | Stays under *Needs attention* |
+| Checks still running | Waited for | Waited for |
+| Closed, commits no result of the job made, a check that only needs your reason, a missing review, a draft, a block or refusal no look explains, checks that never ran | Never by itself | Never by itself |
+
+What comes of it is new work: a new result that waits for you, or a new attempt that is run, checked and waits for
+you. **It is never merged or published by itself.** Starting over is what **Run again** does: it closes the pull
+request, and leaves the branch when it holds commits the job did not make. It does not start over when a task says
+something else now than was approved.
+
+It is bounded, and counted from the trace, so a restart forgets nothing: at most `fixes.automatic_tries_max` tries
+for a job (2 as shipped), over all its attempts. The same commit is not given to a session twice for the same
+reason, and never again once you cancelled its session. One job has one session at a time. After the last try it
+is under *Needs attention*, which says how often it was tried. The trace says that the service and not you started
+it (`automatic`), and what stood in the way (`cause`). Each failure gets a session of its own, also in a batch.
+
+**Merges that failed** can also be handed to one session by you. `POST /v1/fixes` makes one `fix` job for each
 machine that has them. The service reads from GitHub why each is stuck: reviews by people of the
 repository, checks, conflicts. The session gets one copy for each pull request and cannot commit. The
 worker makes a new result of each, and you accept it like any other. Jobs done in steps are left out:
@@ -626,6 +661,8 @@ send those back instead.
 | A check that is not green asks for a reason and does not forbid. | Some checks are broken for everyone. It is your call, and the trace says you made it. |
 | Accept and merge never merges over a check nobody saw. | Your yes was to the work, not to checks that did not exist when you gave it. |
 | Never forced. | Work of yours on that branch must not be lost. |
+| A failed merge you asked for is put right by itself, and the result waits for you again. | Your press approved the work and asked for it to land. It did not approve the new code a repair writes. |
+| The service decides what is handed over, not the page. | One rule, with its limit and its setting, also for a merge that fails when nobody has the page open. |
 | What an agent wrote goes to GitHub in code blocks. | An image in it would load from anywhere when the page is viewed, and could carry out what the agent had read. |
 | The blocks of a plan stay on one machine. | The plan is checked as a whole before you accept any of it, and until then the commits are only there. |
 
@@ -640,6 +677,9 @@ limit was reached), once for others (a timeout, a session that ended without an 
 `recovery.modes` in the service's config. The new attempt is told why in the service's own words, never
 in the agent's. A merge, a fetch or a delivery that got no answer is said again, after a look at whether
 it already happened.
+
+**Put right by itself:** a merge you asked for that a session can unblock, or that checked work has to start over
+for ([above](#a-merge-that-fails-is-put-right)).
 
 **Never by itself:** a run stopped by a rule, a change that was refused, an unknown failure, a later
 round, or a job that already has a result.

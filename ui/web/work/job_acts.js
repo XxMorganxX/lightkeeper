@@ -60,14 +60,13 @@ export async function merge(jobId) {
     toast(`Merged: ${job.title}.${body.refs?.length ? ` It finished ${body.refs.join(', ')}.` : ''}`);
   } catch (err) {
     reportFailure(err);
-    // Refused for a reason a session can fix: it is handed over, as a batch's is.
     if (needsReason(err)) {
       toast(reasonWords(err), jobId);
       await loadBoard();
       state.merging.delete(jobId);
       return renderAll();
     }
-    const more = err.code === 'merge_failed' ? await parts.attention.handOverMerge(jobId) : '';
+    const more = err.code === 'merge_failed' ? await parts.attention.afterRefusedMerge(jobId) : '';
     toast([err.plain || String(err), more].filter(Boolean).join(' '));
   }
   await loadBoard();

@@ -96,6 +96,7 @@
     "background": {"passes_failed": 3, "passes_missed": 5, "silent_seconds_min": 900, "forgotten_after_seconds": 259200,
       "every_seconds_max": 604800, "names": {"triager": "Triage", "researcher": "The research proposer"}},
     "tried_again": "Lightkeeper tried again by itself ({times}).",
+    "repaired": "Lightkeeper tried to get it merged by itself ({times} of {limit} tries).",
     "words": {
       "run_failed": {"what": "The run failed.", "next": "Run it again, or dismiss it.", "actions": ["requeue", "dismiss"]},
       "run_failed.timed_out": {"what": "The run took too long and was stopped.", "next": "Run it again. If it keeps running out of time, split the task.", "actions": ["requeue", "dismiss"]},
@@ -263,6 +264,13 @@
     }
   },
   "fixes": {
+    "automatic": true,
+    "automatic_tries_max": 2,
+    "automatic_said": {
+      "fix": "A session is on it, and what it makes comes back to you to read.",
+      "held": "It was handed to a session, which waits for your release.",
+      "run_again": "It is starting over from the current code, and the new result comes back to you to read."
+    },
     "targets_max": 10,
     "limits": {
       "reviews_max": 5,
@@ -749,7 +757,9 @@
     "research.report_stored": "Report of {job_id} attempt {attempt} stored: {blocks} blocks that finish {tickets} tasks",
     "run.reported": "{machine} finished researching {job_id}; its plan waits for approval",
     "job.enqueued.fix": "{actor} confirmed a batch in which {count} merges failed; {job_id} is to fix them in one session",
+    "job.enqueued.fix.automatic": "Lightkeeper queued {job_id} by itself to put right {count} merge that failed",
     "job.fix_started": "{fix_job} has the pull request of {job_id}, whose merge failed",
+    "job.fix_started.automatic": "Lightkeeper gave the pull request of {job_id} to {fix_job} by itself, as its merge failed: {reason}",
     "job.fix_ended": "{fix_job} is done with the pull request of {job_id}: {result}",
     "run.fixed": "{machine} finished {job_id}: {updated} of {count} pull requests have a new result",
     "job.enqueued.check": "{actor} queued {job_id} to check the plan of {parent_job}: {count} runs have a result",
@@ -781,6 +791,7 @@
     "triage.decided.ask": "{actor} left {subject} for you: {reason}",
     "job.requeued.automatic": "Automatic retry {retry} of {limit} for {job_id} after {failure_mode}. Attempt {attempt} is {to_status}",
     "job.requeued": "{actor} requeued {job_id} as attempt {attempt}; now {to_status}",
+    "job.requeued.merge": "Lightkeeper started {job_id} over by itself as attempt {attempt}, as it could not be merged: {reason}",
     "job.cancelled": "{actor} cancelled {job_id}: {note}",
     "job.round_stopped": "{actor} stopped the round of {job_id}. The result before it stays: {note}",
     "access.refused": "{actor} ({role}) was refused {method} {path}: {reason}",
@@ -902,7 +913,8 @@
     "not_caught_up": "GitHub still shows the earlier commit {actual} and not {expected}. Nothing was merged. Press Merge again in a moment.",
     "new_commits": "The branch has commits you have not accepted ({actual}, was {expected}). Nothing was merged. Look at them on GitHub before you merge.",
     "checks_running": "GitHub is still running {count} checks. Merge it once they are done.",
-    "restarted": "service restarted during the merge; {detail}"
+    "restarted": "service restarted during the merge; {detail}",
+    "cut_off": "the merge was broken off before its result was written; {detail}"
   },
 
   "messages": {

@@ -132,8 +132,9 @@ def _prompt(service, targets, facts) -> str:
     return _cut("\n\n".join(parts), service.limits["prompt_max"] - 1)
 
 
-def start(service, caller, body: Any) -> Dict[str, Any]:
-    """`POST /v1/fixes`. GitHub is asked outside any transaction; everything is checked again after."""
+def start(service, caller, body: Any, repair: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
+    """`POST /v1/fixes`. GitHub is asked outside any transaction; everything is checked again after. With a `repair`
+    the service starts it by itself (merge_repair.py), and the trace says so and why."""
     ids = _asked_for(service, body)
     words, reasons = service.config["fixes"], service.config["fixes"]["left_out"]
     facts: Dict[str, Dict[str, Any]] = {}
@@ -173,13 +174,14 @@ def start(service, caller, body: Any) -> Dict[str, Any]:
         made = []
         for machine in dict.fromkeys(job["machine"] for job, _ in chosen):
             made.append(_one_fix(service, db, caller, machine, [one for one in chosen if one[0]["machine"] == machine], facts,
-                                 left_out, now))
+                                 left_out, now, repair))
         return {"jobs": [service._job_dict(fix, now) for fix in made],
                 "handed": [job["id"] for job, _ in chosen], "left_out": left_out}
 
 
-def _one_fix(service, db, caller, machine: str, chosen, facts, left_out, now: float):
+def _one_fix(service, db, caller, machine: str, chosen, facts, left_out, now: float, repair=None):
     words = service.config["fixes"]
+    by_itself = {"automatic": True, "cause": repair["cause"]} if repair else {}
     targets = []
     for job, reason in chosen:
         targets.append({"n": len(targets) + 1, "job": job["id"], "title": job["title"], "repo": job["repo"],
@@ -191,15 +193,15 @@ def _one_fix(service, db, caller, machine: str, chosen, facts, left_out, now: fl
         db, caller, now, status="queued", kind=KIND_FIX,
         title=render_template(title, {"count": len(targets), "title": targets[0]["title"]})[: service.limits["title_max"]],
         prompt=_prompt(service, targets, facts), repo=targets[0]["repo"], pin_machine=machine, targets=targets)
-    service._record(db, caller, "job.enqueued", fix, now, summary_key="job.enqueued.fix",
+    service._record(db, caller, "job.enqueued", fix, now, summary_key="job.enqueued.fix" + (".automatic" if repair else ""),
                     detail={"status": fix["status"], "hold_exempt": True, "repo": fix["repo"], "base_branch": None,
                             "pin_machine": machine, "task_ref": None, "kind": KIND_FIX, "targets": [
                                 {k: t[k] for k in ("n", "job", "head_sha", "pr_url", "reason")} for t in targets],
-                            "left_out": left_out}, fields={"count": len(targets)})
+                            "left_out": left_out, **by_itself}, fields={"count": len(targets)})
     for target in targets:
         job = service._update(db, target["job"], now, fix_job=fix["id"])
-        service._record(db, caller, "job.fix_started", job, now, detail={
-            "fix_job": fix["id"], "head_sha": target["head_sha"], "reason": target["reason"]})
+        service._record(db, caller, "job.fix_started", job, now, summary_key="job.fix_started.automatic" if repair else None,
+                        detail={"fix_job": fix["id"], "head_sha": target["head_sha"], "reason": target["reason"], **by_itself})
     return fix
 
 

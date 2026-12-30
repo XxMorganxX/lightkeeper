@@ -11,7 +11,8 @@ import json
 import sqlite3
 from typing import Any, Dict, List, Optional, Tuple
 
-from queue_service import execution_graph as graph, fixes, merge_concerns, merge_watch, modules, results, review_gate, validation
+from queue_service import (execution_graph as graph, fixes, merge_concerns, merge_repair, merge_watch, modules, results,
+                           review_gate, validation)
 from queue_service.errors import ServiceError, missing_field, render_template
 from queue_service.states import (BRANCH, DELIVERED, DELIVERING, IN_REVIEW, LANDED, MERGE, MERGED, MERGING, PR_OPEN,
                                   PULL_REQUEST, RESTING, WAYS, resting)
@@ -293,7 +294,17 @@ def merge(service: Any, caller: Any, job_id: Any, body: Any) -> Dict[str, Any]:
         job = service._update(connection, job["id"], now, status=MERGING, note=None,
                               finishes=job["finishes"] if refs is None else json.dumps(refs))
         service._record(connection, caller, "job.approved", job, now, detail=dict(detail, refs=refs))
-    return service.carry_out_merge(caller, job["id"], raise_on_failure=True, stop=stop)
+    service.merges_under_way.add(job["id"])
+    try:
+        return service.carry_out_merge(caller, job["id"], raise_on_failure=True, stop=stop)
+    except ServiceError as error:
+        done = merge_repair.after_refusal(service, job["id"]) if error.code == "merge_failed" else None
+        if done is None:
+            raise
+        raise ServiceError(error.status, error.code, {"reason": "%s %s" % (error.details["reason"], done)},
+                           job=service.get_job(job["id"]))
+    finally:
+        service.merges_under_way.discard(job["id"])
 
 
 def _as_looked_at(looked_at: Optional[sqlite3.Row], job: sqlite3.Row) -> bool:
@@ -302,6 +313,15 @@ def _as_looked_at(looked_at: Optional[sqlite3.Row], job: sqlite3.Row) -> bool:
 
 
 def merge_after_delivery(service: Any, job_id: str) -> None:
+    service.merges_under_way.add(job_id)
+    try:
+        _merge_delivered(service, job_id)
+    finally:
+        service.merges_under_way.discard(job_id)
+    merge_repair.after_refusal(service, job_id)
+
+
+def _merge_delivered(service: Any, job_id: str) -> None:
     """The merge that follows a delivery. No press was about this pull request's checks, so one that is not green, or
     that cannot be read, leaves it open: merging it then takes your press on Merge, with a reason. GitHub lists
     the checks of a new commit a little after it gets it, so they are read only after that while."""

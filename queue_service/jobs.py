@@ -21,7 +21,7 @@ import threading
 import time
 from typing import Any, Callable, Dict, Iterable, List, Optional, Set
 
-from queue_service import attention, background, decisions, deliveries, fixes, links, merge_concerns, merge_watch, modules, premise as premises, preflight, trash, execution_graph as graph, final_reports, results, review_gate, plan_outcomes, task_dispositions, live_output, model_calls, notifications, research, run_outcomes, trace, transcripts, validation
+from queue_service import attention, background, decisions, deliveries, fixes, links, merge_concerns, merge_repair, merge_watch, modules, premise as premises, preflight, trash, execution_graph as graph, final_reports, results, review_gate, plan_outcomes, task_dispositions, live_output, model_calls, notifications, research, run_outcomes, trace, transcripts, validation
 from queue_service.decision_archive import DecisionArchive
 from queue_service.errors import ServiceError, missing_field, render_template
 from queue_service.owner_settings import OwnerSettings
@@ -160,6 +160,8 @@ class JobService:
         self.decision_archive: Optional[DecisionArchive] = None
         self._export_lock = threading.Lock()
         self._noticing = threading.Lock()
+        self.repairing = threading.Lock()  # one automatic repair at a time (merge_repair.py)
+        self.merges_under_way: Set[str] = set()  # jobs a thread of this process is merging now
         self._asked_about: Dict[str, int] = {}  # job -> which look at GitHub last asked whether its pull request was merged
         self._looks = itertools.count(1)
         self.pull_request_news = threading.Event()  # a pull request may look different now: the next look is soon
@@ -2477,6 +2479,7 @@ class JobService:
         the merge of the others. A few are asked about at a time, the one asked longest ago first, and only while gh is
         signed in here. It only reads there. Answers how many had been merged."""
         merge_watch.forget_old(self)
+        self.settle_cut_off_merges()
         if not self.host_ready or not self._noticing.acquire(blocking=False):
             return 0
         try:
@@ -2492,8 +2495,10 @@ class JobService:
                     look = merge_watch.look_at(self, job)
                     state = look.pull_request
                     if state.state != MERGED:
-                        if not self._move_unseen_head(job, state) and merge_watch.keep(self, job, look, ask):
-                            self.pull_request_news.set()
+                        if not self._move_unseen_head(job, state):
+                            if merge_watch.keep(self, job, look, ask):
+                                self.pull_request_news.set()
+                            merge_repair.after_look(self, job["id"])
                         continue
                     problem = self._pull_request_problem(dataclasses.replace(state, state=OPEN), job)
                     merge_watch.forget(self, job)
@@ -2610,19 +2615,30 @@ class JobService:
         the result. Ask the host what happened and record it."""
         with self.store.reading() as connection:
             stuck = connection.execute("SELECT * FROM jobs WHERE status = ?", (MERGING,)).fetchall()
-        restarted = self.config["merge_problems"]["restarted"]
+        return self._settle_merges(stuck, "restarted", "settled_on_start")
+
+    def settle_cut_off_merges(self) -> int:
+        """A merge that something broke off after the press and before its result would stay in `merging` until the
+        next start. The ones nothing here is at work on are asked about in the same way."""
+        with self.store.reading() as connection:
+            stuck = [job for job in connection.execute(
+                "SELECT * FROM jobs WHERE status = ? AND updated_at < ?",
+                (MERGING, self.clock() - self.config["pull_request_look"]["settle_seconds"])).fetchall()
+                if job["id"] not in self.merges_under_way]
+        return self._settle_merges(stuck, "cut_off", "settled_late")
+
+    def _settle_merges(self, stuck: List[sqlite3.Row], words: str, mark: str) -> int:
+        said = self.config["merge_problems"][words]
         for job in stuck:
             try:
                 state = self.pull_request_host.view(job["pr_url"])
                 if self._confirmed_merge(job, state):
                     problem = None
                 else:
-                    problem = render_template(restarted, {"detail": self._pull_request_problem(state, job)
-                                                          or state.state})
+                    problem = render_template(said, {"detail": self._pull_request_problem(state, job) or state.state})
             except Exception as error:
-                problem = render_template(restarted, {"detail": str(error) or type(error).__name__})
-            self._record_merge_result(SERVICE_CALLER, job, problem, raise_on_failure=False,
-                                      extra={"settled_on_start": True})
+                problem = render_template(said, {"detail": str(error) or type(error).__name__})
+            self._record_merge_result(SERVICE_CALLER, job, problem, raise_on_failure=False, extra={mark: True})
         return len(stuck)
 
     def settle_closing_pull_requests(self) -> int:
@@ -2672,7 +2688,8 @@ class JobService:
         self._close_pull_request(caller, job, "rejected", note)
         return self.get_job(job["id"])
 
-    def requeue(self, caller: Caller, job_id: Any) -> Dict[str, Any]:
+    def requeue(self, caller: Caller, job_id: Any, repair: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
+        """Run again. With a `repair` the service does it by itself (merge_repair.py)."""
         now = self.clock()
         with self.store.transaction() as connection:
             abandoned = self._load(connection, job_id)
@@ -2691,13 +2708,15 @@ class JobService:
             if abandoned["status"] == RUNNING:
                 final_reports.seal(connection, abandoned, now, "interrupted", "Requeued after loss of worker")
             self._require_revivable(connection, abandoned)
-            job = self._new_attempt(connection, caller, abandoned, now, stalled=stalled)
+            said = dict(repair, automatic=True) if repair else {}
+            job = self._new_attempt(connection, caller, abandoned, now, stalled=stalled,
+                                    summary_key="job.requeued.merge" if repair else None, **said)
         self._close_pull_request(caller, abandoned, "requeued", None, new_attempt=job["attempt"])
         return self.get_job(job["id"])
 
     def _new_attempt(self, connection: sqlite3.Connection, caller: Caller, abandoned: sqlite3.Row, now: float, *,
                      stalled: bool = False, retry: Optional[Dict[str, Any]] = None, status: Optional[str] = None,
-                     **said: Any) -> sqlite3.Row:
+                     summary_key: Optional[str] = None, **said: Any) -> sqlite3.Row:
         """A new attempt with a new branch, session and pull request, and nothing left of the one before.
         The same holds for a manual rerun, a service retry and a restore (which says `status`) alike: a job
         that was never released goes back to held, so none is a way around the release gate."""
@@ -2721,7 +2740,7 @@ class JobService:
         if retry:
             detail.update(automatic=True, **retry)
         self._record(connection, caller, "job.requeued", job, now, detail=detail,
-                     summary_key="job.requeued.automatic" if retry else None)
+                     summary_key="job.requeued.automatic" if retry else summary_key)
         return job
 
     # ------------------------------------------------------------------ approver: the Trash (SPEC, Trash, bell

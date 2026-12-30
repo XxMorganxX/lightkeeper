@@ -146,6 +146,8 @@ plan.
   and how much is left. Nothing is asked while the machine may take no work.
 - Scouts, triage, watching a repository for research, and drawing plans start sessions by themselves.
   They are off until you turn them on.
+- A merge you asked for that fails starts a session, or the job over, without another press, at most twice
+  for a job. `service.repair_failed_merges` turns that off.
 
 ## What is sent where
 

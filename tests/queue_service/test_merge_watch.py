@@ -128,6 +128,7 @@ class StopTests(WatchCase):
 
     def test_a_refusal_whose_cause_is_gone_leaves_the_list(self):
         job = self.open_one()
+        self.jobs.config["fixes"]["automatic"] = False  # else a session has it, and it is not on the list
         self.host.looks[job["pr_url"]] = {"conflicts": True}
         self.refused_merge(job)
         self.assertEqual(len(self.items()), 1)
@@ -216,6 +217,7 @@ class MovedTests(WatchCase):
 
 class PressTests(WatchCase):
     def test_a_stop_refuses_in_words_without_calling_the_merge(self):
+        self.jobs.config["fixes"]["automatic"] = False  # else the answer says too that a session is on it
         job = self.open_one()
         self.host.looks[job["pr_url"]] = {"conflicts": True}
         error = self.refused_merge(job)

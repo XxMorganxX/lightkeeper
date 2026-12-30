@@ -11,7 +11,7 @@ import re
 import sqlite3
 from typing import Any, Dict, Iterator, List, Mapping, Optional
 
-from queue_service import background, fixes, merge_watch, modules, owner_settings, places, preflight
+from queue_service import background, fixes, merge_repair, merge_watch, modules, owner_settings, places, preflight
 from queue_service.errors import render_template
 from queue_service.states import MERGED, RESTING
 
@@ -57,6 +57,13 @@ class _Reader:
             "SELECT seq, received_at, round, kind, detail FROM events WHERE job_id = ? AND attempt = ? AND kind IN (%s)"
             " ORDER BY seq DESC LIMIT 1" % ", ".join("?" for _ in kinds), (job["id"], job["attempt"]) + kinds).fetchone()
 
+    def repaired(self, job: sqlite3.Row, item: Item) -> Item:
+        """With what the service itself tried to get it merged."""
+        tried = merge_repair.tried_words(self.config, self.db, job)
+        if tried:
+            item["what"] += " " + tried
+        return item
+
     # --- jobs
 
     def replaced(self, job: sqlite3.Row) -> bool:
@@ -99,7 +106,7 @@ class _Reader:
             look = merge_watch.kept(self.db, job)
             stops = [one for one in look["stops"] if one["kind"] != "checks_pending"] if look else []
             if stops:
-                yield self.stopped(job, look, stops)
+                yield self.repaired(job, self.stopped(job, look, stops))
                 continue
             reason = fixes.failed_merge(self.db, job)
             event = self.last_event(job, "job.merge_failed") if reason is not None else None
@@ -117,8 +124,8 @@ class _Reader:
                         words = "merge_failed.merged_elsewhere" if seen["state"] == MERGED else "merge_failed.other_base"
                     elif seen.get("problem") == "not_open":
                         words = "merge_failed.closed"
-                yield self.item(words, "merge_failed:%d" % event["seq"], event["received_at"], reason, job,
-                                kind="merge_failed", base=seen.get("actual"), expected=seen.get("expected"))
+                yield self.repaired(job, self.item(words, "merge_failed:%d" % event["seq"], event["received_at"], reason, job,
+                                                   kind="merge_failed", base=seen.get("actual"), expected=seen.get("expected")))
                 continue
             event = self.last_event(job, "run.failed", "run.ready", "graph.settled", "job.round_stopped", "job.delivery_failed",
                                     "job.delivery_withdrawn", "job.delivered")

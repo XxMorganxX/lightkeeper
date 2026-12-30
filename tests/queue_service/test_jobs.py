@@ -1091,6 +1091,7 @@ class MergeTargetTests(JobTestCase):
     def test_a_pull_request_into_another_base_than_the_job_named_is_not_merged(self):
         job = self.review(base_branch="release")
         self.f.host.add(self.pr_url, "lightkeeper/{}-1".format(job["id"]), SHA_1, base_branch="main")
+        self.f.jobs.config["fixes"]["automatic"] = False  # the branch is put right by hand here
         error = self.assertServiceError(502, "merge_failed", self.f.press_merge, self.f.approver, job["id"], {})
         self.assertIn("release", error.details["reason"])
         self.assertEqual(self.f.host.calls_named("merge"), [])
@@ -1099,6 +1100,7 @@ class MergeTargetTests(JobTestCase):
 
     def test_with_no_base_branch_the_pull_request_must_target_the_repo_default(self):
         job = self.review()
+        self.f.jobs.config["fixes"]["automatic"] = False  # the branch is put right by hand here
         self.f.host.default_branches[REPO.lower()] = "trunk"
         self.f.host.add(self.pr_url, "lightkeeper/{}-1".format(job["id"]), SHA_1, base_branch="main")
         self.assertServiceError(502, "merge_failed", self.f.press_merge, self.f.approver, job["id"], {})

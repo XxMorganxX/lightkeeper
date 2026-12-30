@@ -287,9 +287,13 @@ worker lacking `preflight_version: 1` cannot claim coding work while the model g
 Pre-flight evidence accompanies the sealed round report. Review of the delivered commit, its tests, open
 actions and ticket closure remains a separate decision.
 
-## Failed merges go to one session
+## Failed merges go to a session
 
-`POST /v1/fixes` with the job ids of merges that failed makes one `fix` job for each machine that made
+A merge you asked for that fails is handed over by the service itself (`merge_repair.py`; SPEC, A merge that fails
+is put right), one session for each, or, for checked work, started over. `fixes.automatic` and
+`fixes.automatic_tries_max` govern it.
+
+By hand, `POST /v1/fixes` with the job ids of merges that failed makes one `fix` job for each machine that made
 them (SPEC, Results and delivery, `fixes.py`). It takes only merges this service recorded as failed at
 the commit still in the open pull request, or ones its latest look found a stop on that a session can put
 right, asks GitHub for the reviews, checks and conflicts behind each,

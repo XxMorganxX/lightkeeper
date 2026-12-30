@@ -4,7 +4,6 @@ import assert from 'node:assert/strict';
 import { mayMerge, mergeAnyway, needsReason, reasonWords } from '../web/lib/merge_concerns.js';
 import { ApiError } from '../web/lib/api.js';
 import { runBatch } from '../web/lib/today_selection.js';
-import { failedMerges } from '../web/lib/batch_failures.js';
 
 const concerns = [{ key: 'check:CI/lint:failed', kind: 'check', name: 'lint', state: 'failed', text: 'lint failed.' }];
 const refused = () => new ApiError(409, 'merge_needs_reason', 'Not merged. 1 check failed: lint. Say why it should merge anyway.');
@@ -31,5 +30,4 @@ test('in_a_batch_it_is_left_to_you_and_never_handed_to_a_session', async () => {
     reportFailure: (err) => reported.push(err), progress: (_, outcome, message) => seen.push({ outcome, message }) });
   assert.deepEqual([result.done, result.failed, reported.length], [0, 0, 0]);
   assert.equal(seen.at(-1).outcome, 'skip');
-  assert.deepEqual(failedMerges([{ outcome: seen.at(-1).outcome, row }]), []);
 });

@@ -83,15 +83,12 @@ test('a list that cannot be read is said, not shown as empty', async () => {
   assert.doesNotMatch(byId('attention-body').textContent, /Nothing needs you/);
 });
 
-test('a merge refused on its own goes to a session when one can fix it, and not when only the owner can', async () => {
-  const one = await page([item({ kind: 'merge_failed', action: 'fix', actions: ['fix'] })]);
-  assert.match(await one.attention.handOverMerge('jb_1'), /A session is on it/);
-  assert.deepEqual(one.sent, [['fix', ['jb_1']]]);
-  const other = await page([item({ kind: 'merge_failed', action: 'accept_base', actions: ['accept_base', 'fix'] })]);
-  assert.match(await other.attention.handOverMerge('jb_1'), /Needs attention/);
-  assert.deepEqual(other.sent, []);
-  const refused = await page([item({ kind: 'merge_failed', action: 'fix', actions: ['fix'] })], { fix: { jobs: [], handed: [], left_out: [{ job: 'jb_1', reason: 'Tried before.' }] } });
-  assert.match(await refused.attention.handOverMerge('jb_1'), /not handed to a session\. Tried before\./);
+test('after a refused merge the page starts nothing: it says where to look, or nothing when a session has it', async () => {
+  const left = await page([item({ kind: 'merge_failed', action: 'fix', actions: ['fix'] })]);
+  assert.match(await left.attention.afterRefusedMerge('jb_1'), /Needs attention/);
+  assert.deepEqual(left.sent, []);
+  const taken = await page([]);
+  assert.equal(await taken.attention.afterRefusedMerge('jb_1'), '');
 });
 
 test('starting over gives up a result that was accepted, so it asks once more', async () => {

@@ -72,6 +72,7 @@ class ReviewTests(GraphCase):
     def test_a_base_branch_that_moved_or_cannot_be_read_blocks_the_merge(self):
         # The live branch, not the base GitHub froze in the pull request at its last push.
         body = self.open_pull_request()
+        self.jobs.config["fixes"]["automatic"] = False  # it would start over by itself, as the next test shows
         self.f.host.branch_heads["main"] = "3"*40
         with self.assertRaises(ServiceError):
             self.f.press_merge(self.f.approver, self.id, body)
@@ -95,6 +96,17 @@ class ReviewTests(GraphCase):
         self.assertEqual(item["actions"], ["requeue", "open"])
         again = self.jobs.requeue(self.f.approver, self.id)
         self.assertEqual((again["status"], again["attempt"], again["pr_url"]), ("queued", 2, None))
+        self.assertEqual(len(self.f.host.calls_named("close")), 1)
+
+    def test_a_merge_you_asked_for_over_a_moved_base_starts_the_run_over_by_itself(self):
+        body = self.open_pull_request()
+        self.f.host.branch_heads["main"] = "3"*40
+        with self.assertRaises(ServiceError) as caught:
+            self.f.press_merge(self.f.approver, self.id, body)
+        now = self.jobs.get_job(self.id)
+        self.assertEqual((now["status"], now["attempt"], now["pr_url"]), ("queued", 2, None))
+        self.assertIn("starting over", caught.exception.details["reason"])
+        self.assertEqual(self.f.host.calls_named("merge"), [])
         self.assertEqual(len(self.f.host.calls_named("close")), 1)
 
     def test_accepted_request_is_not_a_confirmed_merge(self):

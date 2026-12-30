@@ -4,7 +4,6 @@ import { icon } from './icons.js';
 import { quantity } from './dashboard.js';
 import { selectionRange, selectionLabel, merges as endsInMerge, holdOneAnother, declineDecision, checkDecision } from './today_selection.js';
 import { createBatchQueue, queueWords } from './batch_queue.js';
-import { handOver } from './batch_failures.js';
 
 // Keep the inspector independent of the checked rows. Read keys from the
 // rendered list so a range never sweeps in filtered or collapsed items.
@@ -191,16 +190,6 @@ export function createTodayBatch({ current, redraw, repaint, refresh, api, repor
       const latest = current(row.key);
       if (allowed(latest)) chosen.set(row.key, row.original || row);
     }
-    repaint();
-    void handOverFailures(entries);
-  }
-
-  // The merges that failed go to one session by themselves. The window may be closed.
-  async function handOverFailures(entries) {
-    if (!await handOver(entries, { api, reportFailure })) return;
-    for (const { row, handed } of entries) if (handed) chosen.delete(row.key);
-    drawQueue();
-    await refresh().catch(() => false);
     repaint();
   }
 

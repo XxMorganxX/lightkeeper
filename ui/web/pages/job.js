@@ -18,7 +18,7 @@ function setUp() {
     taskNow: taskByRef,
     machineOnline,
     isBusy: (jobId) => parts.batch.holds(`job:${jobId}`) || state.merging.has(jobId),
-    afterRefusedMerge: (jobId) => parts.attention.handOverMerge(jobId),
+    afterRefusedMerge: (jobId) => parts.attention.afterRefusedMerge(jobId),
     act: parts.starts.act,
     discussButton,
   });

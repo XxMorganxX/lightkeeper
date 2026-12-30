@@ -375,6 +375,7 @@ class MergeTests(FixTestCase):
     def test_an_open_pull_request_for_another_branch_offers_both_ways(self):
         job = self.pull_request(1, SHA_1)
         self.host.add(job["pr_url"], job["branch"], SHA_1, base_branch="stage")
+        self.jobs.config["fixes"]["automatic"] = False  # else a session is moving it, and only that is left to say
         with self.assertRaises(ServiceError):
             self.approve(job)
         self.assertEqual(self.item()["actions"], ["accept_base", "fix", "open"])

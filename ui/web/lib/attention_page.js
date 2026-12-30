@@ -178,20 +178,15 @@ export function createAttention({ api, toast, onError, onChanged, onDraw = () =>
     return button(item, name, false);
   }
 
-  /** After a merge pressed on its own was refused: given to a session where one can fix it. Never throws. */
-  async function handOverMerge(jobId) {
-    const item = (await load()).find((one) => one.job === jobId && MERGE_ITEMS.has(one.kind));
-    if (!item) return '';
-    if (item.action !== 'fix') return 'See Needs attention for what you can do.';
-    try {
-      return await actionFor('fix', item, { api }).run();
-    } catch (err) {
-      return `It was not handed to a session. ${err.plain || err.message || err}`;
-    } finally {
-      void load();
-      onChanged();
-    }
+  /**
+   * After a merge was refused: where to look when something is left for the owner. What a session can put right
+   * the service hands over itself, and then nothing is on the list. Never throws.
+   */
+  async function afterRefusedMerge(jobId) {
+    const listed = (await load()).some((one) => one.job === jobId && MERGE_ITEMS.has(one.kind));
+    onChanged();
+    return listed ? 'See Needs attention for what you can do.' : '';
   }
 
-  return { load, draw, handOverMerge, quick, forJob, items: () => held.items };
+  return { load, draw, afterRefusedMerge, quick, forJob, items: () => held.items };
 }

@@ -117,6 +117,12 @@
       "example": "rebase",
       "help": "How GitHub merges a pull request when you say merge."
     },
+    "service.repair_failed_merges": {
+      "type": "yes_no", "from": "here", "to": ["service:fixes.automatic"],
+      "default": true,
+      "example": false,
+      "help": "When a merge you asked for cannot be made for a reason a session can put right, one starts by itself, and you read what it makes before it goes out. false waits for your press."
+    },
     "service.keep_copy_of_record_in": {
       "type": "path", "from": "here", "null": "none", "to": ["service:decisions.archive.path"],
       "default": null,
