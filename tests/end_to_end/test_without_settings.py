@@ -153,7 +153,10 @@ class NoSettingsAtAll(unittest.TestCase):
 
         def only_machine():
             found = [one for one in you.json("GET", "/v1/workers")["workers"] if one["online"]]
-            self.assertFalse([one["reason"] for one in found if one["reason"] and "has not run yet" not in one["reason"]])
+            # Both are said for a moment at every start: the check is still to come, or under way.
+            starting = ("has not run yet", "check is running")
+            self.assertFalse([one["reason"] for one in found
+                              if one["reason"] and not any(words in one["reason"] for words in starting)])
             return [one for one in found if one["state"] == "ready"]
         here, = self.until(only_machine)
         self.assertEqual((here["machine"], here["repos"], here["sessions_at_once"]), ("desk", ["octo/demo"], 2))
