@@ -40,9 +40,7 @@ export function previewSources({ how, jobs, job, addEvent, throwAway }) {
   // A long list, to see the sidebar run out of room: the last one has stopped.
   const many = Number(process.env.LIGHTKEEPER_UI_PREVIEW_MANY) || 0;
   for (let i = 1; i <= many; i += 1) sources.push(source(`feed-${i}`, `Feed ${i}`, i === many ? { state: 'silent', detail: 'Nothing was heard from it.' } : {}));
-  sources.push(source('followups', 'Follow-ups', { settings: settings({ triage: 'never' }) }));
-  let tasks = [...(sources.length ? [...trackerTasks(), ...MORE] : []), ...(how === 'two' ? ISSUES : []),
-    serviceTask({ ref: 'F-1', title: 'Fix the CI checks that already fail: tests', repo: 'acme/web', outcome: 'The named checks pass on the base branch.', why: 'They fail on the base branch itself, so no change can show that it passes them.', links: ['jb_f2f2f2f2f2f2'] }, 'followups', 'Follow-ups')]
+  let tasks = [...(sources.length ? [...trackerTasks(), ...MORE] : []), ...(how === 'two' ? ISSUES : [])]
     .map((task, i) => ({ ...task, changed_at: now() - i * HOUR, updated_at: now() - i * HOUR, first_seen_at: now() - 48 * HOUR }));
   // What is known before a press: the first task a press would start was found done already, the next was sent before.
   const done = tasks.find((task) => task.ref === 'ITEM-82');
