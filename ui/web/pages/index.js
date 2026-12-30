@@ -6,6 +6,8 @@
 //   nav           {label, count, group}: its line in the sidebar (core/router.js names the groups), or absent for
 //                 a page opened from elsewhere.
 //                 With `count` there is a #nav-<name>-count to write a number in
+//   under, title  a page reached by a tab of the page it is under, in place of a line in the sidebar: the name of
+//                 that page, and what its tab says. With `tabCount` the tab has a #nav-<name>-count
 //   screen        the id of its element when that is not its name. A page index.html does not hold gets an
 //                 empty one, and draws all of it
 //   setUp()       once, when the page's settings (state.config) are known and before anything is read

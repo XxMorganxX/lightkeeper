@@ -252,6 +252,8 @@ what each folder holds.
   page may do to several rows at once.
 - `lib/run_flow.js` puts every agent at a step of its run for the Flow page, `lib/flow_page.js`. The steps come from
   `WAYS` in `queue_service/execution_graph.py`; change it with `route`, or a test fails.
+- Flow and Terminals are tabs of Activity: a page with `under` has no line in the sidebar, and `lib/page_tabs.js`
+  is the row the three share.
 - `work/activity.js` and `pages/activity.js` are the Activity page, and `work/research.js` starts research
   from the Scouts page. `lib/shore/` is the picture, and `lib/shore/pace.js` says how often it moves.
 - `lib/side_fit.js` says what the sidebar gives up in a short window, and `lib/side_room.js` measures and applies it.

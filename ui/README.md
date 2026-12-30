@@ -14,7 +14,7 @@ packages; only the desktop shell needs one (Electron).
 - **Review & merge** (`#merges`) has the results to read and the open pull requests. A result opens its
   job; only a pull request is merged here, in two presses.
 - **Activity** has one row per project: coding, research and scout runs, and what runs next. It is a view
-  only.
+  only. Flow and Terminals are its tabs (`under` in `web/pages/index.js`, the row in `web/lib/page_tabs.js`).
 - **Flow** is a table with a list for each state of a run, between the line for a machine and what waits for you. It is a view only.
   The states and the ways between them come from the service (`WAYS` in `queue_service/execution_graph.py`), so a new one
   appears by itself; `WORDS` in `web/lib/run_flow.js` only gives it a nicer name, and `BACK` says why a run goes back. `flow_page.js` draws the graph and its

@@ -27,7 +27,7 @@ export default {
   name: 'activity',
   // The second line: pages that Activity replaced, whose links still open it on what they showed.
   address: /^#(?:activity(?:=[^?]{1,300})?(?:\?.*)?|work|overview|log|jobs|scouts=runs(?:\?.*)?)$/,
-  nav: { label: 'Activity', group: 'background' },
+  nav: { label: 'Activity', count: true, group: 'background' },
   setUp,
   shown() {
     page.route(activityRoute(location.hash));

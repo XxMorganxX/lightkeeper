@@ -3,6 +3,7 @@
 import { endSession } from '../core/connection.js';
 import { openJob } from '../core/router.js';
 import { parts, state } from '../core/state.js';
+import { quantity } from '../lib/dashboard.js';
 import { byId } from '../lib/dom.js';
 import { createTerminals } from '../lib/terminals.js';
 
@@ -26,7 +27,14 @@ function draw() {
   parts.terminals.sync(state.jobs, state.workers, state.eventsByJob);
   if (waitingFor && state.screen !== 'terminals') waitingFor = null;
   if (waitingFor && state.boardLoaded) shown(waitingFor);
-  byId('nav-terminals-count').textContent = parts.terminals.count() ? String(parts.terminals.count()) : '';
+  // On the tab, and on Activity's line in the sidebar, which is seen from every page.
+  const atWork = parts.terminals.count();
+  for (const id of ['nav-terminals-count', 'nav-activity-count']) {
+    const count = byId(id);
+    if (!count) continue; // The tab is in the page only once one of the three has been open.
+    count.textContent = atWork ? String(atWork) : '';
+    count.title = atWork ? quantity(atWork, 'run') + ' at work' : '';
+  }
 }
 
-export default { name: 'terminals', address: /^#terminals(?:=(jb_[0-9a-f]{12}))?$/, nav: { label: 'Terminals', count: true, group: 'background' }, setUp, shown, draw };
+export default { name: 'terminals', address: /^#terminals(?:=(jb_[0-9a-f]{12}))?$/, title: 'Terminals', under: 'activity', tabCount: true, setUp, shown, draw };

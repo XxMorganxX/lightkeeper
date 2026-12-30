@@ -1,5 +1,7 @@
 /* Activity: one row per project, and one project's page. */
 #activity { container-type: inline-size; }
+.page-tabs { flex: none; margin-bottom: 22px; }
+.terminals .page-tabs { margin-bottom: 0; }
 .nav-title { margin-top: 4px; }
 .nav-title:not(:first-child) { margin-top: 18px; }
 .activity-heading { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 14px; min-width: 0; overflow-wrap: anywhere; }

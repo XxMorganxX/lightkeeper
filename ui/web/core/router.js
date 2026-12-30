@@ -4,10 +4,12 @@ import { parts, state } from './state.js';
 import { closeFlow } from '../work/plan_map.js';
 import { byId, el } from '../lib/dom.js';
 import { icon } from '../lib/icons.js';
+import { createPageTabs } from '../lib/page_tabs.js';
 
 const JOB_ID_PATTERN = /^jb_[0-9a-f]{12}$/;
 
 let pages = [];
+let tabs = null;
 // Where the page before a job's page was, for its way back.
 let cameFrom = { hash: '#today', label: 'Today' };
 
@@ -26,6 +28,7 @@ export function setUpPages(list) {
     icon(name, 18), el('span', { text: nav.label }), nav.count ? el('span', { class: 'count', id: `nav-${name}-count` }) : null);
   byId('nav').replaceChildren(...Object.entries(GROUPS).flatMap(([group, title]) => [el('h2', { class: 'nav-title', text: title }),
     ...pages.filter((page) => page.nav?.group === group).map(line)]));
+  tabs = createPageTabs(pages);
   byId('nav-toggle').addEventListener('click', () => {
     const toggle = byId('nav-toggle');
     toggle.setAttribute('aria-expanded', String(toggle.getAttribute('aria-expanded') !== 'true'));
@@ -48,9 +51,13 @@ function showScreen(name) {
   for (const page of pages) {
     byId(screenOf(page)).hidden = screenOf(page) !== screenOf(shown);
     if (!page.nav) continue;
-    if (page.name === name) byId(`nav-${page.name}`).setAttribute('aria-current', 'page');
+    // A page under another has no line of its own: that one's line is marked.
+    if (page.name === name || page.name === shown.under) byId(`nav-${page.name}`).setAttribute('aria-current', 'page');
     else byId(`nav-${page.name}`).removeAttribute('aria-current');
   }
+  const row = tabs.show(name);
+  if (row) byId(screenOf(shown)).prepend(row);
+  tabs.focusFor(name)?.focus({ preventScroll: true });
   // Live output is read only while Terminals is the page on screen.
   if (parts.terminals) parts.terminals.setWatching(name === 'terminals');
   renderAll(true);

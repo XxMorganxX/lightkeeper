@@ -29,4 +29,4 @@ function draw() {
   if (open()) page?.draw();
 }
 
-export default { name: 'flow', address: /^#flow$/, nav: { label: 'Flow', group: 'background' }, setUp, draw };
+export default { name: 'flow', address: /^#flow$/, title: 'Flow', under: 'activity', setUp, draw };

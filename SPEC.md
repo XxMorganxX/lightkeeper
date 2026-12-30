@@ -1509,10 +1509,8 @@ A plain web page, served from this machine by `ui/server.js`. `lightkeeper up` p
 | **Needs attention** | What failed, with one press for each |
 | **Review & merge** | Results to read, pull requests to merge, and what stands in the way of one |
 | **Task Lake** | Ideas you said or typed, and what each came to |
-| **Activity** | What runs in the background, one row per project: coding, research and scout runs, their results and what runs next. A view only |
-| **Flow** | Where every agent stands in the steps of its run, and what waits in line for one. A view only |
+| **Activity** | What runs in the background, in three tabs. **Activity**: one row per project, with coding, research and scout runs, their results and what runs next. A view only. **Flow**: where every agent stands in the steps of its run, and what waits in line for one. A view only. **Terminals**: a map of every session at work and how it is going, and each run while it happens. You can watch, not type |
 | **Scouts** | What they proposed; each project, how often it is looked at and whether research watches it. Research is started here |
-| **Terminals** | A map of every session at work and how it is going, and each run while it happens. You can watch, not type |
 | **Sources**, **Machines**, **API keys** | Connected software, and triage; your machines; keys |
 | **Learnings** | What agents propose to remember, and on what grounds. Nothing on it is applied |
 | **Trash** | What you said no to |
@@ -1554,6 +1552,11 @@ page says so if the answer to the release is lost.
   characters are shown.
 
 The page cannot run commands. Where one is needed it shows it, to copy.
+
+**The tabs of Activity.** Flow and Terminals have no line of their own in the sidebar. A row of tabs at the top
+of each of the three leads from one to the others, and Activity is marked in the sidebar while any of them is open.
+Each keeps its own address (`#flow`, `#terminals`, and `#terminals=` with a job for one run), so links to them and
+the browser's back button work. How many runs are at work stands on the Terminals tab and on Activity's line.
 
 **The map in Terminals.** Terminals opens on a map: a card for every session at work, under its project, with the
 runs of one plan under that plan. Pressing a card opens the run's tab, or for a scout its run on Activity.

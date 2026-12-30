@@ -83,7 +83,7 @@
 /* A page with nothing to show yet: only what it is for. */
 .new-page { display: flex; flex-direction: column; gap: 16px; margin-top: 14px; }
 /* Whatever a page draws of its own has its own display, and none of it is wanted now. */
-.screen[data-new] > :not(.page-head, .new-page-place, dialog), .screen[data-new] > .page-head > :not(h1, .day-title) { display: none !important; }
+.screen[data-new] > :not(.page-head, .page-tabs, .new-page-place, dialog), .screen[data-new] > .page-head > :not(h1, .day-title) { display: none !important; }
 
 @media (max-width: 860px) {
   /* The titles lead to pages now, so they stay beside their lists. */

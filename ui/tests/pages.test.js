@@ -41,7 +41,7 @@ test('what_is_in_lib_never_reaches_for_the_pages_state', () => {
 test('the_sidebar_names_each_page_once_and_what_you_set_up_stands_in_its_own_lists', () => {
   const group = (name) => PAGES.filter((page) => page.nav?.group === name).map((page) => page.name);
   assert.deepEqual(group('move').filter((name) => name !== 'merges'), ['today', 'attention', 'lake']);
-  assert.deepEqual(group('background'), ['activity', 'flow', 'terminals', 'learnings', 'trash']);
+  assert.deepEqual(group('background'), ['activity', 'learnings', 'trash']);
   for (const page of PAGES.filter((one) => one.nav)) assert.ok(['move', 'background'].includes(page.nav.group), page.name);
   // Scouts has its line among the sources (scouts_light.js), always. The other three are in the page itself.
   const html = fs.readFileSync(path.join(WEB, 'index.html'), 'utf8');
@@ -78,4 +78,14 @@ test('a_run_an_address_names_is_opened_once_the_jobs_are_read', async () => {
   assert.deepEqual(asked, ['jb_0123456789ab']);
   page.shown(null);
   assert.deepEqual(asked.slice(1), ['map']);
+});
+
+test('flow_and_terminals_stand_under_activity_and_keep_their_addresses', () => {
+  const under = PAGES.filter((page) => page.under === 'activity');
+  assert.deepEqual(under.map((page) => page.name), ['flow', 'terminals']);
+  for (const page of under) {
+    assert.equal(page.nav, undefined, page.name);
+    assert.ok(page.title, page.name); // The way back from a job's page says it.
+    assert.deepEqual(opens(`#${page.name}`), [page.name]);
+  }
 });

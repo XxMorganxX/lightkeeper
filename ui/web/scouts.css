@@ -67,8 +67,9 @@
   .project { grid-template-columns: 1fr; }
   .project-place { flex-direction: row; }
 }
-.scout-pages { flex-wrap: wrap; gap: 0 28px; }
-.scout-pages .tab { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; text-decoration: none; }
+/* The tabs of Scouts, and those that Activity shares with Flow and Terminals. */
+:is(.scout-pages, .page-tabs) { flex-wrap: wrap; gap: 0 28px; }
+:is(.scout-pages, .page-tabs) .tab { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; text-decoration: none; }
 .scout-pages .tab[aria-current="page"] { color: var(--ink); font-weight: 500; border-bottom-color: var(--ink); }
 .scout-page-count { padding: 1px 7px; border-radius: 6px; background: var(--chip); font-size: 12px; font-weight: 500; font-variant-numeric: tabular-nums; }
 .scout-page-tasks { color: var(--accent); font-size: 12px; font-weight: 500; }
@@ -81,7 +82,7 @@
 #scouts { gap: 20px; max-width: 1480px; }
 #scout-settings { text-decoration: none; }
 #scout-settings[aria-current=page], .proposal-count { background: var(--active); color: var(--accent); }
-.scout-pages .tab[aria-current=page] { color: var(--accent); border-color: var(--accent); font-weight: 600; }
+:is(.scout-pages, .page-tabs) .tab[aria-current=page] { color: var(--accent); border-color: var(--accent); font-weight: 600; }
 .proposal-count { display: inline-flex; justify-content: center; min-width: 26px; padding: 2px 7px; border-radius: 6px; font-size: 12px; font-weight: 600; text-decoration: none; }
 .scout-filters, .scout-choices, .project-info { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
 .scout-filters { justify-content: space-between; }
