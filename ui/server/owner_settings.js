@@ -26,6 +26,7 @@ export function readConfigs(environment = process.env) {
     configs.triage.classifier.claude_bin = claude;
     configs.research.proposer.model.claude_bin = claude;
     configs.research.visual_reports.claude_bin = claude;
+    configs.research.learning_groups.model.claude_bin = claude;
   }
   return configs;
 }

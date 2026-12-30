@@ -53,8 +53,8 @@ test('each setting reaches the program that goes by it', (t) => {
 test('claude is where this machine\'s settings say, and another machine\'s say nothing here', (t) => {
   const machines = { desk: { programs: { claude: '/opt/tools/claude' } }, buildbox: { programs: { claude: '/srv/claude' } } };
   const { triage, research } = readConfigs(home(t, { machines }, 'desk'));
-  assert.deepEqual([triage.classifier.claude_bin, research.proposer.model.claude_bin, research.visual_reports.claude_bin],
-    Array(3).fill('/opt/tools/claude'));
+  assert.deepEqual([triage.classifier.claude_bin, research.proposer.model.claude_bin, research.visual_reports.claude_bin, research.learning_groups.model.claude_bin],
+    Array(4).fill('/opt/tools/claude'));
   assert.equal(readConfigs(home(t, { machines }, 'other')).triage.classifier.claude_bin, 'claude');
   assert.equal(readConfigs(home(t, { machines })).triage.classifier.claude_bin, 'claude');
 });
