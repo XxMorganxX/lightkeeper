@@ -85,6 +85,7 @@ KINDS: Dict[str, Tuple[str, str]] = {
     "learnings.dismissed": ("learning", NO),
     "learnings.reopened": ("learning", BACK),
     "learnings.scoped": ("learning", CHANGE),
+    "learnings.task_made": ("learning", YES),
     "triage.mode_set": ("rule", SET),
     "machine.preferred": ("rule", SET),
     "research.watch_added": ("rule", YES),

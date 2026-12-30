@@ -17,6 +17,8 @@ class LearningRoutes(Learnings):
         ("POST", ITEM + r"/keep", (APPROVER,), "post_keep"),
         ("POST", ITEM + r"/dismiss", (APPROVER,), "post_dismiss"),
         ("POST", ITEM + r"/reopen", (APPROVER,), "post_reopen"),
+        ("GET", ITEM + r"/task", (APPROVER,), "get_task"),
+        ("POST", ITEM + r"/task", (APPROVER,), "post_task"),
     ]
     LARGE_BODIES = {}
 
@@ -34,3 +36,9 @@ class LearningRoutes(Learnings):
 
     def post_reopen(self, request):
         return 200, self.decide(request.caller, request.params["item_n"], NEW)
+
+    def get_task(self, request):
+        return 200, self.task_draft(request.params["item_n"])
+
+    def post_task(self, request):
+        return 201, self.make_task(request.caller, request.params["item_n"], request.json_body())

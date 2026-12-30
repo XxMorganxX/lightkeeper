@@ -116,7 +116,7 @@ One word for one thing, in the code, on the page and in the docs.
 | **Scout** | An agent of Lightkeeper that reads your projects and proposes tasks. It is not a source. |
 | **Triage** | A model that judges tasks waiting for you. Off until you turn it on. |
 | **Plan** | What research found, in blocks. Each block you approve becomes a job. |
-| **Learning** | A short rule that an agent proposes to remember. It waits for you to read. Nothing applies it. |
+| **Learning** | A short rule that an agent proposes to remember. It waits for you to read. No session is given it. |
 | **Trace** | The list of everything that happened. Rows are added, never changed. |
 | **Ref** | The name of one thing: a job by its id, anything else as `<where>:<its own ref>`, such as `home-tasks:demo-1`, `scouts:SC-3`, `task-lake:VI-12`. |
 | **API key** | What a program shows the service to say who it is. In the code: `keys`. |
@@ -927,6 +927,8 @@ rows the worker must hold the job or run. What each role is for is in [API keys]
 | `POST /v1/learnings/{n}/keep` | approver | `{}` or `{scope, kind, step}` → `{learning}`. Also sets where a kept one holds. Starts nothing |
 | `POST /v1/learnings/{n}/dismiss` | approver | `{}` → `{learning}` |
 | `POST /v1/learnings/{n}/reopen` | approver | `{}` → `{learning}`: back among the new ones |
+| `GET /v1/learnings/{n}/task` | approver | `{repo, title, prompt}`, the order a job from it would have. Only for one kept for its project. Makes nothing |
+| `POST /v1/learnings/{n}/task` | approver | `{prompt}` → `201 {job, learning}`, a held job. `409 learning_task_open` while the last one is open |
 
 | Decision | Why |
 |---|---|
@@ -1459,13 +1461,27 @@ a kind. A rule seen in two repositories or more (`global_after_repos`) is marked
 every project. Only you move it there.
 
 The **Learnings** page lists them, those that most runs met first, and can show one scope or step. *Keep* and *Dismiss* are your opinion,
-recorded as every decision is. **Nothing is applied:** no prompt, no instruction file and no job is made
-from a learning, kept or not, and no session is shown one. The queue is there to see whether what agents
-propose is good enough to go further.
+recorded as every decision is. Neither one gives a learning to a session, and no prompt is made from one.
+
+**Keep can lead to a task.** For a learning that you kept for one project, *Make a task from this* shows you the
+whole order, which you can change, and then makes a held job for that repository. The order asks for the rule to
+be added to its `AGENTS.md` or `CLAUDE.md`, whichever it uses. The evidence is left out unless you add it: it can
+hold private detail. It is an ordinary job, saved on hold: it starts on your press and not by triage, its change
+is read and accepted like any other, and like any job of yours it may get the first look while it waits. The job
+names the learning (`learnings:LN-1`) and the learning names the job. No second one is made while it is open or
+after it landed. For every other scope the page only shows the line to copy and where it would go, such as the
+[`prompts`](docs/settings.md#prompts) section of your settings. It writes no setting.
+
+**An accepted change to a repository's own instruction file is the only way a learning takes effect.** The rule is
+then in the repository for whoever reads that file. Lightkeeper's own sessions are started without the
+repository's instruction files and are not told to read them.
 
 | Decision | Why |
 |---|---|
-| Nothing reads a learning back into a session. | It is a model's text, made after reading files that anybody may have written. A rule that agents hand to agents could steer all of them. |
+| No session is given a learning. | It is a model's text, made after reading files that anybody may have written. A rule that agents hand to agents could steer all of them. |
+| It takes effect only as an accepted change to a repository's instruction file. | You read the order and then the change, and the file is where that project's rules already are. |
+| The evidence stays out of the order. | It quotes files and errors, and the change may be published. |
+| Where it holds is yours to say. | The agent saw one run. Seeing it in two repositories is a hint, not proof that it holds everywhere. |
 | Asked for in the answer, not in a session of its own. | The agent still knows what it stumbled over, and it costs a few hundred words and no extra run. |
 | It never touches the result. | A step must pass or fail on its work, whatever it thinks it learned. |
 | One you dismissed stays dismissed when it is proposed again. | You have said what you think of it. The count still grows. |
@@ -1528,7 +1544,7 @@ A plain web page, served from this machine by `ui/server.js`. `lightkeeper up` p
 | **Activity** | What runs in the background, in three tabs. **Activity**: one row per project, with coding, research and scout runs, their results and what runs next. A view only. **Flow**: where every agent stands in the steps of its run, and what waits in line for one. A view only. **Terminals**: a map of every session at work and how it is going, and each run while it happens. You can watch, not type |
 | **Scouts** | What they proposed; each project, how often it is looked at and whether research watches it. Research is started here |
 | **Sources**, **Machines**, **API keys** | Connected software, and triage; your machines; keys |
-| **Learnings** | What agents propose to remember, and on what grounds. Nothing on it is applied |
+| **Learnings** | What agents propose to remember, on what grounds and where each holds. No session is given one |
 | **Trash** | What you said no to |
 | **A job** | Its order, its result with the diff, what checked it, and everything that happened |
 
@@ -1673,7 +1689,7 @@ or a bird is out over the page. With reduced motion it is a still picture. Flow 
 - let a scout run a repository's tests, or look up known security holes.
 
 **It is not made for** several people who share one installation, for work other than code, or for
-changing its own prompts from what it learns: [learnings](#learnings) are only listed. A repository with submodules, with SHA-256 objects or with
+changing its own prompts from what it learns: [learnings](#learnings) are given to no session. A repository with submodules, with SHA-256 objects or with
 a git filter of its own cannot be worked on. Nothing helps you go back to an older version: keep a backup
 of `state/` if you want that way open.
 

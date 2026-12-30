@@ -64,7 +64,7 @@
     "verified_runs": "Coding jobs that are checked at each step.",
     "delivery": "What accepting a result does by default.",
     "films": "Short films that explain a task. Off unless you turn them on, and macOS only.",
-    "learnings": "What agents propose to remember. It is listed, and never applied.",
+    "learnings": "What agents propose to remember. It is listed for you, and no session is given it.",
     "notes": "A notes server of your own.",
     "diagnostics": "Help with what went wrong on a page."
   },
@@ -533,7 +533,7 @@
       "type": "yes_no", "from": "host", "to": ["worker:learnings.collect"],
       "default": true,
       "example": false,
-      "help": "Ask every agent session what it learned that other agents should know. The answers wait on the Learnings page. Nothing is applied. Adds some 500 words to each session."
+      "help": "Ask every agent session what it learned that other agents should know. The answers wait on the Learnings page. No session is given them. Adds some 500 words to each session."
     },
     "notes": {
       "type": "object", "from": "host", "null": "none", "to": ["worker:notes"],

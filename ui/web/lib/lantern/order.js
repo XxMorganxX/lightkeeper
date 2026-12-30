@@ -88,7 +88,9 @@ export function createOrder(room) {
     ];
     if (job.branch) rows.push(more('Branch', el('code', { text: job.branch })));
     if (job.head_sha) rows.push(more('Commit', el('code', { text: job.head_sha })));
-    if (job.task_ref) rows.push(more('Task', job.task_ref));
+    const learned = /^learnings:(LN-[0-9]+)$/.exec(job.task_ref || '');
+    if (learned) rows.push(more('Made from', el('a', { href: '#learnings', text: `learning ${learned[1]}` })));
+    else if (job.task_ref) rows.push(more('Task', job.task_ref));
     rows.push(more('Added', el('time', { title: fullTime(job.created_at), text: `${ago(job.created_at, now)}${job.source ? ` by ${job.source}` : ''}` })));
     if (job.released_at) rows.push(more('Released', el('time', { title: fullTime(job.released_at), text: ago(job.released_at, now) })));
     rows.push(more('Updated', el('time', { title: fullTime(job.updated_at), text: ago(job.updated_at, now) })));

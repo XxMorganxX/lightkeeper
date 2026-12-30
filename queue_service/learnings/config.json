@@ -8,6 +8,10 @@
     "suggested_scope": {"this_project": "project", "other_projects": "kind", "every_project": "global", "lightkeeper": "flow"},
     "steps": ["understand", "cross_check", "implement", "verify", "research", "plan_challenge", "check", "learn"],
     "global_after_repos": 2,
+    "task": {
+      "title": "Add a learned rule to the agent instructions ({ref})",
+      "order": "Add one rule to the instruction file that this repository already keeps for coding agents: AGENTS.md or CLAUDE.md, whichever it uses. When one only points to the other, change the one that holds the rules. When there is neither, make AGENTS.md.\n\nThe rule, as a session proposed it and I kept it:\n\n> {rule}\n\nCheck it against the code first. If it does not hold, or the file already says it, change nothing and say so. Otherwise add it where it belongs, in the words and style of the file, and change nothing else."
+    },
     "limits": {
       "kind_max": 80,
       "per_session_max": 3,
@@ -19,13 +23,16 @@
   },
   "event_summaries": {
     "learnings.proposed": "{machine} proposed learning {ref}, from {from} ({step})",
-    "learnings.kept": "{actor} kept learning {ref}. Nothing was applied",
+    "learnings.kept": "{actor} kept learning {ref}",
     "learnings.dismissed": "{actor} dismissed learning {ref}",
     "learnings.reopened": "{actor} put learning {ref} back among the new ones",
-    "learnings.scoped": "{actor} changed where learning {ref} holds"
+    "learnings.scoped": "{actor} changed where learning {ref} holds",
+    "learnings.task_made": "{actor} made a held job from learning {ref}"
   },
   "error_messages": {
     "learning_not_found": "No learning has that number.",
+    "learning_not_for_task": "A task can be made from a learning that you kept for one project.",
+    "learning_task_open": "A job made from this learning is still open.",
     "learning_no_project": "No project is known for this learning, so it cannot be held for one.",
     "learning_run_unknown": "This machine had no such run, so nothing can be learned from it."
   }

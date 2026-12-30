@@ -1,5 +1,5 @@
-"""Learnings (SPEC, Learnings): what agents propose to remember, in a queue the owner reads. Nothing is applied: no
-prompt, no instruction file and no job is made from one. This file is the module's face to the platform; the
+"""Learnings (SPEC, Learnings): what agents propose to remember, in a queue the owner reads. No session is given
+one. The owner may make a held job from one, which writes it into its repository's instruction file. This file is the module's face to the platform; the
 rules are in service.py."""
 from queue_service.learnings import schema
 from queue_service.modules import Module

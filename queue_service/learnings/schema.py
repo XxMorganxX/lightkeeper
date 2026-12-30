@@ -40,6 +40,13 @@ CREATE TABLE IF NOT EXISTS learnings_scopes (
     decided_by TEXT NOT NULL,
     decided_at REAL NOT NULL
 );
+-- The jobs the owner made from one, to write it into its repository's instructions. A job names it back in task_ref.
+CREATE TABLE IF NOT EXISTS learnings_tasks (
+    job_id TEXT PRIMARY KEY,
+    item_n INTEGER NOT NULL REFERENCES learnings_items(n),
+    made_by TEXT NOT NULL,
+    made_at REAL NOT NULL
+);
 -- Each time a session proposed it: which one, and on what grounds.
 CREATE TABLE IF NOT EXISTS learnings_sightings (
     submission TEXT NOT NULL,

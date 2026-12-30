@@ -191,6 +191,59 @@ class LearningTests(ServerTestCase):
         self.propose(step="learn")
         self.assertEqual(self.queue()["learnings"][0]["sightings"][0]["step"], "learn")
 
+    # ------------------------------------------------------------------ a task from it
+
+    def draft(self, number=1, expect=200):
+        return self.call("GET", ROOT + "/%d/task" % number, self.approver, expect=expect)
+
+    def make(self, prompt, number=1, expect=201):
+        return self.call("POST", ROOT + "/%d/task" % number, self.approver, {"prompt": prompt}, expect)
+
+    def test_only_a_learning_kept_for_one_project_becomes_a_task(self):
+        self.propose()
+        self.draft(expect=409)
+        self.keep({"scope": "global"})
+        self.draft(expect=409)
+        self.make("Do it.", expect=409)
+        self.keep({"scope": "project"})
+        draft = self.draft()
+        self.assertEqual(draft["repo"], REPO)
+        for part in ("AGENTS.md", "CLAUDE.md", "> " + WORDS):
+            self.assertIn(part, draft["prompt"])
+        self.assertNotIn("missing column", draft["prompt"])
+
+    def test_the_task_is_a_held_job_with_the_text_the_owner_read(self):
+        self.propose()
+        self.keep()
+        made = self.make("Add this to AGENTS.md: run the migration first.")
+        job = made["job"]
+        self.assertEqual((job["status"], job["repo"], job["kind"], job["task_ref"], job["manual_release"]),
+                         ("held", REPO, "code", "learnings:LN-1", True))
+        self.assertEqual(job["prompt"], "Add this to AGENTS.md: run the migration first.")
+        self.assertNotIn("LN-1: Run", job["title"])
+        self.assertNotIn("migration", job["title"])
+        self.assertEqual(made["learning"]["task"], {"job": job["id"], "status": "held"})
+        self.assertEqual(self.queue()["learnings"][0]["task"]["job"], job["id"])
+        self.assertIn("learnings.task_made", self.kinds())
+        self.assertNotIn("migration", json.dumps(self.fixture.events()))
+
+    def test_it_is_not_offered_twice_while_the_job_is_open(self):
+        self.propose()
+        self.keep()
+        job = self.make("One.")["job"]["id"]
+        self.make("Two.", expect=409)
+        self.draft(expect=409)
+        self.call("POST", "/v1/jobs/%s/cancel" % job, self.approver, {})
+        self.assertNotEqual(self.make("Three.")["job"]["id"], job)
+
+    def test_no_other_key_makes_a_job_from_a_learning(self):
+        self.propose()
+        self.keep()
+        self.call("POST", ROOT + "/1/task", self.buildbox, {"prompt": "x"}, 403)
+        self.call("GET", ROOT + "/1/task", self.buildbox, expect=403)
+        self.make(" ", expect=400)
+        self.make("x" * 100000, expect=400)
+
     def test_what_a_session_is_asked_for_is_what_the_service_takes(self):
         settings, asked = load_config()["learnings"], load_worker_config()["learnings"]["schema"]
         shape = asked["items"]["properties"]

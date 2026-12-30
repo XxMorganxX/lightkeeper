@@ -298,11 +298,11 @@ Short films that explain a task. Off unless you turn them on, and macOS only. Se
 
 ### learnings
 
-What agents propose to remember. It is listed, and never applied. Set by the host.
+What agents propose to remember. It is listed for you, and no session is given it. Set by the host.
 
 | Setting | What it does | Allowed | Default | Example |
 |---|---|---|---|---|
-| `learnings.collect` | Ask every agent session what it learned that other agents should know. The answers wait on the Learnings page. Nothing is applied. Adds some 500 words to each session. | True or false | `true` | `false` |
+| `learnings.collect` | Ask every agent session what it learned that other agents should know. The answers wait on the Learnings page. No session is given them. Adds some 500 words to each session. | True or false | `true` | `false` |
 
 ### notes
 

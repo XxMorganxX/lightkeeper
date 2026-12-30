@@ -1,6 +1,8 @@
-// The Learnings page (SPEC, Learnings): what agents propose to remember, and on what grounds. It applies nothing.
+// The Learnings page (SPEC, Learnings): what agents propose to remember, and on what grounds. It gives none to a
+// session. What a kept one can lead to is a held job that writes it into its repository, or text to copy.
 // Every text was written by a model, so it goes through el() as text. The page holds its own data.
 import { whyNotRead } from './api.js';
+import { copyable } from './copyable.js';
 import { byId, el } from './dom.js';
 import { ago, nowSeconds, repoName } from './format.js';
 import { morphChildren } from './reconcile.js';
@@ -8,12 +10,14 @@ import { tags } from './tags.js';
 
 export const STATES = [['new', 'New'], ['kept', 'Kept'], ['dismissed', 'Dismissed']];
 export const SCOPES = { project: 'This project', kind: 'Projects of a kind', global: 'Every project', flow: 'Agent flow' };
+// A job made from a learning that ended this way left nothing behind, so another may be made.
+const DEAD = ['failed', 'rejected', 'cancelled'];
 export const BELONGS_IN = { project_instructions: "The project's CLAUDE.md or AGENTS.md", global_instructions: 'Your global CLAUDE.md', lightkeeper: "Lightkeeper's prompts or settings", code: 'A test, a script or a comment', unsure: 'The agent is not sure' };
 const STEPS = { understand: 'Understanding a job', cross_check: 'Cross-checking a job', implement: 'Coding', verify: 'Verifying', code: 'Coding', fix: 'Repairing a merge',
   research: 'Research', plan_challenge: 'Challenging a plan', check: 'Checking a plan', scout: 'A scout', chooser: 'Choosing what scouts propose', discussion: 'A discussion',
   task_lake_sort: 'Sorting a brain dump', task_lake_research: 'Looking into an idea', task_lake_survey: 'Looking into a proposal' };
 const VERBS = { new: [['Keep', 'keep'], ['Dismiss', 'dismiss']], kept: [['Dismiss', 'dismiss'], ['Back to new', 'reopen']], dismissed: [['Keep', 'keep'], ['Back to new', 'reopen']] };
-const SAID = { keep: 'Kept. Nothing was applied.', dismiss: 'Dismissed.', reopen: 'Back among the new ones.' };
+const SAID = { keep: 'Kept. No session is given it.', dismiss: 'Dismissed.', reopen: 'Back among the new ones.' };
 const NONE = { new: 'Nothing new. Agents add to this list as they finish their steps, and most steps teach nothing.', kept: 'You have kept none yet.', dismissed: 'You have dismissed none.' };
 
 // The steps a scope can be held to, as config `learnings.settings.steps` of the service lists them.
@@ -24,6 +28,19 @@ export const stepWords = (step) => STEPS[step] || step.replaceAll('_', ' ');
 export function scopeWords({ scope, kind, step, confirmed }) {
   const where = scope === 'kind' && kind ? `${SCOPES.kind}: ${kind}` : SCOPES[scope] || scope;
   return `${where}${step ? `, ${stepWords(step).toLowerCase()}` : ''}${confirmed ? '' : ' (suggested)'}`;
+}
+
+/**
+ * For a learning that is no one repository's: `{text, where}`, the line to copy and where it would go. The page writes
+ * no setting.
+ */
+export function copyOf({ learning, scope: { scope, kind, step } }) {
+  const text = scope === 'kind' && kind ? `In ${kind} projects: ${learning}` : learning;
+  const research = step === 'research' || step === 'plan_challenge';
+  if (step && step !== 'implement' && !research) return { text, where: "No setting reaches this step. It would be a change to Lightkeeper's own prompts." };
+  const setting = research ? 'prompts.research.append' : 'prompts.coding.append';
+  const limit = scope === 'kind' ? ' A setting cannot be limited to a kind, so the line names it.' : '';
+  return { text, where: `It would go in the prompts section of your settings.json, as ${setting}.${limit} Put nothing private in it: an agent may repeat it.` };
 }
 
 /** The learnings one tab and the filters show, those that most runs met first. */
@@ -41,6 +58,7 @@ export function createLearnings({ api, toast, onError }) {
   const held = { learnings: [], counts: {}, error: null, state: 'new', scope: '', step: '' };
   const busy = new Set();
   const picks = new Map(); // learning number -> the scope picked on the page and not yet sent
+  const drafts = new Map(); // learning number -> the order being read and changed
 
   const pickOf = (one) => picks.get(one.n) || { scope: one.scope.scope, kind: one.scope.kind || '', step: one.scope.step || '' };
   const change = (one, field, value) => {
@@ -83,6 +101,28 @@ export function createLearnings({ api, toast, onError }) {
     draw();
   }
 
+  async function act(one, work, said) {
+    if (busy.has(one.n)) return;
+    busy.add(one.n);
+    draw();
+    try {
+      await work();
+      if (said) toast(said);
+    } catch (err) {
+      onError(err);
+      toast(err.plain || String(err));
+    }
+    busy.delete(one.n);
+    draw();
+  }
+
+  const openDraft = (one) => act(one, async () => { drafts.set(one.n, (await api.learningTask(one.n))); });
+  const makeTask = (one) => act(one, async () => {
+    await api.makeLearningTask(one.n, drafts.get(one.n).prompt);
+    drafts.delete(one.n);
+    await load();
+  }, 'Held. Nothing starts until you start it.');
+
   const show = (change) => { Object.assign(held, change); draw(); };
 
   // Only a job has a page of its own to open.
@@ -111,6 +151,35 @@ export function createLearnings({ api, toast, onError }) {
 
   const moved = (one) => picks.has(one.n) && JSON.stringify(picks.get(one.n)) !== JSON.stringify({ scope: one.scope.scope, kind: one.scope.kind || '', step: one.scope.step || '' });
 
+  const press = (one, text, name, run) => el('button', { type: 'button', class: 'button small', text, 'aria-label': `${text}: ${one.ref}`,
+    dataset: { key: `${name}:${one.n}` }, disabled: busy.has(one.n), on: { click: () => void run(one) } });
+
+  /** What a kept one can lead to. A new or dismissed one leads nowhere. */
+  function next(one) {
+    const { scope } = one;
+    if (one.state !== 'kept' || !scope.confirmed) return null;
+    const key = `next:${one.n}`;
+    if (scope.scope !== 'project') {
+      const { text, where } = copyOf(one);
+      return el('div', { class: 'learning-next', dataset: { key: `${key}:copy` } }, el('p', { class: 'quiet', text: where }), copyable(text, `the text of ${one.ref}`));
+    }
+    const task = one.task && el('p', { class: 'quiet', dataset: { key: `${key}:task` } }, `A task was made from this: ${one.task.status.replaceAll('_', ' ')}. `,
+      el('a', { href: `#job=${one.task.job}`, text: 'Open the task' }));
+    const offered = one.repo && (!one.task || DEAD.includes(one.task.status));
+    const draft = drafts.get(one.n);
+    if (!offered || !draft) {
+      return el('div', { class: 'learning-next', dataset: { key } }, task, offered ? press(one, 'Make a task from this', 'draft', openDraft) : null);
+    }
+    const box = el('textarea', { rows: 10, 'aria-label': `The order for ${one.ref}`, dataset: { key: `${key}:box` },
+      on: { input: (event) => { drafts.set(one.n, { ...drafts.get(one.n), prompt: event.target.value }); } } });
+    box.value = draft.prompt;
+    return el('div', { class: 'learning-next', dataset: { key: `${key}:draft` } }, task,
+      el('p', { class: 'quiet', text: `A job for ${repoName(draft.repo)}, held until you start it. You read and accept what it changes as with any job. The evidence is left out, because it can hold private detail: add what the agent needs yourself.` }),
+      box,
+      el('div', { class: 'learning-buttons' }, press(one, 'Create held task', 'make', makeTask),
+        press(one, 'Cancel', 'undraft', () => { drafts.delete(one.n); draw(); })));
+  }
+
   const button = (one, text, verb) => el('button', { type: 'button', class: 'button small', text, 'aria-label': `${text}: ${one.ref}`,
     dataset: { key: `${verb}:${one.n}` }, disabled: busy.has(one.n), on: { click: () => void decide(one, verb) } });
 
@@ -129,7 +198,8 @@ export function createLearnings({ api, toast, onError }) {
           el('ul', { class: 'learning-sightings' }, one.sightings.map(sighting)),
           older > 0 ? el('p', { class: 'quiet', text: `And ${older} earlier.` }) : null),
         one.state === 'dismissed' ? null : scopeFields(one),
-        one.state === 'kept' && moved(one) ? button(one, 'Save where it holds', 'keep') : null),
+        one.state === 'kept' && moved(one) ? button(one, 'Save where it holds', 'keep') : null,
+        next(one)),
       el('div', { class: 'learning-buttons' }, VERBS[one.state].map(([text, verb]) => button(one, text, verb))));
   }
 

@@ -1,8 +1,9 @@
 """Learnings (SPEC, Learnings): taking what a session proposed, counting what is proposed again, and the
 owner's keep or dismiss.
 
-A learning is a model's text. It is checked for shape and size, shown to the owner, and goes no further: nothing
-here, or anywhere, reads it back into a prompt. The trace gets numbers, never the words.
+A learning is a model's text. It is checked for shape and size and shown to the owner. Nothing here, or anywhere,
+puts it into a session's prompt by itself: the one way on is a held job that the owner makes, whose text they have
+read, and which writes it into its repository's own instruction file. The trace gets numbers, never the words.
 """
 from __future__ import annotations
 
@@ -14,10 +15,11 @@ from typing import Any, Dict, Optional, Tuple
 
 from queue_service import modules, validation
 from queue_service.body_checks import BodyChecks
-from queue_service.errors import ServiceError
-from queue_service.jobs import JobService
+from queue_service.errors import ServiceError, render_template
+from queue_service.jobs import CANCELLED, FAILED, HELD, REJECTED, JobService
 from queue_service.keys import Caller
 from queue_service.learnings.schema import item_ref
+from queue_service.research import KIND_CODE
 
 NEW, KEPT, DISMISSED = "new", "kept", "dismissed"
 STATES = (NEW, KEPT, DISMISSED)
@@ -153,6 +155,7 @@ class Learnings(BodyChecks):
         in_repos = len((self._repos(connection) if repos is None else repos).get(words_of(item["learning"]), ()))
         return dict(shown, ref="LN-%d" % item["n"], seen=seen, proposed=proposed, scope=scope, repos=in_repos,
                     suggest_global=scope["scope"] != "global" and in_repos >= self.settings["global_after_repos"],
+                    task=self._task(connection, item["n"]),
                     sightings=[dict(row) for row in sightings])
 
     def _item(self, connection: sqlite3.Connection, number: Any) -> sqlite3.Row:
@@ -202,6 +205,58 @@ class Learnings(BodyChecks):
         return {"scope": scope,
                 "kind": self._line(given["kind"], "kind", self.limits["kind_max"], optional=True),
                 "step": None if given["step"] is None else self._one_of(given["step"], "step", self.settings["steps"])}
+
+    # ------------------------------------------------------------------ a task from one
+
+    @staticmethod
+    def _task(connection: sqlite3.Connection, n: int) -> Optional[Dict[str, str]]:
+        """The latest job made from it, or None."""
+        row = connection.execute("SELECT j.id AS job, j.status FROM learnings_tasks t JOIN jobs j ON j.id = t.job_id"
+                                 " WHERE t.item_n = ? ORDER BY t.made_at DESC, t.rowid DESC LIMIT 1", (n,)).fetchone()
+        return None if row is None else dict(row)
+
+    def _for_task(self, connection: sqlite3.Connection, number: Any) -> sqlite3.Row:
+        """The learning, when a job may be made from it: kept for its one project, and no such job open."""
+        item = self._item(connection, number)
+        scope = self._scope(connection, item)
+        if not (scope["confirmed"] and scope["scope"] == "project" and item["repo"]):
+            raise ServiceError(409, "learning_not_for_task")
+        task = self._task(connection, item["n"])
+        if task is not None and task["status"] not in (FAILED, REJECTED, CANCELLED):
+            raise ServiceError(409, "learning_task_open")
+        return item
+
+    def task_draft(self, number: Any) -> Dict[str, str]:
+        """What the owner reads and changes before there is any job. The evidence is left out: it can hold private
+        detail, and they can add what they want of it."""
+        with self.store.reading() as connection:
+            item = self._for_task(connection, number)
+        words = self.settings["task"]
+        # One line, so that nothing in it can pass for a part of the order.
+        rule = " ".join(item["learning"].split())
+        return {"repo": item["repo"], "title": render_template(words["title"], {"ref": "LN-%d" % item["n"]}),
+                "prompt": render_template(words["order"], {"rule": rule})}
+
+    def make_task(self, caller: Caller, number: Any, body: Any) -> Dict[str, Any]:
+        """An ordinary job, held until the owner starts it. Its result is read and accepted like any other."""
+        given = self._only(body, ("prompt",), "body")
+        prompt = self._text(given["prompt"], "prompt", self.config["limits"]["prompt_max"])
+        now = self.jobs.clock()
+        with self.store.transaction() as connection:
+            item = self._for_task(connection, number)
+            n, ref = item["n"], item_ref(item["n"])
+            title = render_template(self.settings["task"]["title"], {"ref": "LN-%d" % n})
+            # Saved on hold for the owner's own press: triage never releases it.
+            job = self.jobs._insert_job(connection, caller, now, status=HELD, kind=KIND_CODE, title=title, prompt=prompt,
+                                        repo=item["repo"], base_branch=None, pin_machine=None, task_ref=ref,
+                                        manual_release=1)
+            self.jobs._record(connection, caller, "job.enqueued", job, now, detail={
+                "status": job["status"], "hold_exempt": False, "repo": job["repo"], "base_branch": None,
+                "pin_machine": None, "task_ref": ref, "kind": KIND_CODE, "manual_release": True})
+            connection.execute("INSERT INTO learnings_tasks (job_id, item_n, made_by, made_at) VALUES (?, ?, ?, ?)",
+                               (job["id"], n, caller.name, now))
+            self._record(connection, caller, "learnings.task_made", n, now, {"job": job["id"]})
+            return {"job": self.jobs._job_dict(job, now), "learning": self._shown(connection, self._item(connection, n))}
 
     def _record(self, connection: sqlite3.Connection, caller: Caller, kind: str, n: int, now: float,
                 detail: Dict[str, Any]) -> None:
