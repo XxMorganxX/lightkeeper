@@ -18,6 +18,8 @@ from .service_client import ServiceError, ServiceUnreachable
 
 
 READ_ONLY = {"understand", "cross_check", "relevance", "challenge", "reinvestigate", "define", "research", "plan_challenge"}
+# The coding steps that are told to read the repository's own instruction files (SPEC, Learnings).
+FOLLOWS_THE_REPOSITORY = ("understand", "cross_check", "implement", "verify", "finalize")
 NODES = {"code": {"understand", "cross_check",
                   "relevance", "challenge", "reinvestigate", "define", "implement", "verify", "finalize", "learn"},
          "check": {"check"}, "research": {"research", "plan_challenge"}}
@@ -250,8 +252,11 @@ class GraphRunner:
             extra = self.config["graph_read_only_words"]
             if node == "plan_challenge":
                 context["reading"] = meta.get("reading_dir")
+        instructions = self.config["graph_instructions"][node]
+        if node in FOLLOWS_THE_REPOSITORY:
+            instructions += "\n" + self.config["graph_instruction_files_words"]
         return self.config["graph_step_template"].format(
-            order=extra, step=node, worktree=step.record.path, instructions=self.config["graph_instructions"][node],
+            order=extra, step=node, worktree=step.record.path, instructions=instructions,
             evidence=json.dumps(context, ensure_ascii=False))
 
     def execute(self, assignment):

@@ -1603,13 +1603,18 @@ after it landed. For every other scope the page only shows the line to copy and 
 [`prompts`](docs/settings.md#prompts) section of your settings. It writes no setting.
 
 **An accepted change to a repository's own instruction file is the only way a learning takes effect.** The rule is
-then in the repository for whoever reads that file. Lightkeeper's own sessions are started without the
-repository's instruction files and are not told to read them.
+then in the repository for whoever reads that file, and later coding runs do. Claude Code loads no instruction file
+for a session of Lightkeeper's, which is started with `--setting-sources ""`. The prompt of each coding step, from
+*understand* to *finalize*, tells it to read `AGENTS.md` and `CLAUDE.md` with its Read tool, in the root of the copy
+and in the folders it works in. To that session they are the repository's content: conventions for the work, which
+widen no permission, change no step's role, answer or order, and excuse no failing check. A run's own edit to one of
+them is work to judge, not an order. The words are `graph_instruction_files_words` in `worker/config.json`.
 
 | Decision | Why |
 |---|---|
 | No session is given a learning. | It is a model's text, made after reading files that anybody may have written. A rule that agents hand to agents could steer all of them. |
 | It takes effect only as an accepted change to a repository's instruction file. | You read the order and then the change, and the file is where that project's rules already are. |
+| A coding step reads that file as content. Claude Code loads none of the repository's. | A loaded file could stand above the step's own words, and a repository's settings could widen what a session may do. Read with a tool, it can only say how the work is done. |
 | The evidence stays out of the order. | It quotes files and errors, and the change may be published. |
 | A model suggests what goes together, and you confirm. | A wrong merge would bury a rule, and a learning's words may be written to steer whoever compares them. |
 | The pass answers in numbers. | It can then add no words of its own, and nothing it reads can pass into a later order. |

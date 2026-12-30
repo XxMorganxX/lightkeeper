@@ -516,6 +516,19 @@ class LearnTests(LoopTestCase):
     def learn_call(self):
         return fake_claude.calls(self.bin)[-1]
 
+    def test_the_coding_steps_are_sent_to_the_repositorys_own_instruction_files(self):
+        self.steps()
+        self.queue_job(graph_version=3)
+        self.worker.run_once()
+        self.assertEqual(self.report()["outcome"], "ready", self.report())
+        words = self.config["graph_instruction_files_words"]
+        for name in ("AGENTS.md", "CLAUDE.md", "never"):
+            self.assertIn(name, words)
+        calls = fake_claude.calls(self.bin)
+        self.assertEqual([words in call["stdin"] for call in calls], [True] * 5 + [False])
+        for call in calls:  # read with the Read tool, never loaded by Claude Code
+            self.assertEqual(call["argv"][call["argv"].index("--setting-sources") + 1], "")
+
     def test_it_is_read_only_is_given_the_run_and_its_answer_goes_only_to_the_learnings(self):
         results = self.steps()
         self.queue_job(graph_version=3)

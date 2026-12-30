@@ -477,6 +477,12 @@ class ReadPolicyTests(PolicyTestCase):
         self.assert_allowed("Glob", {"pattern": "**/*.py"})
         self.assert_allowed("Grep", {"pattern": "def ", "path": "src"})
 
+    def test_the_repositorys_own_instruction_files_can_be_read(self):
+        for name in ("AGENTS.md", "CLAUDE.md", "src/AGENTS.md", "src/CLAUDE.md"):
+            (self.worktree / name).parent.mkdir(exist_ok=True)
+            (self.worktree / name).write_text("Use two spaces.\n")
+            self.assert_allowed("Read", {"file_path": str(self.worktree / name)})
+
     def test_reading_inside_the_reading_folder_is_allowed(self):
         self.assert_allowed("Read", {"file_path": str(self.reading / "notes" / "1-plan.md")})
         self.assert_allowed("Grep", {"pattern": "plan", "path": str(self.reading)})
