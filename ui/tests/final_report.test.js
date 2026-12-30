@@ -78,3 +78,23 @@ test('a task of landed work that nobody called done can be finished from its pag
   assert.match(words({ status: 'delivered' }), /Its task is still open.*Say why/);
   assert.doesNotMatch(words({ status: 'pr_open' }), /still open/);
 });
+
+test('a run that proposed learnings says how many, with a link and none of their words', async t => {
+  const { obligations } = await withPage(t);
+  const packet = { merge_blockers: [], actions: [], eligible_refs_after_merge: [] };
+  const draw = (more) => obligations({ status: 'in_review' }, { ...packet, ...more }, { reports: { dataset: {} } });
+  assert.match(draw({ learned: 2 }).textContent, /This run proposed 2 learnings\. Read them/);
+  assert.match(draw({ learned: 1 }).textContent, /This run proposed 1 learning\./);
+  assert.deepEqual(draw({ learned: 2 }).all('a').map((a) => a.attributes.href), ['#learnings']);
+  assert.doesNotMatch(draw({ learned: 0 }).textContent, /proposed/);
+});
+
+test('the look back after a run is not taken for its last word, and says when it was left undone', async t => {
+  const { reportView } = await withPage(t);
+  const report = { outcome: 'parked', task_result: 'parked', health: 'finished', capture: 'complete', answers: [], steps: [
+    { seq: 1, node: 'understand', output: { evidence: 'The service it needs is not there.' } },
+    { seq: 2, node: 'learn', output: {}, skipped: 'The session ran out of time.' }] };
+  const words = reportView({ report, digest: 'd' }).textContent;
+  assert.match(words, /The service it needs is not there\./);
+  assert.match(words, /The look back was left undone: The session ran out of time\./);
+});

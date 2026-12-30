@@ -86,7 +86,9 @@ export function reportView({ report, digest, supplements = [] }, records = []) {
   const order = nodes.findLast(step => ['define', 'understand'].includes(step.node))?.output;
   const assessment = nodes.findLast(step => step.node === 'verify')?.output;
   const outcome = nodes.findLast(step => step.node === 'implement')?.output;
-  const summary = report.run?.final_response || report.note || nodes.at(-1)?.output?.evidence;
+  // The look back after a run says nothing about the work, so the last word is the step's before it.
+  const summary = report.run?.final_response || report.note || nodes.findLast(step => step.node !== 'learn')?.output?.evidence;
+  const leftUndone = nodes.find(step => step.node === 'learn')?.skipped;
   // What a result says it did and left undone stands with its change, where it is read before anything is accepted.
   const besideChange = report.outcome === 'ready';
   const remaining = [...(outcome?.risks || []), ...(besideChange ? [] : [...(outcome?.remaining_work || []), ...(report.run?.self_report?.follow_ups || [])])];
@@ -120,6 +122,7 @@ export function reportView({ report, digest, supplements = [] }, records = []) {
     el('details', { class: 'run-records' }, el('summary', {}, 'What the run recorded'),
       nodes.length > 0 && el('p', {}, nodes.map(s => s.node).join(' → ')),
       assessment?.summary && el('p', {}, 'The checker said: ', assessment.summary),
+      leftUndone && el('p', {}, 'The look back was left undone: ', leftUndone),
       outcome?.tests?.length > 0 && el('details', {}, el('summary', {}, 'Checks reported by the implementer'),
         el('ul', { class: 'plain-list' }, outcome.tests.map(text => el('li', { text })))),
       items, supplements.map(item => fold('Recovered response · outside the original assessment · step ' + item.seq,
@@ -227,6 +230,8 @@ export function obligations(job, packet, { act: send, reload, reports, taskNow =
     for (const message of merges) group.append(el('p', { class: 'step-warning' }, message, el('span', { class: 'quiet', text: ' This is about merging it.' })));
   }
   if (packet.final) group.append(finalChecks(packet.final));
+  // How many, and where they are read. Their words are not for everyone who reads a job.
+  if (packet.learned > 0) group.append(el('p', { class: 'learned' }, `This run proposed ${packet.learned} ${packet.learned === 1 ? 'learning' : 'learnings'}. `, el('a', { href: '#learnings', text: 'Read them' })));
   if (packet.parent) group.append(fold('Combined plan assessment', JSON.stringify(packet.parent, null, 2)));
   const open = packet.actions.filter(a => !['resolved', 'superseded'].includes(a.state));
   if (open.length) group.append(el('strong', {}, 'Your part'));

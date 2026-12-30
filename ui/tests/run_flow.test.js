@@ -7,7 +7,7 @@ import { flowModel, whyBack, tracksOf, landedByDay, stepName, stepsDone, waysTak
 
 const LIMITS = { quietSeconds: 180, stallingSeconds: 600, stallingInStepSeconds: 1500 };
 const step = (node, ...next) => ({ node, next });
-const GRAPH = [{ kind: 'code', steps: [step('understand', 'cross_check', 'parked'), step('cross_check', 'implement', 'understand'), step('implement', 'verify', 'implement'), step('verify', 'finalize', 'implement', 'verify'), step('finalize', 'deliver', 'implement', 'finalize')] },
+const GRAPH = [{ kind: 'code', steps: [step('understand', 'cross_check', 'parked'), step('cross_check', 'implement', 'understand'), step('implement', 'verify', 'implement'), step('verify', 'finalize', 'implement', 'verify'), step('finalize', 'deliver', 'implement', 'finalize'), step('learn', 'deliver', 'parked')] },
   { kind: 'research', steps: [step('research', 'plan_challenge', 'research'), step('plan_challenge', 'research_report', 'research')] }, { kind: 'check', steps: [step('check', 'check_report')] }];
 const NOW = 10000;
 const job = (id, status, fields = {}) => ({ id, title: `Job ${id}`, repo: 'octo/demo', status, kind: 'code', created_at: 100, updated_at: 100, attempt: 1, round: 0, machine: null, pin_machine: null, graph_version: 2, ...fields });
@@ -102,7 +102,7 @@ test('steps_are_said_in_words', () => {
 
 test('the_tracks_are_the_graph_that_the_service_told_and_nothing_of_the_pages_own', () => {
   const [code, research, ...more] = tracksOf(GRAPH);
-  assert.deepEqual(code.steps.map((one) => one.name), ['Understand', 'Cross-check', 'Implement', 'Verify', 'Finalize']);
+  assert.deepEqual(code.steps.map((one) => one.name), ['Understand', 'Cross-check', 'Implement', 'Verify', 'Finalize', 'Learn']);
   assert.deepEqual([code.back, research.back, more], [[['cross_check', 'understand'], ['verify', 'implement'], ['finalize', 'implement']], [['plan_challenge', 'research']], []]);
   assert.deepEqual(tracksOf(undefined), []);
 });
@@ -122,4 +122,12 @@ test('what_landed_is_counted_by_day_with_today_last', () => {
 
 test('a_way_back_has_words_and_one_that_is_new_has_none', () => {
   assert.deepEqual([whyBack('verify', 'implement'), whyBack('planning', 'understand')], ['not proven, repair', '']);
+});
+
+test('the_look_back_is_the_last_state_of_a_coding_run', () => {
+  const graph = [{ kind: 'code', steps: [step('finalize', 'learn', 'deliver'), step('learn', 'deliver', 'parked', 'partial', 'no_change')] }];
+  const [track] = tracksOf(graph);
+  assert.deepEqual(track.steps.map((one) => one.name), ['Finalize', 'Learn']);
+  assert.deepEqual(track.back, []);
+  assert.equal(stepName('learn'), 'Learn');
 });

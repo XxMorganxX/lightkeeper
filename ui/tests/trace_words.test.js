@@ -204,3 +204,8 @@ test('a retry that happens by itself, a stopped graph run and a task check are s
   assert.equal(say('task.check_failed').label, 'Check against the code failed');
   assert.equal(say('task.closed_already_done', { task_ref: 'tracker:ITEM-1' }).label, 'Closed as already done');
 });
+
+test('a look back over a failed run says how many learnings it proposed, or why it did not look', () => {
+  assert.equal(describeEvent(event('worker.looked_back', { detail: { proposed: 2 } })).detail, '2 learnings proposed');
+  assert.equal(describeEvent(event('worker.looked_back', { detail: { proposed: 0, skipped: 'It ran out of time.' } })).detail, 'It ran out of time.');
+});

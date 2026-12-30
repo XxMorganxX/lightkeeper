@@ -22,6 +22,7 @@
 .step-evidence { display: block; color: var(--muted); font-size: 13px; }
 .final-checks { display: flex; flex-direction: column; gap: 6px; min-width: 0; overflow-wrap: anywhere; }
 .final-checks code { white-space: pre-wrap; }
+.learned a { color: var(--accent); font-weight: 500; }
 .action-confirm .quiet { font-size: 13px; color: var(--muted); }
 .step-warning, .result-warning { padding-left: 12px; border-left: 3px solid var(--lamp); color: var(--ink); }
 .step-changed { display: flex; flex-direction: column; gap: 8px; padding-left: 12px; border-left: 3px solid var(--lamp); }

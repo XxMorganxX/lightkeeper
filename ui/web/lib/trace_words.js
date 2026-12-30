@@ -176,6 +176,7 @@ const WORDS = {
   'worker.notes_read': (e, d) => ({ label: 'Looked in your notes', detail: count(d.notes, 'note', 'notes') }),
   'worker.notes_unavailable': (e, d) => ({ label: 'Went on without the notes server', detail: text(d.reason), tone: 'wait' }),
   'worker.base_moved': () => ({ label: 'Base moved', detail: 'The change still merges cleanly' }),
+  'worker.looked_back': (e, d) => ({ label: 'Looked back over the run', detail: text(d.skipped) || `${Number(d.proposed) || 0} ${Number(d.proposed) === 1 ? 'learning' : 'learnings'} proposed` }),
   'preflight.recorded': (e, d) => ({ label: 'Checked before the run', detail: checkFound(d.decision).text, tone: d.held ? 'wait' : null }),
   'job.order_extended': (e) => ({ label: 'Details added to its order', detail: by(e) }),
   'graph.decision': (e, d) => ({ label: { closure_intents: 'Tasks marked finished', actions: 'A step was settled', disposition: 'The finding was settled' }[d.decision] || 'Settled', detail: [text(d.state).replaceAll('_', ' '), by(e)].filter(Boolean).join(' ') }),

@@ -13,12 +13,12 @@ const byClass = (root, name) => all(root).filter((node) => node.nodeType === 1 &
 const job = (id, status, fields = {}) => ({ id, title: `Job ${id}`, repo: 'octo/demo', status, kind: 'code', created_at: 1, updated_at: 1, attempt: 1, round: 0, graph_version: 2, ...fields });
 const session = (id, node, fields = {}) => ({ kind: 'job', id, title: `Job ${id}`, project: 'octo/demo', machine: 'buildbox', state: 'running', claimed_at: NOW - 30, started_at: NOW - 60, last_output_at: NOW, attempt: 1, round: 0, job_kind: 'code', node, step: null, lines: [], ...fields });
 
-function made({ sessions = [], checks = [], jobs = [], ready = true, problem = '', events = [] } = {}) {
-  const held = { answer: { graph: GRAPH, sessions, checks }, jobs, ready };
+function made({ sessions = [], checks = [], jobs = [], ready = true, problem = '', events = [], graph = GRAPH, learnings = 0 } = {}) {
+  const held = { answer: { graph, sessions, checks }, jobs, ready, learnings };
   const root = new Node('div'), about = new Node('p');
   const page = createFlowPage({ root, about, limits: { quietSeconds: 180, stallingSeconds: 600, stallingInStepSeconds: 1500 },
     feed: { answer: () => held.answer, problem: () => problem, offset: () => 0, now: () => NOW },
-    read: () => ({ jobs: held.jobs, workers: [{ machine: 'buildbox', repos: ['octo/demo'], online: true }], eventsByJob: new Map([['a', events]]), ready: held.ready }) });
+    read: () => ({ jobs: held.jobs, workers: [{ machine: 'buildbox', repos: ['octo/demo'], online: true }], eventsByJob: new Map([['a', events]]), ready: held.ready, learnings: held.learnings }) });
   page.draw();
   return { root, about, page, held };
 }
@@ -97,4 +97,24 @@ test('the_loop_joins_what_is_done_and_fills_the_step_it_is_at', () => {
   assert.deepEqual(marks('implement'), ['1100', '0010']);
   assert.deepEqual(marks('end'), ['1111', '0000']);
   assert.deepEqual(marks('fix', []), ['0', '1']);
+});
+
+const LEARNING = [{ kind: 'code', steps: [step('understand', 'cross_check', 'learn'), step('cross_check', 'implement', 'understand'), step('implement', 'verify', 'implement'), step('verify', 'learn', 'implement'), step('learn', 'deliver', 'parked', 'partial', 'no_change')] }];
+
+test('the_learn_state_says_that_every_ending_comes_there_and_how_much_waits_to_be_read', () => {
+  const one = made({ graph: LEARNING, sessions: [session('a', 'learn')], learnings: 3 });
+  const learn = () => byClass(one.root, 'fl-queue-of').find((node) => node.getAttribute('data-key') === 'learn');
+  assert.match(learn().textContent, /Learn/);
+  assert.match(learn().textContent, /However the run ended/);
+  const links = () => all(learn()).filter((node) => node.nodeName === 'A').map((node) => [node.getAttribute('href'), node.textContent]);
+  assert.deepEqual(links(), [['#learnings', '3 learnings to read']]);
+  one.held.learnings = 0;
+  one.page.draw();
+  assert.deepEqual(links(), []);
+});
+
+test('the_loop_of_a_look_back_joins_only_the_steps_that_the_run_went_through', () => {
+  const steps = LEARNING[0].steps.map((one) => ({ key: one.node }));
+  const marks = (agent) => all(loopOf(agent, steps)).filter((node) => node.nodeName.toLowerCase() === 'circle').map((node) => (node.getAttribute('data-done') === null ? 0 : 1)).join('');
+  assert.equal(marks({ step: 'learn', done: [{ step: 'understand' }] }), '10000');
 });

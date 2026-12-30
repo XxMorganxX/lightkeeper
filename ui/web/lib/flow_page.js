@@ -22,7 +22,9 @@ export function loopOf(agent, steps) {
   const count = Math.max(1, steps.length);
   const at = agent.step === 'end' ? count : Math.max(0, steps.findIndex((step) => step.key === agent.step));
   const point = (k) => { const a = (k / count) * Math.PI * 2 - Math.PI / 2; return [12 + 8.5 * Math.cos(a), 12 + 8.5 * Math.sin(a)].map((n) => n.toFixed(1)); };
-  const done = (k) => (k < at ? '' : null), gap = 0.07 * count;
+  // A run that ended early goes to the look back past steps it never took: only those it went through are joined.
+  const skips = agent.step === 'learn' && agent.done?.length > 0;
+  const done = (k) => ((skips ? agent.done.some((one) => one.step === steps[k]?.key) : k < at) ? '' : null), gap = 0.07 * count;
   const all = Array.from({ length: count }, (_, k) => k);
   return svg('svg', { class: 'fl-loop', viewBox: '0 0 24 24', 'aria-hidden': 'true' },
     all.map((k) => svg('path', { 'data-done': done(k), d: `M${point(k + gap)}A8.5 8.5 0 ${(1 - 2 * gap) / count > 0.5 ? 1 : 0} 1 ${point(k + 1 - gap)}` })),
@@ -36,7 +38,8 @@ const tip = ([x, y]) => `M${x - 8} ${y - 4}L${x} ${y}L${x - 8} ${y + 4}Z`;
  * @param {HTMLElement} given.root What it is drawn in.
  * @param {HTMLElement} given.about The words beside the page's name.
  * @param given.feed See session_feed.js.
- * @param {() => object} given.read `{jobs, workers, eventsByJob, ready}`, as the page holds them.
+ * @param {() => object} given.read `{jobs, workers, eventsByJob, ready, learnings}`, as the page holds them.
+ *   `learnings` is how many wait to be read, and none for a reader who may not read them.
  * @param {object} given.limits See session_state.js.
  */
 export function createFlowPage({ root, about, feed, read, limits }) {
@@ -88,19 +91,25 @@ export function createFlowPage({ root, about, feed, read, limits }) {
       held ? el('a', { class: 'fl-held', href: '#today', dataset: { key: 'held' }, text: `${plural(held, 'job waits', 'jobs wait')} for you to start ${held === 1 ? 'it' : 'them'}` }) : null);
   }
 
-  /** The list of one state: everything that is in it now. */
-  const stateNode = ({ key, name, does, agents }, steps) => el('div', { class: 'fl-queue-of', dataset: { key, busy: agents.length ? '' : null } },
-    el('h3', { title: does || null }, el('span', { text: name }), el('span', { class: 'fl-many', text: String(agents.length) })),
-    agents.length ? el('ul', { class: 'fl-agents' }, agents.map((agent) => agentLine(agent, steps))) : el('p', { class: 'fl-none', text: 'empty' }));
+  /** Under the look back: that not every run that comes there ended well, and what it left to be read. */
+  const lookBack = (waiting) => el('div', { class: 'fl-note', dataset: { key: 'note' } },
+    el('p', { text: 'However the run ended' }),
+    waiting > 0 ? el('a', { href: '#learnings', text: `${plural(waiting, 'learning', 'learnings')} to read` }) : null);
 
-  const laneNode = (key, name, states, steps) => el('section', { class: 'fl-lane', 'aria-label': name, dataset: { key, track: key, wide: states.length < 3 ? '' : null } },
-    el('h2', { text: name }), el('div', { class: 'fl-states' }, states.map((state) => stateNode(state, steps))));
+  /** The list of one state: everything that is in it now. */
+  const stateNode = ({ key, name, does, agents }, steps, waiting) => el('div', { class: 'fl-queue-of', dataset: { key, busy: agents.length ? '' : null } },
+    el('h3', { title: does || null }, el('span', { text: name }), el('span', { class: 'fl-many', text: String(agents.length) })),
+    agents.length ? el('ul', { class: 'fl-agents' }, agents.map((agent) => agentLine(agent, steps))) : el('p', { class: 'fl-none', text: 'empty' }),
+    key === 'learn' ? lookBack(waiting) : null);
+
+  const laneNode = (key, name, states, steps, waiting) => el('section', { class: 'fl-lane', 'aria-label': name, dataset: { key, track: key, wide: states.length < 3 ? '' : null } },
+    el('h2', { text: name }), el('div', { class: 'fl-states' }, states.map((state) => stateNode(state, steps, waiting))));
 
   /** Two tracks share a table: the ways back of the upper one run over it, those of the lower one under it. */
-  function tablesNode({ tracks, singles, agents }) {
+  function tablesNode({ tracks, singles, agents }, waiting) {
     const agent = agents.find((one) => one.id === chosen);
     // What is handing its result in is still held by its machine, at the last step.
-    const lanes = tracks.map((track) => laneNode(track.key, track.name, track.steps.map((step, i) => (i === track.steps.length - 1 ? { ...step, agents: [...step.agents, ...track.handing] } : step)), track.steps));
+    const lanes = tracks.map((track) => laneNode(track.key, track.name, track.steps.map((step, i) => (i === track.steps.length - 1 ? { ...step, agents: [...step.agents, ...track.handing] } : step)), track.steps, waiting));
     const tables = [];
     for (let i = 0; i < lanes.length; i += 2) tables.push(el('div', { class: 'fl-table', dataset: { key: `table:${i}` } }, lanes.slice(i, i + 2)));
     return [...tables, agent ? details(agent) : null,
@@ -158,7 +167,7 @@ export function createFlowPage({ root, about, feed, read, limits }) {
         // over the earlier one and its words, and comes down at the far side of the state, clear of both.
         const over = spans.some(([l, r]) => Math.min(x0, x1) < r && Math.max(x0, x1) > l);
         spans.push([Math.min(x0, x1), Math.max(x0, x1)]);
-        const end = over ? at.get(b).left + 40 : x1, flat = edge + out * 56;
+        const end = over ? at.get(b).left + 24 : x1, flat = edge + out * 56;
         line(over
           ? `M${x0} ${edge}V${flat - out * 14}Q${x0} ${flat} ${x0 - 14} ${flat}H${end + 14}Q${end} ${flat} ${end} ${flat - out * 14}V${edge + out * 3}`
           : `M${x0} ${edge}C${x0} ${edge + out * 40} ${x1} ${edge + out * 40} ${x1} ${edge + out * 3}`);
@@ -192,7 +201,7 @@ export function createFlowPage({ root, about, feed, read, limits }) {
   }
 
   function draw() {
-    const { ready, ...held } = read();
+    const { ready, learnings, ...held } = read();
     // Without the service's answer there is no graph to draw: this page has none of its own.
     if (!ready || !feed.answer()) {
       about.textContent = feed.problem() || 'Reading…';
@@ -210,7 +219,7 @@ export function createFlowPage({ root, about, feed, read, limits }) {
     if (!framed) frame();
     morphChildren(parts.queue, [lineNode(model)]);
     drawnTracks = model.tracks;
-    morphChildren(parts.work, tablesNode(model));
+    morphChildren(parts.work, tablesNode(model, learnings));
     morphChildren(parts.gate, [gateNode(model.waits)]);
     morphChildren(parts.landed, [landedNode(model.landed)]);
     wire();

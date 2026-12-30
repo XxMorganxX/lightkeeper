@@ -1752,7 +1752,8 @@ reads only what was added since it was last asked. It does so only when asked, a
 asks every four seconds, and only while the map or Flow is open and the window can be seen.
 
 **Flow** is the graph of the runs as a table, with a list for each state: *Understand*, *Cross-check*, *Implement* and
-*Verify* for coding, and under them two for research. Two states share one line, and its point shows the way. The graph
+*Verify*, *Finalize* and *Learn* for coding, and under them two for research. Two states share one line, and its point
+shows the way. The graph
 ends at what waits for you, and counts what landed in a week.
 
 - The states, their order and the ways between them are not the page's. The service sends its own graph with every answer
@@ -1762,6 +1763,9 @@ ends at what waits for you, and counts what landed in a week.
   what keeps it. Over it are the jobs that are being checked, under it how many wait for you to start them.
 - **Only that line waits.** A run keeps its machine from the first step to the last, so the queue of a state holds what is
   being worked on in it now. One that is handing its result in stays in the last.
+- *Learn* is where a coding run comes however it ended, and says so. A run that went there early has only the states it
+  went through joined in its loop. Under it stands how many learnings wait to be read, with a link, for a reader who may
+  read them. A job's page says how many its run proposed, with the same link, and never their words.
 - An agent is one line: its loop, with the states that are done joined and the one it is in filled, its title and its
   clock. It says which time it is there when it comes to a state again, and how it is going when that is not well.
 - The ways back of coding run over the table and those of research under it. The dashed one is what you send back.

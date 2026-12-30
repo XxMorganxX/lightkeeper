@@ -10,6 +10,7 @@ import { verdict } from './session_state.js';
 const WORDS = {
   understand: ['Understand', 'Finds the cause, writes the order'], cross_check: ['Cross-check', 'Tries to prove that wrong'],
   implement: ['Implement', 'Writes the code'], verify: ['Verify', 'Checks it in a fresh copy'], finalize: ['Finalize', 'Runs the CI checks, accounts for what is open'],
+  learn: ['Learn', 'Looks back over the whole run for what others should know. Changes nothing'],
   research: ['Research', 'Reads the code, writes a plan'], plan_challenge: ['Challenge', 'Tries to prove the plan wrong'],
 };
 // Why a run goes back, said on the way there. A way that is new in the service is drawn without words.
