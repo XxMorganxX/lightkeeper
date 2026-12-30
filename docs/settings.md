@@ -184,6 +184,7 @@ Which Claude model does what. A short name such as opus always means the newest 
 | `models.check_before_run` | The model for the check of a job before any agent starts on it. Without this model on your Claude plan, no coding job starts. | A model that Claude Code knows, such as opus or sonnet | `"opus"` | `"sonnet"` |
 | `models.triage` | The model for triage, when it is on. | A model that Claude Code knows, such as opus or sonnet | `"opus"` | `"sonnet"` |
 | `models.proposer` | The model for proposing which tasks to research together. | A model that Claude Code knows, such as opus or sonnet | `"sonnet"` | `"opus"` |
+| `models.learning_groups` | The model that suggests which learnings go together. | A model that Claude Code knows, such as opus or sonnet | `"sonnet"` | `"opus"` |
 | `models.plan_page` | The model for drawing a plan as a page. | A model that Claude Code knows, such as opus or sonnet | `"sonnet"` | `"opus"` |
 | `models.discussion` | The model for talking about a task or a project. | A model that Claude Code knows, such as opus or sonnet | `"opus"` | `"sonnet"` |
 | `models.dump_sort` | The model for finding the ideas in a brain dump. | A model that Claude Code knows, such as opus or sonnet | `"sonnet"` | `"opus"` |
@@ -303,6 +304,7 @@ What agents propose to remember. It is listed for you, and no session is given i
 | Setting | What it does | Allowed | Default | Example |
 |---|---|---|---|---|
 | `learnings.collect` | Ask every agent session what it learned that other agents should know. The answers wait on the Learnings page. No session is given them. Adds some 500 words to each session. | True or false | `true` | `false` |
+| `learnings.group` | Have Claude, with no tools, suggest which learnings say the same, contradict or replace one another. You confirm each suggestion. A few model calls a day at most, and only when there are new ones. | True or false | `false` | `true` |
 
 ### notes
 
@@ -374,6 +376,7 @@ Nobody needs all of this. Take the lines you want.
     "check_before_run": "sonnet",
     "triage": "sonnet",
     "proposer": "opus",
+    "learning_groups": "opus",
     "plan_page": "opus",
     "discussion": "sonnet",
     "dump_sort": "opus",
@@ -433,7 +436,7 @@ Nobody needs all of this. Take the lines you want.
   "verified_runs": {"repos": ["octo/demo"]},
   "delivery": {"default_how": "pull_request", "repos": {"octo/demo": "branch"}},
   "films": {"on": true, "voice": "Samantha", "never_send": ["octo-corp"]},
-  "learnings": {"collect": false},
+  "learnings": {"collect": false, "group": true},
   "notes": {
     "server": "notes",
     "tools": ["search", "read"],

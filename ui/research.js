@@ -8,11 +8,13 @@
 //   node research.js --preview  one pass that asks the model, says what it would do, and adds
 //                               and records nothing
 //
+// With the setting learnings.group it also asks which learnings go together (research/learning_groups.js).
+//
 // It also draws the plans that wait for the owner, when the setting page.draw_plans is on
 // (research/visual_reports.js): a file beside the page, which the page shows once it is there.
 //
 // It holds one key, role `researcher`, which the service lets add only research jobs, only for
-// a watched repo, at most research_auto_daily_max a day, and record proposals. Revoking it stops
+// a watched repo, at most research_auto_daily_max a day, record proposals, and compare learnings. Revoking it stops
 // the proposer at once. It reads the tasks of your sources from the service. The model has no tools
 // and is given task text only.
 //
@@ -26,7 +28,8 @@ import { checkoutState, createCallRecorder } from './server/model_calls.js';
 import { readConfigs } from './server/owner_settings.js';
 import { visualReports } from './research/visual_reports.js';
 import { createGrouper } from './research/grouper.js';
-import { createProposer } from './research/proposer.js';
+import { createAsk, createProposer } from './research/proposer.js';
+import { groupingPass } from './research/learning_groups.js';
 import { runProposePass } from './research/watch.js';
 import { tellPass } from './server/background_pass.js';
 
@@ -63,7 +66,13 @@ async function main(argv) {
   const drawing = research.visual_reports.enabled && !preview
     ? visualReports({ client, role: 'researcher', settings: research.visual_reports, directory: home.visual_reports, log }) : null;
 
-  const once = () => runProposePass({ client, proposer, settings: research, now: () => Math.floor(Date.now() / 1000), log, preview });
+  // Its calls are kept by the learnings, not with the model calls (research/learning_groups.js).
+  const grouping = research.learning_groups;
+  const askGroups = createAsk(grouping.model, { systemPrompt: grouping.system_prompt.join('\n'), schema: grouping.answer_schema, workDir: context.workDir, env });
+  const once = async () => {
+    await runProposePass({ client, proposer, settings: research, now: () => Math.floor(Date.now() / 1000), log, preview });
+    await groupingPass({ client, settings: grouping, ask: askGroups, log, preview });
+  };
   if (preview) {
     log(research.messages.preview_started);
     return once();

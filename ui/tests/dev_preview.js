@@ -478,7 +478,19 @@ function route(req, res, body) {
   if (p === '/v1/learnings') {
     const counts = { new: 0, kept: 0, dismissed: 0 };
     for (const one of learnings) counts[one.state] += 1;
-    return sendJson(res, 200, { learnings, counts });
+    return sendJson(res, 200, { learnings, counts, suggestions });
+  }
+  const grouped = /^\/v1\/learnings\/groups\/([0-9]+)\/(confirm|decline)$/.exec(p);
+  if (grouped) {
+    suggestions = suggestions.filter((group) => group.n !== Number(grouped[1]));
+    return sendJson(res, 200, { group: { n: Number(grouped[1]) } });
+  }
+  const task = /^\/v1\/learnings\/([0-9]+)\/task$/.exec(p);
+  if (task) {
+    const one = learnings.find((item) => item.n === Number(task[1]));
+    if (req.method === 'GET') return sendJson(res, 200, { repo: one.repo, title: 'Add a learned rule', prompt: `Add one rule to the instruction file that this repository already keeps for coding agents: AGENTS.md or CLAUDE.md.\n\n> ${one.learning}` });
+    one.task = { job: F1, status: 'held' };
+    return sendJson(res, 201, { learning: one });
   }
   const judged = /^\/v1\/learnings\/([0-9]+)\/(keep|dismiss|reopen)$/.exec(p);
   if (judged) {
@@ -792,8 +804,13 @@ const learnings = isNew ? [] : [
   learned(3, 'new', 1, 'every_project', 'global_instructions', 'acme/web', 'Check whether a generated file has a source before you edit it.', 'verify', 'The change was made in docs/api.md, which the build writes again from openapi.yaml.'),
   learned(4, 'kept', 2, 'other_projects', 'code', 'acme/web', 'In projects with a service worker, a test of the page must clear it first.', 'scout', 'tests/offline.js leaves one registered, and the next file reads its cache.'),
   learned(5, 'dismissed', 1, 'this_project', 'unsure', 'acme/web', 'The project uses JavaScript.', 'scout', 'package.json is in the root.'),
+  learned(7, 'kept', 3, 'this_project', 'project_instructions', 'acme/web', 'Name a test after the behaviour it checks.', 'implement', 'Two tests had the same name and one hid the other.'),
+  { ...learned(8, 'kept', 1, 'every_project', 'global_instructions', 'acme/web', 'Read the lock file before you add a dependency.', 'implement', 'The package was already there under another name.'), task: null },
 ];
+if (learnings.length) Object.assign(learnings[0], { also: [{ n: 9, ref: 'LN-9', learning: 'Migrations come before tests.', state: 'new', group: 2 }], contradicts: ['LN-3'] });
 
+let suggestions = isNew ? [] : [{ n: 1, relation: 'same', learnings: [
+  { n: 1, ref: 'LN-1', learning: learnings[0].learning, state: 'new' }, { n: 6, ref: 'LN-6', learning: 'Migrate the database before you run any test.', state: 'dismissed' }] }];
 let trashItems = [
   { n: 2, kind: 'idea', ref: 'task-lake:VI-4', title: 'One sign-in for the shop and admin page', repo: null, was: 'ready', put_at: Math.floor(Date.now() / 1000) - 7200, note: 'Good, but not this month.', reason: 'not_now', text: 'should the shop and the admin page share one sign-in' },
   { n: 1, kind: 'plan', ref: 'jb_0123456789ab', title: 'Bring the importer and its retries together', repo: 'acme/web', was: null, put_at: Math.floor(Date.now() / 1000) - 260000, note: null, reason: null, text: 'Look at these tasks together.' },

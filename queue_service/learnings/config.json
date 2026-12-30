@@ -8,6 +8,7 @@
     "suggested_scope": {"this_project": "project", "other_projects": "kind", "every_project": "global", "lightkeeper": "flow"},
     "steps": ["understand", "cross_check", "implement", "verify", "research", "plan_challenge", "check", "learn"],
     "global_after_repos": 2,
+    "grouping": {"enabled": false, "daily_max": 4, "given_max": 150, "groups_max": 20, "members_max": 8, "answer_max": 4000},
     "task": {
       "title": "Add a learned rule to the agent instructions ({ref})",
       "order": "Add one rule to the instruction file that this repository already keeps for coding agents: AGENTS.md or CLAUDE.md, whichever it uses. When one only points to the other, change the one that holds the rules. When there is neither, make AGENTS.md.\n\nThe rule, as a session proposed it and I kept it:\n\n> {rule}\n\nCheck it against the code first. If it does not hold, or the file already says it, change nothing and say so. Otherwise add it where it belongs, in the words and style of the file, and change nothing else."
@@ -18,7 +19,9 @@
       "learning_max": 500,
       "evidence_max": 600,
       "step_max": 40,
-      "session_id_max": 80
+      "session_id_max": 80,
+      "reason_max": 300,
+      "model_max": 80
     }
   },
   "event_summaries": {
@@ -27,12 +30,18 @@
     "learnings.dismissed": "{actor} dismissed learning {ref}",
     "learnings.reopened": "{actor} put learning {ref} back among the new ones",
     "learnings.scoped": "{actor} changed where learning {ref} holds",
-    "learnings.task_made": "{actor} made a held job from learning {ref}"
+    "learnings.task_made": "{actor} made a held job from learning {ref}",
+    "learnings.grouped": "{actor} suggested that learnings go together, from {ref} on. You decide",
+    "learnings.group_confirmed": "{actor} confirmed a group of learnings, from {ref} on",
+    "learnings.group_declined": "{actor} declined a group of learnings, from {ref} on"
   },
   "error_messages": {
     "learning_not_found": "No learning has that number.",
     "learning_not_for_task": "A task can be made from a learning that you kept for one project.",
     "learning_task_open": "A job made from this learning is still open.",
+    "learning_grouping_off": "Grouping of learnings is off.",
+    "learning_grouping_full": "Grouping has had its passes for today.",
+    "learning_group_not_found": "No group of learnings has that number.",
     "learning_no_project": "No project is known for this learning, so it cannot be held for one.",
     "learning_run_unknown": "This machine had no such run, so nothing can be learned from it."
   }

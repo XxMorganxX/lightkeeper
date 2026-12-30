@@ -3,7 +3,8 @@ knows.
 
     node ui/serve.js      the page. It answers `POST /entry` on state/page/page.sock with a one-time link
     node ui/triage.js     judges new tasks, once you turn triage on
-    node ui/research.js   proposes research, once you watch a project, and draws plans, when your settings say so
+    node ui/research.js   proposes research, once you watch a project; draws plans and groups learnings, when your
+                          settings say so
 
 All three find their folders, keys and settings through LIGHTKEEPER_HOME.
 """
@@ -31,10 +32,11 @@ def command(part: str, node: str, code_folder: str) -> List[str]:
 
 
 def passes_wanted(service: ServiceConnection, settings: Settings) -> Dict[str, bool]:
-    """Which passes are on. You turn them on and off on the page, so it is the service that knows. Only the drawing of
-    plans, which the research pass does too, is a setting."""
+    """Which passes are on. You turn them on and off on the page, so it is the service that knows. The drawing of
+    plans and the grouping of learnings, which the research pass does too, are settings."""
     return {"triage": service.json("GET", "/v1/triage/mode").get("mode") in ("shadow", "act"),
-            "research": bool(settings.get("page.draw_plans") or service.json("GET", "/v1/research/watches").get("watches"))}
+            "research": bool(settings.get("page.draw_plans") or settings.get("learnings.group")
+                             or service.json("GET", "/v1/research/watches").get("watches"))}
 
 
 def new_link(home: Home, seconds: float) -> str:

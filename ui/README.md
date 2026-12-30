@@ -185,6 +185,9 @@ node research.js --preview   # print what it would propose; adds nothing
 node research.js --once      # one pass
 ```
 
+With the setting `learnings.group` it also asks which [learnings](../SPEC.md#learnings) say the same,
+contradict or replace one another (`research/learning_groups.js`). You confirm each on the page.
+
 The same program draws an illustration for each plan that waits for you (`research/visual_reports.js`),
 one model call each, when the setting `page.draw_plans` is on. It is off as shipped. The page shows a
 drawing once it is there, in a browser and in the app alike, on the host only.

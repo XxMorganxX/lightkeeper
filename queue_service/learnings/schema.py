@@ -47,6 +47,52 @@ CREATE TABLE IF NOT EXISTS learnings_tasks (
     made_by TEXT NOT NULL,
     made_at REAL NOT NULL
 );
+-- A pass that looked for learnings that go together. `upto` is the newest number it was given.
+CREATE TABLE IF NOT EXISTS learnings_passes (
+    n INTEGER PRIMARY KEY AUTOINCREMENT,
+    at REAL NOT NULL,
+    by TEXT NOT NULL,
+    ok INTEGER NOT NULL,
+    reason TEXT,
+    model TEXT NOT NULL,
+    cost_usd REAL,
+    duration_ms REAL,
+    upto INTEGER NOT NULL,
+    given TEXT NOT NULL,
+    answer TEXT NOT NULL
+);
+CREATE TRIGGER IF NOT EXISTS learnings_passes_refuse_update BEFORE UPDATE ON learnings_passes
+BEGIN
+    SELECT RAISE(ABORT, 'a pass is kept as it was');
+END;
+CREATE TRIGGER IF NOT EXISTS learnings_passes_refuse_delete BEFORE DELETE ON learnings_passes
+BEGIN
+    SELECT RAISE(ABORT, 'a pass is kept as it was');
+END;
+-- A suggestion that some go together: `same`, `contradicts` or `replaces` (the first member replaces the rest).
+-- Only its state changes, by the owner. The learnings themselves are never touched.
+CREATE TABLE IF NOT EXISTS learnings_groups (
+    n INTEGER PRIMARY KEY AUTOINCREMENT,
+    pass_n INTEGER NOT NULL REFERENCES learnings_passes(n),
+    relation TEXT NOT NULL,
+    state TEXT NOT NULL,
+    decided_by TEXT,
+    decided_at REAL
+);
+CREATE TABLE IF NOT EXISTS learnings_links (
+    group_n INTEGER NOT NULL REFERENCES learnings_groups(n),
+    item_n INTEGER NOT NULL REFERENCES learnings_items(n),
+    position INTEGER NOT NULL,
+    PRIMARY KEY (group_n, item_n)
+);
+CREATE TRIGGER IF NOT EXISTS learnings_links_refuse_update BEFORE UPDATE ON learnings_links
+BEGIN
+    SELECT RAISE(ABORT, 'a suggestion is kept as it was');
+END;
+CREATE TRIGGER IF NOT EXISTS learnings_links_refuse_delete BEFORE DELETE ON learnings_links
+BEGIN
+    SELECT RAISE(ABORT, 'a suggestion is kept as it was');
+END;
 -- Each time a session proposed it: which one, and on what grounds.
 CREATE TABLE IF NOT EXISTS learnings_sightings (
     submission TEXT NOT NULL,

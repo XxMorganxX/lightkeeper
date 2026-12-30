@@ -19,7 +19,7 @@ def learning(**fields) -> dict:
                  "applies_to": "this_project", "belongs_in": "project_instructions"}, **fields)
 
 
-class LearningTests(ServerTestCase):
+class LearningTestCase(ServerTestCase):
     def setUp(self):
         super().setUp()
         self.job = self.job_at_work()
@@ -44,6 +44,14 @@ class LearningTests(ServerTestCase):
     def queue(self):
         return self.call("GET", ROOT, self.approver)
 
+    def keep(self, body=None, number=1, expect=200):
+        return self.call("POST", ROOT + "/%d/keep" % number, self.approver, body or {}, expect).get("learning")
+
+    def draft(self, number=1, expect=200):
+        return self.call("GET", ROOT + "/%d/task" % number, self.approver, expect=expect)
+
+
+class LearningTests(LearningTestCase):
     def test_a_proposal_waits_in_the_queue_with_where_it_came_from(self):
         self.propose()
         queue = self.queue()
@@ -140,9 +148,6 @@ class LearningTests(ServerTestCase):
 
     # ------------------------------------------------------------------ where it holds
 
-    def keep(self, body=None, number=1, expect=200):
-        return self.call("POST", ROOT + "/%d/keep" % number, self.approver, body or {}, expect).get("learning")
-
     def test_the_agents_answer_suggests_where_it_holds(self):
         for number, applies_to in enumerate(("this_project", "other_projects", "every_project", "lightkeeper"), 1):
             self.propose(learning(learning="Rule %d." % number, applies_to=applies_to), number=number)
@@ -192,9 +197,6 @@ class LearningTests(ServerTestCase):
         self.assertEqual(self.queue()["learnings"][0]["sightings"][0]["step"], "learn")
 
     # ------------------------------------------------------------------ a task from it
-
-    def draft(self, number=1, expect=200):
-        return self.call("GET", ROOT + "/%d/task" % number, self.approver, expect=expect)
 
     def make(self, prompt, number=1, expect=201):
         return self.call("POST", ROOT + "/%d/task" % number, self.approver, {"prompt": prompt}, expect)
@@ -250,3 +252,108 @@ class LearningTests(ServerTestCase):
         self.assertEqual((shape["applies_to"]["enum"], shape["belongs_in"]["enum"]), (settings["applies_to"], settings["belongs_in"]))
         self.assertEqual((asked["maxItems"], shape["learning"]["maxLength"], shape["evidence"]["maxLength"]),
                          tuple(settings["limits"][name] for name in ("per_session_max", "learning_max", "evidence_max")))
+
+
+class GroupingTests(LearningTestCase):
+    """A pass with no tools suggests which learnings go together; the owner says whether they do."""
+
+    def setUp(self):
+        super().setUp()
+        self.proposer = self.fixture.keys.create("buildbox-research", "researcher")
+        self.settings = self.fixture.config["learnings"]["grouping"]
+        self.settings["enabled"] = True
+        for number, words in enumerate(("Run the migration first.", "Migrate before testing.", "Never run the migration first."), 1):
+            self.propose(learning(learning=words), number=number, job=self.job_at_work())
+
+    def given(self):
+        return self.call("GET", ROOT + "/grouping", self.proposer)
+
+    def grouped(self, *groups, given=(1, 2, 3), expect=201, **fields):
+        body = dict({"given": list(given), "groups": [{"relation": relation, "learnings": list(numbers)} for relation, numbers in groups],
+                     "ok": True, "reason": None, "model": "sonnet", "cost_usd": 0.01, "duration_ms": 900}, **fields)
+        return self.call("POST", ROOT + "/grouping", self.proposer, body, expect)
+
+    def judge(self, verb, group=1, expect=200):
+        return self.call("POST", ROOT + "/groups/%d/%s" % (group, verb), self.approver, {}, expect)
+
+    def listed(self):
+        return {one["ref"]: one for one in self.queue()["learnings"]}
+
+    def test_the_pass_is_given_the_words_only_when_there_is_something_new(self):
+        given = self.given()
+        self.assertEqual((given["due"], [one["n"] for one in given["learnings"]]), (True, [1, 2, 3]))
+        self.assertEqual(sorted(given["learnings"][0]), ["learning", "n", "project", "scope", "state"])
+        self.grouped()
+        self.assertEqual(self.given(), {"due": False, "learnings": []})
+        self.propose(learning(learning="Something else."), number=9)
+        self.assertEqual(sorted(one["n"] for one in self.given()["learnings"]), [1, 2, 3, 4])
+
+    def test_it_is_off_until_it_is_turned_on(self):
+        self.settings["enabled"] = False
+        self.assertEqual(self.given(), {"due": False, "learnings": []})
+        self.grouped(("same", (1, 2)), expect=409)
+
+    def test_only_so_many_passes_a_day_and_a_failed_one_counts(self):
+        self.settings["daily_max"] = 2
+        self.grouped(ok=False, reason="claude did not answer")
+        self.assertTrue(self.given()["due"])
+        self.grouped(ok=False, reason="again")
+        self.assertFalse(self.given()["due"])
+        self.grouped(expect=409)
+        self.fixture.clock.advance(86_401)
+        self.assertTrue(self.given()["due"])
+
+    def test_code_keeps_only_groups_of_numbers_it_gave(self):
+        answer = self.grouped(("same", (1, 2)), ("same", (2, 1)), ("same", (1, 99)), ("same", (1,)), ("same", (1, 1)),
+                              ("merges", (1, 3)), ("contradicts", (1, 3)))
+        self.assertEqual((answer["suggested"], answer["dropped"]), ([1, 2], 5))
+        suggested = self.queue()["suggestions"]
+        self.assertEqual([(one["relation"], [member["n"] for member in one["learnings"]]) for one in suggested],
+                         [("same", [1, 2]), ("contradicts", [1, 3])])
+        self.assertEqual(len(self.listed()), 3)
+
+    def test_confirmed_paraphrases_are_one_learning_and_nothing_is_rewritten(self):
+        self.grouped(("same", (1, 2)))
+        self.judge("confirm")
+        listed = self.listed()
+        self.assertEqual(sorted(listed), ["LN-1", "LN-3"])
+        lead = listed["LN-1"]
+        self.assertEqual((lead["seen"], lead["proposed"], [one["ref"] for one in lead["also"]]), (2, 2, ["LN-2"]))
+        self.assertEqual(len(lead["sightings"]), 2)
+        self.assertEqual(self.queue()["counts"]["new"], 2)
+        self.assertEqual(self.queue()["suggestions"], [])
+        with self.fixture.store.reading() as connection:
+            self.assertEqual(connection.execute("SELECT COUNT(*) FROM learnings_items").fetchone()[0], 3)
+        self.judge("decline")
+        self.assertEqual(sorted(self.listed()), ["LN-1", "LN-2", "LN-3"])
+
+    def test_a_paraphrase_of_a_dismissed_one_goes_with_it_once_confirmed(self):
+        self.call("POST", ROOT + "/2/dismiss", self.approver, {})
+        self.grouped(("same", (1, 2)))
+        self.judge("confirm")
+        self.assertEqual((self.listed()["LN-2"]["state"], "LN-1" in self.listed()), ("dismissed", False))
+        self.assertEqual(self.queue()["counts"], {"new": 1, "kept": 0, "dismissed": 1})
+
+    def test_a_contradiction_and_a_replacement_are_marked(self):
+        self.grouped(("contradicts", (1, 3)), ("replaces", (3, 2)))
+        self.judge("confirm", 1)
+        self.judge("confirm", 2)
+        listed = self.listed()
+        self.assertEqual((listed["LN-1"]["contradicts"], listed["LN-3"]["contradicts"]), (["LN-3"], ["LN-1"]))
+        self.assertEqual((listed["LN-2"]["replaced_by"], listed["LN-3"]["replaced_by"]), (["LN-3"], []))
+        self.keep(number=2)
+        self.draft(number=2, expect=409)
+
+    def test_a_declined_suggestion_is_not_made_again(self):
+        self.grouped(("same", (1, 2)))
+        self.judge("decline")
+        self.assertEqual(self.grouped(("same", (1, 2)))["suggested"], [])
+
+    def test_the_trace_has_numbers_and_the_owner_alone_confirms(self):
+        self.grouped(("same", (1, 2)))
+        self.call("POST", ROOT + "/groups/1/confirm", self.proposer, {}, 403)
+        self.call("GET", ROOT, self.proposer, expect=403)
+        self.judge("confirm")
+        self.judge("confirm", 9, expect=404)
+        self.assertEqual([kind for kind in self.kinds() if "group" in kind], ["learnings.grouped", "learnings.group_confirmed"])
+        self.assertNotIn("migrat", json.dumps(self.fixture.events()).lower())

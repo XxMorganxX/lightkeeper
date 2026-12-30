@@ -15,5 +15,7 @@
 .learning-next { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; align-self: stretch; min-width: 0; }
 .learning-next .copyable { align-self: stretch; }
 .learning-next a { text-decoration: underline; }
+.learning-suggested { border: 1px solid var(--line-strong); border-radius: 8px; padding: 0 16px; }
+.learning-suggested .learning:first-child { border-top: 0; }
 .learning-buttons { display: flex; flex-wrap: wrap; gap: 8px; }
 @media (max-width: 640px) { .learning { grid-template-columns: minmax(0, 1fr); } }

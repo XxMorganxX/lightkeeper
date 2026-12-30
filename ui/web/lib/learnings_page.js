@@ -10,6 +10,7 @@ import { tags } from './tags.js';
 
 export const STATES = [['new', 'New'], ['kept', 'Kept'], ['dismissed', 'Dismissed']];
 export const SCOPES = { project: 'This project', kind: 'Projects of a kind', global: 'Every project', flow: 'Agent flow' };
+const RELATIONS = { same: 'may say the same thing', contradicts: 'may contradict each other', replaces: 'may be out of date beside the first' };
 // A job made from a learning that ended this way left nothing behind, so another may be made.
 const DEAD = ['failed', 'rejected', 'cancelled'];
 export const BELONGS_IN = { project_instructions: "The project's CLAUDE.md or AGENTS.md", global_instructions: 'Your global CLAUDE.md', lightkeeper: "Lightkeeper's prompts or settings", code: 'A test, a script or a comment', unsure: 'The agent is not sure' };
@@ -55,7 +56,7 @@ export const shownOf = (learnings, state, scope, step) => learnings
  * @param {(err: Error) => void} options.onError
  */
 export function createLearnings({ api, toast, onError }) {
-  const held = { learnings: [], counts: {}, error: null, state: 'new', scope: '', step: '' };
+  const held = { learnings: [], counts: {}, suggestions: [], error: null, state: 'new', scope: '', step: '' };
   const busy = new Set();
   const picks = new Map(); // learning number -> the scope picked on the page and not yet sent
   const drafts = new Map(); // learning number -> the order being read and changed
@@ -115,6 +116,11 @@ export function createLearnings({ api, toast, onError }) {
     busy.delete(one.n);
     draw();
   }
+
+  const judge = (group, verb, said) => act({ n: `group:${group}` }, async () => {
+    await api.judgeLearningGroup(group, verb);
+    await load();
+  }, said);
 
   const openDraft = (one) => act(one, async () => { drafts.set(one.n, (await api.learningTask(one.n))); });
   const makeTask = (one) => act(one, async () => {
@@ -180,6 +186,27 @@ export function createLearnings({ api, toast, onError }) {
         press(one, 'Cancel', 'undraft', () => { drafts.delete(one.n); draw(); })));
   }
 
+  const groupButton = (n, text, verb, label, said) => el('button', { type: 'button', class: 'button small', text, 'aria-label': label,
+    dataset: { key: `group:${n}:${verb}` }, disabled: busy.has(`group:${n}`), on: { click: () => void judge(n, verb, said) } });
+
+  /** What the pass suggests. Nothing changes until the owner says. */
+  function suggestion(group) {
+    const refs = group.learnings.map((one) => one.ref);
+    const named = `${refs.slice(0, -1).join(', ')} and ${refs.at(-1)}`;
+    return el('li', { class: 'learning', dataset: { key: `suggested:${group.n}` } },
+      el('div', {},
+        el('p', { class: 'learning-text', text: `${named} ${RELATIONS[group.relation] || group.relation}.` }),
+        el('ul', { class: 'learning-sightings' }, group.learnings.map((one) => el('li', { dataset: { key: `of:${group.n}:${one.n}` } },
+          el('p', { text: one.learning }), el('p', { class: 'quiet', text: `${one.ref}, ${one.state}` }))))),
+      el('div', { class: 'learning-buttons' }, groupButton(group.n, 'Confirm', 'confirm', `Confirm: ${named}`, 'Confirmed.'),
+        groupButton(group.n, 'Decline', 'decline', `Decline: ${named}`, 'Declined. It is not suggested again.')));
+  }
+
+  /** The ones confirmed to say what this row says. */
+  const also = (one) => (one.also?.length ? el('details', { dataset: { key: `learning:${one.n}:also` } }, el('summary', { text: `Also said as ${one.also.map((other) => other.ref).join(', ')}` }),
+    el('ul', { class: 'learning-sightings' }, one.also.map((other) => el('li', { dataset: { key: `also:${other.n}` } }, el('p', { text: other.learning }),
+      groupButton(other.group, 'Split apart', 'decline', `Split apart: ${one.ref} and ${other.ref}`, 'Split apart.'))))) : null);
+
   const button = (one, text, verb) => el('button', { type: 'button', class: 'button small', text, 'aria-label': `${text}: ${one.ref}`,
     dataset: { key: `${verb}:${one.n}` }, disabled: busy.has(one.n), on: { click: () => void decide(one, verb) } });
 
@@ -191,12 +218,15 @@ export function createLearnings({ api, toast, onError }) {
       el('div', {},
         el('p', { class: 'learning-text', text: one.learning }),
         tags([{ text: one.ref, kind: 'ref' }, scopeWords(one.scope), one.repo && { text: repoName(one.repo), kind: 'code', title: one.repo },
-          one.seen > 1 && `Seen in ${one.seen} runs`]),
+          one.seen > 1 && `Seen in ${one.seen} runs`,
+          one.contradicts?.length && `Contradicts ${one.contradicts.join(', ')}`,
+          one.replaced_by?.length && `Replaced by ${one.replaced_by.join(', ')}`]),
         one.suggest_global ? el('p', { class: 'quiet', text: `Seen in ${one.repos} repositories. Consider Every project.` }) : null,
         el('p', { class: 'quiet', text: `Would go in: ${BELONGS_IN[one.belongs_in] || one.belongs_in}` }),
         el('details', { dataset: { key: `${key}:why` } }, el('summary', { text: 'What it is based on' }),
           el('ul', { class: 'learning-sightings' }, one.sightings.map(sighting)),
           older > 0 ? el('p', { class: 'quiet', text: `And ${older} earlier.` }) : null),
+        also(one),
         one.state === 'dismissed' ? null : scopeFields(one),
         one.state === 'kept' && moved(one) ? button(one, 'Save where it holds', 'keep') : null,
         next(one)),
@@ -204,7 +234,7 @@ export function createLearnings({ api, toast, onError }) {
   }
 
   function draw() {
-    const { learnings, counts, error, state, scope, step } = held;
+    const { learnings, counts, suggestions, error, state, scope, step } = held;
     byId('nav-learnings-count').textContent = counts.new ? String(counts.new) : '';
     byId('learnings-error').textContent = error || '';
     morphChildren(byId('learnings-states'), STATES.map(([key, label]) => el('button', { type: 'button', 'aria-pressed': String(key === state), dataset: { key: `state:${key}` },
@@ -219,6 +249,7 @@ export function createLearnings({ api, toast, onError }) {
     const inState = learnings.filter((one) => one.state === state).length;
     const nothing = (scope || step) && inState ? 'None of these apply there.' : NONE[state];
     morphChildren(byId('learnings-body'), [
+      suggestions?.length ? el('ul', { class: 'learning-list learning-suggested', 'aria-label': 'Suggested groups', dataset: { key: 'suggested' } }, suggestions.map(suggestion)) : null,
       shown.length ? el('ul', { class: 'learning-list', dataset: { key: 'learning-list' } }, shown.map(row)) : null,
       !shown.length && !error ? el('p', { class: 'quiet', dataset: { key: 'learnings-none' }, text: nothing }) : null,
       counts[state] > inState ? el('p', { class: 'quiet', dataset: { key: 'learnings-more' }, text: `The latest ${inState} of ${counts[state]} are read here.` }) : null,

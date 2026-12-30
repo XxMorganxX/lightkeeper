@@ -11,7 +11,7 @@ from tools import settings_doc
 
 def shipped_configs():
     service = read_json("queue_service", "config.json")
-    for module in ("discussions", "task_lake"):
+    for module in ("discussions", "task_lake", "learnings"):
         service[module] = read_json("queue_service", module, "config.json")["settings"]
     worker = read_json("worker", "config.json")
     for module in ("discussions", "task_lake", "learnings"):

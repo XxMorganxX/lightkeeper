@@ -289,6 +289,12 @@
       "example": "opus",
       "help": "The model for proposing which tasks to research together."
     },
+    "models.learning_groups": {
+      "type": "model", "from": "here", "to": ["research:learning_groups.model.model"],
+      "default": "sonnet",
+      "example": "opus",
+      "help": "The model that suggests which learnings go together."
+    },
     "models.plan_page": {
       "type": "model", "from": "here", "to": ["research:visual_reports.model"],
       "default": "sonnet",
@@ -534,6 +540,12 @@
       "default": true,
       "example": false,
       "help": "Ask every agent session what it learned that other agents should know. The answers wait on the Learnings page. No session is given them. Adds some 500 words to each session."
+    },
+    "learnings.group": {
+      "type": "yes_no", "from": "here", "to": ["service:learnings.grouping.enabled", "research:learning_groups.enabled"],
+      "default": false,
+      "example": true,
+      "help": "Have Claude, with no tools, suggest which learnings say the same, contradict or replace one another. You confirm each suggestion. A few model calls a day at most, and only when there are new ones."
     },
     "notes": {
       "type": "object", "from": "host", "null": "none", "to": ["worker:notes"],

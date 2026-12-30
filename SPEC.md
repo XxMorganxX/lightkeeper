@@ -923,12 +923,16 @@ rows the worker must hold the job or run. What each role is for is in [API keys]
 | Call | Role | Body, answer |
 |---|---|---|
 | `POST /v1/learnings` | worker | `{id, run_id, session_id, step, repo, learnings}` → `{learnings}`, their numbers. Only for work this machine had. The same `id` again adds nothing |
-| `GET /v1/learnings` | approver, reader | `{learnings, counts}`, each with the sessions that proposed it, how many runs met it, and where it holds |
+| `GET /v1/learnings` | approver, reader | `{learnings, counts, suggestions}`, each with the sessions that proposed it, how many runs met it, and where it holds |
 | `POST /v1/learnings/{n}/keep` | approver | `{}` or `{scope, kind, step}` → `{learning}`. Also sets where a kept one holds. Starts nothing |
 | `POST /v1/learnings/{n}/dismiss` | approver | `{}` → `{learning}` |
 | `POST /v1/learnings/{n}/reopen` | approver | `{}` → `{learning}`: back among the new ones |
 | `GET /v1/learnings/{n}/task` | approver | `{repo, title, prompt}`, the order a job from it would have. Only for one kept for its project. Makes nothing |
 | `POST /v1/learnings/{n}/task` | approver | `{prompt}` → `201 {job, learning}`, a held job. `409 learning_task_open` while the last one is open |
+| `GET /v1/learnings/grouping` | researcher | `{due, learnings}`: what the next pass compares, `{n, learning, state, scope, project}` each. None when it is off, has had its day, or nothing is new |
+| `POST /v1/learnings/grouping` | researcher | `{given, groups, ok, reason, model, cost_usd, duration_ms}` → `201 {suggested, dropped}` |
+| `POST /v1/learnings/groups/{n}/confirm` | approver | `{}` → `{group}` |
+| `POST /v1/learnings/groups/{n}/decline` | approver | `{}` → `{group}`. A confirmed one is taken apart |
 
 | Decision | Why |
 |---|---|
@@ -950,7 +954,7 @@ changes: to change it, make another.
 | `source` | Outside software | What it was given, for one source: `tasks`, `results`, `dumps`, `signals` |
 | `worker` | One machine | Do that machine's work, and see that and no other |
 | `triager` | Triage | Read tasks and jobs, write down its verdicts, and start work only as far as triage may |
-| `researcher` | The research proposer | Add read-only research for a repository you watch. Nothing else |
+| `researcher` | The research proposer | Add read-only research for a repository you watch, and, with `learnings.group` on, read the words of learnings and suggest which go together. Nothing else |
 
 A key is `lk_` and 64 hexadecimal characters. The service stores its SHA-256 only. A key is in one file
 with mode `0600`, and is never on a command line, in a log, in the trace or in an answer other than the
@@ -1121,7 +1125,7 @@ Beside the events, and just as fixed:
 | Run outcomes | What each run came to, as `completed`, `failed`, `paused` or `blocked`. The service reads this from the facts, never from what an agent says of itself |
 | Decisions | Each press of yours: what it was about, as it was then, and what triage had advised. One row in the same transaction |
 | Links | "This led to that", from a brain dump to its idea to its job. `GET /v1/trajectory` follows them |
-| Model calls | What triage and the proposer were given and what they said |
+| Model calls | What triage and the proposer were given and what they said. A pass that groups learnings is kept with them instead |
 
 `service.keep_copy_of_record_in` names a folder on another disk that gets a copy of every decision and
 the whole trace, one JSON line each, a file a month. It is only ever added to. When the disk is not
@@ -1460,6 +1464,19 @@ beside the learning, which stays as it was proposed, and the trace has its scope
 a kind. A rule seen in two repositories or more (`global_after_repos`) is marked as one to consider for
 every project. Only you move it there.
 
+**What goes together.** The same thought in other words is a second learning. With the setting
+`learnings.group`, off as shipped, the proposer's process asks a model with no tools which learnings say the
+`same`, `contradict` or `replace` one another. It is given their words as data and answers only with groups
+of their numbers. Code keeps a group only of two or more numbers that it was given, and never one that was
+suggested before. It runs when there are new learnings, at most four times a day (`grouping.daily_max`), over
+at most 150 (`given_max`); a failed call counts. **Each group is a suggestion until you confirm it.** No
+learning is changed: a group is a row of its own with a link to each member. Confirmed as the same, they are
+listed as one, with their runs and grounds counted together. The one you kept stands for them, or else the one
+you dismissed, so a paraphrase of a dismissed one goes with it. *Split apart* takes it back. A contradiction
+marks both, and a replacement marks the older ones, from which no task is then made. These calls are kept with
+the learnings (model, cost, time, numbers given and answered), not with the [model calls](#the-trace), which
+keys that add jobs can read.
+
 The **Learnings** page lists them, those that most runs met first, and can show one scope or step. *Keep* and *Dismiss* are your opinion,
 recorded as every decision is. Neither one gives a learning to a session, and no prompt is made from one.
 
@@ -1481,11 +1498,13 @@ repository's instruction files and are not told to read them.
 | No session is given a learning. | It is a model's text, made after reading files that anybody may have written. A rule that agents hand to agents could steer all of them. |
 | It takes effect only as an accepted change to a repository's instruction file. | You read the order and then the change, and the file is where that project's rules already are. |
 | The evidence stays out of the order. | It quotes files and errors, and the change may be published. |
+| A model suggests what goes together, and you confirm. | A wrong merge would bury a rule, and a learning's words may be written to steer whoever compares them. |
+| The pass answers in numbers. | It can then add no words of its own, and nothing it reads can pass into a later order. |
 | Where it holds is yours to say. | The agent saw one run. Seeing it in two repositories is a hint, not proof that it holds everywhere. |
 | Asked for in the answer, not in a session of its own. | The agent still knows what it stumbled over, and it costs a few hundred words and no extra run. |
 | It never touches the result. | A step must pass or fail on its work, whatever it thinks it learned. |
 | One you dismissed stays dismissed when it is proposed again. | You have said what you think of it. The count still grows. |
-| Only you, and a reader's key, can read them. The trace has numbers, never the words. | A session may have read your notes, and many programs read the trace. |
+| Only you, and a reader's key, can read them, and the proposer's key while grouping is on. The trace has numbers, never the words. | A session may have read your notes, and many programs read the trace. A job you make from one is read as any job is. |
 
 ## Films
 

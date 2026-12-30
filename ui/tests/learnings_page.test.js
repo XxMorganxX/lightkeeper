@@ -17,6 +17,7 @@ const press = async (id, words) => {
 const learning = (n, fields) => ({ n, ref: `LN-${n}`, learning: `Rule ${n}.`, applies_to: 'this_project', belongs_in: 'project_instructions', repo: 'octo/demo', state: 'new', seen: 1, proposed: 1, repos: 1, suggest_global: false, scope: { scope: 'project', kind: null, step: null, confirmed: false }, first_at: 1, last_at: n,
   sightings: [{ evidence: `Seen in ${n}.`, subject: 'jb_0123456789ab', step: 'verify', repo: 'octo/demo', machine: 'buildbox', at: 1 }], ...fields });
 
+const held = { suggestions: [] };
 async function page(learnings, fail, draft = { repo: 'octo/demo', title: 'Add a learned rule', prompt: 'Add it to AGENTS.md:\n\n> Rule 1.' }) {
   for (const id of ['learnings-body', 'learnings-states', 'learnings-filter']) byId(id).replaceChildren();
   const sent = [];
@@ -24,7 +25,7 @@ async function page(learnings, fail, draft = { repo: 'octo/demo', title: 'Add a 
   const counts = { new: 0, kept: 0, dismissed: 0 };
   for (const one of learnings) counts[one.state] += 1;
   await createLearnings({ toast: (text) => said.push(text), onError() {},
-    api: { learnings: async () => ({ learnings, counts }), learningTask: async (n) => { sent.push([n, 'draft']); return draft; }, makeLearningTask: async (n, prompt) => { sent.push([n, 'task', prompt]); }, decideLearning: async (n, verb, body) => { sent.push(body ? [n, verb, body] : [n, verb]); if (fail) throw fail; } } }).load();
+    api: { learnings: async () => ({ learnings, counts, suggestions: held.suggestions }), judgeLearningGroup: async (n, verb) => { sent.push(['group', n, verb]); }, learningTask: async (n) => { sent.push([n, 'draft']); return draft; }, makeLearningTask: async (n, prompt) => { sent.push([n, 'task', prompt]); }, decideLearning: async (n, verb, body) => { sent.push(body ? [n, verb, body] : [n, verb]); if (fail) throw fail; } } }).load();
   return { sent, said };
 }
 
@@ -164,4 +165,32 @@ test('the_page_may_read_a_draft_and_make_the_held_task_and_nothing_more', () => 
   const none = new URLSearchParams();
   assert.equal(resolveApiRoute('GET', '/v1/learnings/3/task', none).upstreamPath, '/v1/learnings/3/task');
   assert.equal(resolveApiRoute('POST', '/v1/learnings/3/task', none).keyRole, 'approver');
+});
+
+const member = (n, state = 'new') => ({ n, ref: `LN-${n}`, learning: `Rule ${n}.`, state });
+
+test('a_suggested_group_shows_its_rules_and_the_owner_confirms_or_declines_it', async () => {
+  held.suggestions = [{ n: 4, relation: 'same', learnings: [member(1), member(2, 'dismissed')] }];
+  const { sent } = await page([learning(1)]);
+  held.suggestions = [];
+  const words = byId('learnings-body').textContent;
+  for (const part of ['LN-1 and LN-2 may say the same thing', 'Rule 1.', 'Rule 2.', 'dismissed']) assert.ok(words.includes(part), part);
+  await press('learnings-body', 'Confirm');
+  assert.deepEqual(sent[0], ['group', 4, 'confirm']);
+});
+
+test('a_confirmed_group_is_one_row_that_can_be_split_and_marks_are_shown', async () => {
+  const { sent } = await page([learning(1, { also: [{ ...member(2), group: 4 }], contradicts: ['LN-3'], replaced_by: ['LN-5'] })]);
+  const words = byId('learnings-body').textContent;
+  for (const part of ['Also said as', 'LN-2', 'Contradicts LN-3', 'Replaced by LN-5']) assert.ok(words.includes(part), part);
+  await press('learnings-body', 'Split apart');
+  assert.deepEqual(sent, [['group', 4, 'decline']]);
+});
+
+test('the_page_may_judge_a_group_and_cannot_run_the_pass', () => {
+  const none = new URLSearchParams();
+  assert.equal(resolveApiRoute('POST', '/v1/learnings/groups/3/confirm', none).keyRole, 'approver');
+  assert.equal(resolveApiRoute('POST', '/v1/learnings/groups/3/decline', none).upstreamPath, '/v1/learnings/groups/3/decline');
+  assert.equal(resolveApiRoute('POST', '/v1/learnings/grouping', none).allowed, false);
+  assert.equal(resolveApiRoute('GET', '/v1/learnings/grouping', none).allowed, false);
 });

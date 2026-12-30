@@ -49,7 +49,7 @@
      "problems": ["settings.json: // looks like a key or holds one. Keys belong in the state folder, never in your settings. If this file was ever shared, make a new key and revoke this one.",
                   "settings.json: machines.buildbox.setup_commands.octo/demo looks like a key or holds one. Keys belong in the state folder, never in your settings. If this file was ever shared, make a new key and revoke this one.",
                   "settings.json: models.(hidden) looks like a key or holds one. Keys belong in the state folder, never in your settings. If this file was ever shared, make a new key and revoke this one.",
-                  "settings.json: models.(hidden) is not a setting. Settings here: coding, fix, plan_check, research, check_before_run, triage, proposer, plan_page, discussion, dump_sort, dump_research, dump_survey, explain_failures."]},
+                  "settings.json: models.(hidden) is not a setting. Settings here: coding, fix, plan_check, research, check_before_run, triage, proposer, learning_groups, plan_page, discussion, dump_sort, dump_research, dump_survey, explain_failures."]},
     {"name": "a key in a text file", "settings": {"prompts": {"coding": {"append": {"file": "prompts/coding.md"}}}}, "files": {"prompts/coding.md": "use <KEY>"},
      "problems": ["settings.json: prompts.coding.append looks like a key or holds one. Keys belong in the state folder, never in your settings. If this file was ever shared, make a new key and revoke this one."]},
     {"name": "a word with sk- inside is not a key", "settings": {"machine_order": [], "projects": {"octo/desk-lamp-and-then-some-more": {}}}, "values": {"machine_order": [], "projects": {"octo/desk-lamp-and-then-some-more": {}}}},
