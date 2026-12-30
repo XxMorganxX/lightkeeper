@@ -3,7 +3,7 @@ import hashlib
 import json
 import uuid
 
-from queue_service import results
+from queue_service import execution_graph, results
 from queue_service.errors import ServiceError
 from tests.queue_service.support import result_of
 from tests.queue_service.test_run_outcomes import OutcomeTestCase, SESSION_A, REPO
@@ -11,9 +11,13 @@ from tests.queue_service.test_run_outcomes import OutcomeTestCase, SESSION_A, RE
 BASE, HEAD = "1" * 40, "2" * 40
 
 
-def as_version_1(fixture, job_id):
+def as_version(fixture, job_id, version):
     with fixture.store.transaction() as db:
-        db.execute("UPDATE jobs SET graph_version = 1 WHERE id = ?", (job_id,))
+        db.execute("UPDATE jobs SET graph_version = ? WHERE id = ?", (version, job_id))
+
+
+def as_version_1(fixture, job_id):
+    as_version(fixture, job_id, 1)
 
 
 class GraphCase(OutcomeTestCase):
@@ -24,8 +28,8 @@ class GraphCase(OutcomeTestCase):
     def start_graph(self, **fields):
         self.job = self.f.add_released_job(**fields)
         self.id = self.job["id"]
-        if self.version == 1:  # a job made before version 2
-            as_version_1(self.f, self.id)
+        if self.version < execution_graph.LATEST:  # a job made by an earlier version
+            as_version_1(self.f, self.id) if self.version == 1 else as_version(self.f, self.id, self.version)
         self.assertIsNone(self.jobs.claim(self.f.buildbox)["job"])
         claimed = self.jobs.claim(self.f.buildbox, {"graph_versions": [self.version]})["job"]
         self.branch = claimed["branch"]
@@ -42,7 +46,6 @@ class GraphCase(OutcomeTestCase):
         self.body = dict(step, output=output, base_sha=BASE, head_sha=head, session_id=sid,
                          cost_usd=self.cost, duration_ms=200)
         if step["node"] == "verify" and observed:
-            from queue_service import execution_graph
             with self.f.store.transaction() as db:
                 job = self.jobs._load(db, self.id)
                 raw_log = json.dumps(dict(sessionId=sid, type="user", message=dict(content=[
@@ -324,12 +327,12 @@ class EveryRepoTests(OutcomeTestCase):
 
     def test_new_jobs_use_graph_and_require_a_capable_worker(self):
         job = self.f.add_released_job()
-        self.assertEqual(job["graph_version"], 2)
-        for versions in (None, [], [1], [3], [True], [2.0]):
+        self.assertEqual(job["graph_version"], 3)
+        for versions in (None, [], [1], [2], [True], [3.0]):
             self.assertIsNone(self.jobs.claim(self.f.buildbox, {"graph_versions": versions})["job"])
-        claimed = self.jobs.claim(self.f.buildbox, {"graph_versions": [2, 1]})["job"]
+        claimed = self.jobs.claim(self.f.buildbox, {"graph_versions": [3, 2, 1]})["job"]
         self.assertEqual(claimed["id"], job["id"])
-        self.assertEqual(claimed["graph_version"], 2)
+        self.assertEqual(claimed["graph_version"], 3)
 
     def test_a_ref_no_source_holds_is_taken_as_it_is_and_never_holds_the_work_up(self):
         ref = "somewhere:ITEM-1"
@@ -337,7 +340,7 @@ class EveryRepoTests(OutcomeTestCase):
         for keys in ({}, {"source_keys": {}}, {"source_keys": {ref: "a" * 64}}):
             with self.subTest(keys=keys):
                 job = self.f.add_job(task_ref=ref, **keys)
-                self.assertEqual((job["status"], job["graph_version"]), ("held", 2))
+                self.assertEqual((job["status"], job["graph_version"]), ("held", 3))
                 with self.f.store.reading() as db:
                     self.assertEqual(execution_graph.changed(db, self.jobs._load(db, job["id"])), {})
                 self.jobs.cancel(self.f.approver, job["id"], {})  # one job at a time may hold it
@@ -354,7 +357,7 @@ class EveryRepoTests(OutcomeTestCase):
         self.f.config["graph"]["repos"] = []
         disabled = self.f.add_released_job()
         for job in [all_repos, scoped]:
-            self.assertEqual(self.jobs.get_job(job["id"])["graph_version"], 2)
+            self.assertEqual(self.jobs.get_job(job["id"])["graph_version"], 3)
         for job in [legacy, disabled]:
             self.assertNotIn("graph_version", self.jobs.get_job(job["id"]))
         self.assertEqual(self.jobs.claim(self.f.buildbox)["job"]["id"], legacy["id"])

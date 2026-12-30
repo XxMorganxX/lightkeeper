@@ -151,6 +151,14 @@ class FreshRunTests(LoopTestCase):
         self.assertEqual([file["path"] for file in result["files"]], ["change-first.txt"])
         self.assertIn("+++ b/change-first.txt", result["diff"])
 
+    def test_a_list_of_what_is_left_that_is_too_long_says_that_it_was_cut(self):
+        self.build(result_limits=dict(self.config["result_limits"], remaining_max=2))
+        self.scenario(commit=True, structured_output=dict(status="done", summary="Done.", follow_ups=["a", "b", "c"]))
+        self.queue_job()
+        self.worker.run_once()
+        result = self.service.results[(JOB, self.report()["head_sha"])]
+        self.assertEqual(result["remaining"], ["a", self.config["remaining_cut"].format(count=2)])
+
     def test_a_repo_that_has_no_origin_goes_from_start_to_a_branch(self):
         git(["remote", "remove", "origin"], cwd=self.clone)
         self.build()

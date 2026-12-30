@@ -137,10 +137,10 @@ export function createFlowPage({ root, about, feed, read, limits }) {
     const queue = graph.querySelector('.fl-queue'), diamond = graph.querySelector('.fl-diamond');
     // One under the other there is nothing to join.
     if (!queue || !diamond || box(diamond).left < box(queue).right) { wires.replaceChildren(); return; }
-    const q = box(queue), d = box(diamond), dy = (d.top + d.bottom) / 2, drawn = [];
+    const q = box(queue), d = box(diamond), dy = (d.top + d.bottom) / 2, drawn = [], named = [];
     const line = (d, more = {}) => drawn.push(svg('path', { class: 'fl-wire', d, ...more }));
     const head = (d) => drawn.push(svg('path', { class: 'fl-tip', d }));
-    const words = (x, y, text, anchor) => { if (text) drawn.push(svg('text', { class: 'fl-why-back', x, y, 'text-anchor': anchor }, text)); };
+    const words = (x, y, text, anchor) => { if (text) named.push(svg('text', { class: 'fl-why-back', x, y, 'text-anchor': anchor }, text)); };
     drawnTracks.forEach((track, i) => {
       const states = [...graph.querySelectorAll(`[data-track="${track.key}"] .fl-queue-of`)];
       const at = new Map(states.map((node) => [node.getAttribute('data-key'), box(node)]));
@@ -151,11 +151,15 @@ export function createFlowPage({ root, about, feed, read, limits }) {
       // Up in the space beside the list of what waits, not across it.
       line(`M${last} ${y}C${last + 26} ${y} ${last + 6} ${dy} ${d.left - 2} ${dy}`); head(tip([d.left - 2, dy]));
       const under = i % 2 === 1, edge = under ? boxes[0].bottom : boxes[0].top, out = under ? 1 : -1;
+      const spans = [];
       for (const [a, b] of track.back) {
         const x0 = at.get(a).left + 40, x1 = at.get(b).right - 40;
-        line(`M${x0} ${edge}C${x0} ${edge + out * 40} ${x1} ${edge + out * 40} ${x1} ${edge + out * 3}`);
+        // Two ways back over the same states would run and be named on top of each other: the later one goes higher.
+        const high = spans.filter(([l, r]) => Math.min(x0, x1) < r && Math.max(x0, x1) > l).length * 22;
+        spans.push([Math.min(x0, x1), Math.max(x0, x1)]);
+        line(`M${x0} ${edge}C${x0} ${edge + out * (40 + high)} ${x1} ${edge + out * (40 + high)} ${x1} ${edge + out * 3}`);
         head(`M${x1 - 4} ${edge + out * 9}L${x1} ${edge + out}L${x1 + 4} ${edge + out * 9}Z`);
-        if (under) words(x0 + 10, edge + 24, whyBack(a, b), 'start'); else words((x0 + x1) / 2, edge - 38, whyBack(a, b), 'middle');
+        if (under) words(x0 + 10, edge + 24 + high, whyBack(a, b), 'start'); else words((x0 + x1) / 2, edge - 38 - high * 0.8, whyBack(a, b), 'middle');
       }
     });
     const landed = graph.querySelector('.fl-landed') && box(graph.querySelector('.fl-landed')), gate = box(graph.querySelector('.fl-gate'));
@@ -169,7 +173,7 @@ export function createFlowPage({ root, about, feed, read, limits }) {
     }
     wires.setAttribute('width', graph.clientWidth);
     wires.setAttribute('height', graph.clientHeight);
-    wires.replaceChildren(...drawn);
+    wires.replaceChildren(...drawn, ...named);   // words over every wire, so that none runs through them
   }
 
   let drawnTracks = [];

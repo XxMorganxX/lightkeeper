@@ -81,6 +81,16 @@ def packet(db, job, now, config, assessed=None):
             blockers.append(item["instruction"])
         if item["effect"] == "blocks_closure":
             excluded.update([item["ref"]] if item.get("ref") in graph.refs(job) else graph.refs(job))
+    final, related = None, []
+    if job["graph_version"] >= 3:
+        final = next((step["final"] for step in reversed(report.get("steps", [])) if step["node"] == "finalize"), None) \
+            or {"not_done": config["words"]["not_done"], "ci": [], "gaps": report.get("gaps", []), "follow_ups": [],
+                "related": [], "dropped": [], "ci_files_without_checks": []}
+        for task in final["related"]:
+            now_is = modules.tasks_of(db, task["ref"])
+            now_is = now_is and now_is.revision(db, task["ref"])
+            if now_is and now_is["open"] and now_is["revision"] == task["revision"]:
+                related.append(task)
     parent = None
     verified_base = report.get("base_sha")
     if job["parent_job"] and job["kind"] == "code" and not landed:
@@ -105,8 +115,13 @@ def packet(db, job, now, config, assessed=None):
                 source_keys=report.get("source_keys", {}), accept_blockers=unverified, merge_blockers=blockers,
                 changed_tasks=changed,
                 parent_evidence_digest=parent and parent["digest"],
-                eligible_refs_after_merge=[] if _unanswerable(blockers) else sorted(set(graph.refs(job)) - excluded))
+                eligible_refs_after_merge=[] if _unanswerable(blockers) else sorted(
+                    (set(graph.refs(job)) - excluded) | {task["ref"] for task in related}))
+    if related:
+        core["related"] = related
     digest = sha256_of(core)
+    if final:
+        core = dict(core, final=final)
     return dict(core, packet_digest=digest, actions=items, parent=parent, summary=report["run"].get("final_response"),
                 authorized_refs=sorted(chosen_refs(db, job).intersection(core["eligible_refs_after_merge"])),
                 lifted_by_reading=[blocker for blocker in blockers if blocker in ANSWERED_BY_READING])
@@ -118,7 +133,7 @@ def summary(db, job, now, config, assessed):
         found = packet(db, job, now, config, assessed)
     except ServiceError:
         return None
-    found = {name: value for name, value in found.items() if name not in ("parent", "summary")}
+    found = {name: value for name, value in found.items() if name not in ("parent", "summary", "final")}
     return dict(found, actions=[{key: action[key] for key in ("id", "state", "effect")} for action in found["actions"]])
 
 
@@ -138,7 +153,8 @@ def chosen_refs(db, job):
 def merged_elsewhere(db, job, now, config):
     """The owner merged checked work on GitHub, where there was nothing to tick: it finishes what the checks cleared."""
     p = packet(db, job, now, config)
-    refs = p["eligible_refs_after_merge"]
+    # Another task that the run named is closed only by the owner's own tick, and there was none here.
+    refs = [ref for ref in p["eligible_refs_after_merge"] if ref not in {task["ref"] for task in p.get("related", [])}]
     record(db, job, now, "service", "closure_intents", p["packet_digest"], dict(refs=refs, merged_on_github=True))
     return refs
 

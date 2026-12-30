@@ -135,8 +135,9 @@ def seal(db, job, now, outcome, note=None, run=None, request=None, **extra):
     if run.get("failure_mode") == "timed_out":
         health = "timed_out"
     if job["graph_version"] and "steps" not in extra:
-        from .execution_graph import history
-        extra.update(steps=history(db, job), task_result="unknown")
+        from . import execution_graph, finalize
+        steps = execution_graph.history(db, job)
+        extra.update(steps=steps, task_result="unknown", gaps=finalize.gaps_of(steps, execution_graph.GAP_CHARS))
     if job["preflight"]:
         from .preflight import state
         extra["preflight"] = state(job)

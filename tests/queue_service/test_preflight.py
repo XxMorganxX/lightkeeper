@@ -3,7 +3,7 @@ from queue_service.errors import ServiceError
 from tests.queue_service.test_research import ResearchTestCase, report
 from tests.queue_service.test_run_outcomes import OutcomeTestCase
 
-V1 = dict(graph_versions=[1, 2], preflight_version=1)
+V1 = dict(graph_versions=[1, 2, 3], preflight_version=1)
 
 
 def answer(offer, **changes):

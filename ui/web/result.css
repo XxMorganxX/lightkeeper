@@ -19,6 +19,9 @@
 .step-tasks label, .step-task { display: flex; align-items: flex-start; gap: 10px; overflow-wrap: anywhere; }
 .step-tasks input, .step-task input { flex: none; width: 16px; height: 16px; min-height: 0; padding: 0; margin: 3px 0 0; accent-color: var(--primary); }
 .step-tasks small { color: var(--muted); font-size: 12px; }
+.step-evidence { display: block; color: var(--muted); font-size: 13px; }
+.final-checks { display: flex; flex-direction: column; gap: 6px; min-width: 0; overflow-wrap: anywhere; }
+.final-checks code { white-space: pre-wrap; }
 .action-confirm .quiet { font-size: 13px; color: var(--muted); }
 .step-warning, .result-warning { padding-left: 12px; border-left: 3px solid var(--lamp); color: var(--ink); }
 .step-changed { display: flex; flex-direction: column; gap: 8px; padding-left: 12px; border-left: 3px solid var(--lamp); }

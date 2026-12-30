@@ -54,6 +54,7 @@ export function taskSays(task) {
       task.done_when.length ? point('Done when', tags([String(task.done_when.length)]), el('ul', { class: 'checks' }, task.done_when.map((line) => el('li', { text: line })))) : null,
       evidencePoint(task)),
     outcome || why || task.done_when.length || task.evidence.length ? null : el('p', { class: 'quiet', text: 'The task says nothing more.' }),
+    task.ref?.startsWith('followups:') && task.links?.[0] ? el('p', {}, el('a', { href: `#job=${encodeURIComponent(task.links[0])}`, text: 'Open the job it came from' })) : null,
     WEB_ADDRESS.test(task.url || '') ? el('p', {}, el('a', { href: task.url, target: '_blank', rel: 'noopener noreferrer', text: `Open it in ${task.source_name}` })) : null);
 }
 

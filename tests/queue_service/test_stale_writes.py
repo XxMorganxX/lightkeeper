@@ -11,7 +11,7 @@ import unittest
 from queue_service.errors import ServiceError
 from tests.queue_service.support import REPO, SESSION_A, SHA_1, SHA_2, ServiceFixture
 
-ALL = {"kinds": ["code", "research", "check", "fix"], "graph_versions": [1, 2]}
+ALL = {"kinds": ["code", "research", "check", "fix"], "graph_versions": [1, 2, 3]}
 REF = "tracker:t-1"
 CHECKED = {"graph": {"repos": [REPO]}}
 

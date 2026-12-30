@@ -17,7 +17,7 @@ from pathlib import Path
 from tests.queue_service.test_api import ServerTestCase
 from tests.worker.helpers import git, push_from_seed
 from tests.worker.test_check_loop import ANSWER
-from tests.worker.test_graph_runner import IMPLEMENT, ORDER, PASS, SUCCESS_2, UNDERSTOOD
+from tests.worker.test_graph_runner import IMPLEMENT, ORDER, PASS, SUCCESS_3, UNDERSTOOD
 from tests.worker.test_loop import LoopTestCase as _LoopTestCase
 from tests.worker.test_research_loop import REPORT
 from worker import config as worker_config
@@ -229,7 +229,7 @@ class CheckedRunTestCase(PromiseTestCase):
 
     def run_checked(self, job_id, **criterion):
         """The one run, from its first session to a result to read."""
-        answers = dict(SUCCESS_2, understand=dict(UNDERSTOOD, criteria=[dict(ORDER["criteria"][0], **criterion)]),
+        answers = dict(SUCCESS_3, understand=dict(UNDERSTOOD, criteria=[dict(ORDER["criteria"][0], **criterion)]),
                        implement=IMPLEMENT, verify=PASS)
         original = self.worker.runner.run_turn
 

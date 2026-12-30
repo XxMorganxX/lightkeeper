@@ -810,6 +810,16 @@ class Git:
                                    "-z"]).stdout
         return bool(output.strip("\x00").strip())
 
+    def has_tracked_changes(self, record: WorktreeRecord) -> bool:
+        """Whether a file that git follows differs from HEAD. What a build left beside them does not count."""
+        output = self._in(record, ["status", "--porcelain=v1", "--untracked-files=no", "--ignore-submodules=all", "-z"]).stdout
+        return bool(output.strip("\x00").strip())
+
+    def tracked_files(self, record: WorktreeRecord) -> List[str]:
+        """Every path of the commit that is checked out."""
+        output = self._in(record, ["ls-tree", "-r", "--name-only", "-z", "HEAD"]).stdout
+        return [path for path in output.split("\x00") if path]
+
     # --- what is about to leave -------------------------------------------------
 
     def _objects(self, record: WorktreeRecord, names: Sequence[str]) -> Iterator[Tuple[str, bytes]]:

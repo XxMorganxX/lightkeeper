@@ -45,7 +45,7 @@ READS_RESULTS = "reader:results"
 PAGE_ROLES = (SOURCE, SENDER, READER)
 WITH_REPOS = (SOURCE, SENDER, WORKER)
 # `jb` starts a job's id and `tasks` is a route. The others are who acts in the trace.
-NOT_A_SOURCE = ("jb", "tasks", "scouts", "lightkeeper", "owner", "host", "service")
+NOT_A_SOURCE = ("jb", "tasks", "scouts", "lightkeeper", "owner", "host", "service", "followups")
 # Why a key stopped working, and what its holder is told.
 OVER = {"revoked": "key_revoked", "expired": "key_expired", "replaced": "key_replaced"}
 DAY = 86400

@@ -281,7 +281,7 @@ class HttpServiceClient(ServiceClient):
     def claim(self, preflight_result=None) -> Dict[str, Any]:
         # Says which kinds of job this worker can run: the service gives a research job only to a
         # worker that names it, so an older worker never runs one as a coding job.
-        body = {"kinds": list(JOB_KINDS), "graph_versions": [1, 2], "preflight_version": 1,
+        body = {"kinds": list(JOB_KINDS), "graph_versions": [1, 2, 3], "preflight_version": 1,
                 "fix_moves_base": True}
         if preflight_result is not None:
             body["preflight_result"] = preflight_result

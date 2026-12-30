@@ -9,11 +9,11 @@ import { verdict } from './session_state.js';
 // the service with every answer: one that is new there stands on the page at once, under its own name.
 const WORDS = {
   understand: ['Understand', 'Finds the cause, writes the order'], cross_check: ['Cross-check', 'Tries to prove that wrong'],
-  implement: ['Implement', 'Writes the code'], verify: ['Verify', 'Checks it in a fresh copy'],
+  implement: ['Implement', 'Writes the code'], verify: ['Verify', 'Checks it in a fresh copy'], finalize: ['Finalize', 'Runs the CI checks, accounts for what is open'],
   research: ['Research', 'Reads the code, writes a plan'], plan_challenge: ['Challenge', 'Tries to prove the plan wrong'],
 };
 // Why a run goes back, said on the way there. A way that is new in the service is drawn without words.
-const BACK = { 'cross_check>understand': 'they disagree', 'verify>implement': 'not proven, repair', 'plan_challenge>research': 'the plan does not hold' };
+const BACK = { 'cross_check>understand': 'they disagree', 'verify>implement': 'not proven, repair', 'finalize>implement': 'a CI check failed', 'plan_challenge>research': 'the plan does not hold' };
 export const whyBack = (from, to) => (Object.hasOwn(BACK, `${from}>${to}`) ? BACK[`${from}>${to}`] : '');
 const KINDS = { code: ['Coding', ['in_review', 'parked', 'partial', 'disposition_pending']], research: ['Research', ['reported']] };
 

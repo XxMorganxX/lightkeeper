@@ -178,7 +178,7 @@ class ResearchReportClientTests(HttpServiceClientTests):
         self.client.put_transcript(job, "sid", 2, b"a", attempt=1, seq=3)
         self.client.node_result(job, {"seq": 3})
         claim, *calls = Recorder.calls
-        self.assertEqual(json.loads(claim["body"])["graph_versions"], [1, 2])
+        self.assertEqual(json.loads(claim["body"])["graph_versions"], [1, 2, 3])
         self.assertIs(json.loads(claim["body"])["fix_moves_base"], True)
         self.assertEqual([(c["method"], c["path"]) for c in calls], [
             ("GET", prefix + "/assignment"), ("PUT", prefix + "/answers/3"),

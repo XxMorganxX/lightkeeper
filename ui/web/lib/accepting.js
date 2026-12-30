@@ -72,18 +72,29 @@ export function finishable(job) {
  * Which of them start ticked. Merged work is done, so all of them, or what was ticked for a merge that did not
  * happen yet. A tick finishes its task as soon as the work is out, and a pull request is still to be merged: none.
  * A branch in your repo may be the middle of something, so none, unless a branch is all this repo can have.
- * A task that says something else now than the work was made for is never ticked for you.
+ * A task that says something else now than the work was made for is never ticked for you, and neither is one the job
+ * was not made for, which the last check says this work resolves too: that tick is yours.
  */
 export function tickedAtFirst(job, how, ways = WAYS) {
   const refs = finishable(job).filter((ref) => !(ref in (job.changed_tasks || {})));
   if (Array.isArray(job.finishes)) return refs.filter((ref) => job.finishes.includes(ref));
-  return how === 'merge' || (how === 'branch' && ways.length === 1) ? refs : [];
+  const own = refs.filter((ref) => !isRelated(job, ref));
+  return how === 'merge' || (how === 'branch' && ways.length === 1) ? own : [];
+}
+
+/** What the last check said about a task the job was not made for, or null for one it was. */
+export function relatedTask(job, ref) {
+  return job.packet?.related?.find((task) => task.ref === ref) || null;
+}
+
+function isRelated(job, ref) {
+  return Boolean(relatedTask(job, ref));
 }
 
 /** Tasks of landed work that nobody has said are done, so they are still open where they came from. */
 export function leftOpen(job) {
   if (!hasLanded(job) || !job.packet) return [];
-  return job.packet.eligible_refs_after_merge.filter((ref) => !job.packet.authorized_refs.includes(ref));
+  return job.packet.eligible_refs_after_merge.filter((ref) => !job.packet.authorized_refs.includes(ref) && !isRelated(job, ref));
 }
 
 const NOT_READ = 'This changed while you were reading. Look at it again first.';

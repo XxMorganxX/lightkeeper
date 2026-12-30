@@ -16,7 +16,7 @@ from queue_service.errors import ServiceError, missing_field
 from queue_service.keys import TRIAGER, Caller, KeyRegistry
 from queue_service.task_sources import board, news, schema
 from queue_service.task_sources.order import order, revision
-from queue_service.task_sources.schema import CLOSED, EVERY_REPO, MAY_START, NEVER, OPEN, TRIAGE, WITHDRAWN, full_ref, span
+from queue_service.task_sources.schema import CLOSED, EVERY_REPO, FOLLOW_UPS, MAY_START, NEVER, OPEN, TRIAGE, WITHDRAWN, full_ref, span
 from queue_service.task_sources.shape import TaskShape
 
 DAY = 86400
@@ -333,6 +333,8 @@ class TaskSources(BodyChecks):
                 settings["repos"] = self._repos(given["repos"])
             name = self._line(given["name"], "name", self.settings["name_max"], optional=True) or row["name"]
             after = dict(settings, name=name)
+            if source == FOLLOW_UPS and settings["triage"] != NEVER:
+                raise ServiceError(409, "follow_ups_wait_for_you")
             if after != before:
                 self._set_source(connection, source, name=name, settings=json.dumps(settings),
                                  named_by=row["named_by"] if name == row["name"] else schema.BY_OWNER)
@@ -395,6 +397,8 @@ class TaskSources(BodyChecks):
             return "paused"
         if row["problem"]:
             return "trouble"
+        if row["id"] == FOLLOW_UPS:
+            return "connected"  # the service writes to it itself, when a run has something to propose
         if row["last_seen_at"] is None:
             return "never"
         patience = self.settings["silent_seconds_unknown"]

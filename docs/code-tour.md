@@ -97,12 +97,13 @@ A job that you write yourself skips this and the next step. `JobService.add_job`
 | `cross_check` | Read | Tries to disprove both |
 | `implement` | Work, in the copy | What it did, and what is left |
 | `verify` | Work, in another fresh copy of the commit | For each point: met, not met or not known |
+| `finalize` | Work, in one more fresh copy, whose edits are dropped | Which CI checks ran, what became of each open point, follow-ups, other tasks it resolves. `assess` in `finalize.py` holds it to the run |
 
 - **Hands on:** `deliver`, which here means "ready to be read", or an ending without a result: `parked`,
   `partial` or `no_change`.
 - **Surprise:** the model never picks the next step, and what it says is not enough. `verify` counts only
   when the transcript shows that a command ran and worked. A point that is not met sends it back to
-  `implement`, twice at most.
+  `implement`, twice at most, and so does a CI check that `finalize` ran and saw fail.
 
 ### 6. The work becomes one commit
 

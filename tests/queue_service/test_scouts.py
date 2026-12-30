@@ -409,7 +409,7 @@ class DecisionTests(ScoutTestCase):
         self.fixture.config["graph"]["repos"] = ["*"]
         self.finished_task()
         job = self.call("POST", "/v1/scout_tasks/1/approve", self.approver, {})["job"]
-        self.assertEqual((job["graph_version"], job["source_keys"], job["task_ref"]), (2, {}, "scouts:SC-1"))
+        self.assertEqual((job["graph_version"], job["source_keys"], job["task_ref"]), (3, {}, "scouts:SC-1"))
         self.fixture.clock.advance(7 * 24 * HOUR)
         with self.fixture.store.reading() as connection:
             row = connection.execute("SELECT * FROM jobs WHERE id = ?", (job["id"],)).fetchone()

@@ -17,7 +17,7 @@ from .service_client import ServiceError, ServiceUnreachable
 
 READ_ONLY = {"understand", "cross_check", "relevance", "challenge", "reinvestigate", "define", "research", "plan_challenge"}
 NODES = {"code": {"understand", "cross_check",
-                  "relevance", "challenge", "reinvestigate", "define", "implement", "verify"},
+                  "relevance", "challenge", "reinvestigate", "define", "implement", "verify", "finalize"},
          "check": {"check"}, "research": {"research", "plan_challenge"}}
 # The steps that judge whether the problem is still there: they are told where to look first.
 PREMISE_NODES = ("relevance", "challenge", "reinvestigate", "understand", "cross_check")
@@ -42,6 +42,16 @@ def array(items):
 def schema(config, node):
     if node == "implement":
         return config["run_report_schema"]
+    if node == "finalize":
+        words = {"type": "string"}
+        return fields(
+            ci=array(fields(file=TEXT, name=TEXT, command=words, result=dict(TEXT, enum=["passed", "failed", "not_run"]),
+                            why=words)),
+            ci_files_without_checks=array(fields(file=TEXT, why=TEXT)),
+            gaps=array(fields(id=TEXT, status=dict(TEXT, enum=["done", "not_needed", "follow_up"]), why=TEXT)),
+            follow_ups=array(fields(title=TEXT, kind=dict(TEXT, enum=["gap", "decision", "trade-off", "information"]),
+                                    reason=TEXT, evidence=words, gaps=array(TEXT))),
+            related=array(fields(ref=TEXT, evidence=TEXT)), summary=TEXT)
     if node == "verify":
         result = dict(TEXT, enum=["met", "unmet", "unverified"])
         return fields(criteria=array(fields(id=TEXT, result=result, evidence=TEXT)), summary=TEXT, high_alert=BOOL)
@@ -188,6 +198,10 @@ class GraphRunner:
         elif node == "implement":
             extra = self.config["work_order_template"].format(worktree=step.record.path, title=self.job["title"],
                                                               prompt=self.job["prompt"], branch=step.record.branch)
+        elif node == "finalize":
+            context.update(gaps=assignment["gaps"], ci_files=self.ci_files(step.record),
+                           open_tasks=[{k: task[k] for k in ("ref", "title", "outcome", "done_when")}
+                                       for task in assignment["open_tasks"]])
         elif node in READ_ONLY:
             extra = self.config["graph_read_only_words"]
             if node == "plan_challenge":
@@ -201,6 +215,8 @@ class GraphRunner:
         node, seq = assignment["node"], assignment["seq"]
         folder = RunFolder(self.root.path / (self.prefix + "node-%d" % seq))
         receipt = folder.path / "node-result.json"
+        # The last step before handing in may be given up: the work is verified by then, and must not be lost to it.
+        last = node == "finalize"
         if receipt.exists():
             body = json.loads(receipt.read_text())
             if any(body[k] != assignment[k] for k in ("assignment_id", "node", "input_digest")):
@@ -209,12 +225,17 @@ class GraphRunner:
         if folder.exists():
             self.worker.recover_turn(self.job, folder, folder.read_meta()["session_id"], seq)
             self.worker.upload_transcript(run.job_id, folder, folder.read_meta()["session_id"], self.round)
+            if last:
+                return self.skip(assignment, folder, folder.read_meta()["session_id"], "The session was interrupted.")
             self.fail("Interrupted turn. Preserved existing work for inspection.")
         meta = self.root.read_meta()
         deadline = (meta["graph_start"] + self.config["graph_timeout_seconds"]
                     - (self.recovery.get("elapsed_seconds") or 0))
         spent = meta["cost"] + (self.recovery.get("spent_usd") or 0)
         if time.time() >= deadline or spent >= self.config["graph_cost_limit_usd"]:
+            if last:
+                folder.create()
+                return self.skip(assignment, folder, str(uuid.uuid4()), "Execution budget exhausted.")
             self.fail("Execution budget exhausted.")
         history = assignment["history"]
         if node == "implement":
@@ -239,9 +260,9 @@ class GraphRunner:
             self.require_clean(run, run.since_sha)
             path = record.path + "-evaluate-%d-%d" % (self.round, seq)
             record = self.git.create_detached_worktree(record.clone, path, self.base)
-        if node == "verify":
+        if node in ("verify", "finalize"):
             self.require_clean(run, meta["candidate"])
-            path = record.path + "-verify-%d-%d" % (self.round, seq)
+            path = record.path + "-%s-%d-%d" % (node, self.round, seq)
             record = self.git.create_detached_worktree(record.clone, path, meta["candidate"])
         try:
             if record != run.record:
@@ -262,6 +283,8 @@ class GraphRunner:
             # Git, setup and the copies all count against the one deadline.
             timeout = min(deadline - time.time(), self.config[prefix + "turn_timeout_seconds"])
             if timeout <= 0:
+                if last:
+                    return self.skip(assignment, folder, session, "Execution budget exhausted.")
                 self.fail("Execution budget exhausted.")
             request = TurnRequest(record.path, session, False, str(folder.path), self.round, str(folder.settings_path),
                                   self.config[prefix + "model"], timeout, tools=tools, json_schema=schema(self.config, node))
@@ -286,8 +309,12 @@ class GraphRunner:
             if run.stop_turn.is_set():
                 raise LeaseLost()
             if failure:
+                if last and not turn.isolation_problem:
+                    return self.skip(assignment, folder, session, failure, run, cost)
                 raise RoundFailed(failure)
             if not valid_cost:
+                if last:
+                    return self.skip(assignment, folder, session, "No usable cost returned.", run)
                 self.fail("No usable cost returned.")
             if capture == "pending":
                 # A lost chunk acknowledgement is replayable at the same cursor. Keep the
@@ -299,16 +326,18 @@ class GraphRunner:
                     if capture != "pending":
                         folder.update_meta(capture=capture)
                         break
+            output = turn.result.get("structured_output")
+            if last and (capture != "stored" or not isinstance(output, dict)):
+                return self.skip(assignment, folder, session, "No usable answer was captured.", run, cost)
             if capture == "missing":
                 raise RoundFailed(self.worker.note("graph_evidence_missing", reason="No answer was captured."))
             if capture != "stored":
                 self.fail("The original answer is %s." % capture)
-            output = turn.result.get("structured_output")
             if not isinstance(output, dict):
                 raise RoundFailed(self.worker.note("graph_evidence_missing", reason="No structured answer."))
             # A refused call does not end the step: it did not happen, it is in the trace, and what the agent made
             # is checked by itself (its files, its git folder, its commit).
-            head = None
+            head, extra = None, {}
             if node == "implement":
                 done = output.get("status") == "done"
                 # A repair pass may only have to prove what the candidate already holds.
@@ -329,6 +358,14 @@ class GraphRunner:
                 self.require_clean(step, head)
                 self.require_clean(run, head)
                 self.root.update_meta(verified=head if verified(history, output) else None)
+            elif node == "finalize":
+                head = meta["candidate"]
+                self.require_clean(run, head)
+                self.worker.check_record(step, record)
+                # A check that ran on other files than the commit's says nothing about the commit.
+                extra = dict(changed=self.git.head_sha(record) != head or self.git.has_tracked_changes(record),
+                             ci_files=self.ci_files(record),
+                             shown={task["ref"]: task["revision"] for task in assignment["open_tasks"]})
             elif node == "check":
                 output = dict(output, merge_conflicts=meta["check_merge_conflicts"])
             else:
@@ -337,7 +374,7 @@ class GraphRunner:
             # The service reads the full output from the sealed answer. Avoid sending large
             # text again or expanding the ordinary request limit.
             body.update(session_id=session, base_sha=self.base, head_sha=head, output=output, commands=commands[:256],
-                        **cost)
+                        **cost, **extra)
             if len(json.dumps(body, ensure_ascii=False).encode()) > 250 * 1024:
                 body["output"] = {"merge_conflicts": meta["check_merge_conflicts"]} if node == "check" else {}
             folder.write_text(receipt, json.dumps(body))
@@ -345,6 +382,27 @@ class GraphRunner:
         finally:
             if record != run.record:
                 self.remove_disposable(record)
+
+    def skip(self, assignment, folder, session, reason, run=None, cost=None):
+        """The receipt of a last step that gave nothing. The service asks once more, then hands in what was verified
+        and says that this was not done."""
+        meta = self.root.read_meta()
+        if run is not None:  # its session ran commands: the copy that is handed in must still be what was verified
+            self.require_clean(run, meta["candidate"])
+        cost = cost or {}
+        amount = cost.get("cost_usd")
+        body = {k: assignment[k] for k in ("attempt", "round", "seq", "node", "assignment_id", "input_digest")}
+        body.update(session_id=session, base_sha=self.base, head_sha=meta["candidate"], skipped=str(reason),
+                    cost_usd=amount if type(amount) in (int, float) and math.isfinite(amount) and amount >= 0 else 0,
+                    duration_ms=cost.get("duration_ms") or 0)
+        folder.write_text(folder.path / "node-result.json", json.dumps(body))
+        return body
+
+    def ci_files(self, record):
+        """The files of the commit that tell a CI service what to run (config finalize_ci_files)."""
+        named = self.config["finalize_ci_files"]
+        return [path for path in self.git.tracked_files(record)
+                if any(path.startswith(one) if one.endswith("/") else path == one for one in named)]
 
     def remove_disposable(self, record):
         """A step's own copy, with the package caches it had."""
@@ -364,7 +422,7 @@ class GraphRunner:
         turn = self.report_turn(implementation, meta)
         if node == "deliver" and run.kind == "code":
             if (not meta["candidate"] or meta["verified"] != meta["candidate"] or not implementation
-                    or implementation.get("status") != "done" or history[-1]["node"] != "verify"):
+                    or implementation.get("status") != "done" or history[-1]["node"] not in ("verify", "finalize")):
                 self.fail("The candidate lacks independent verification.")
             self.check_base(meta["verified"])
             self.require_clean(run, meta["verified"])  # nothing was added after it was verified

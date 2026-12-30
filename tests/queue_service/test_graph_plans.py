@@ -9,7 +9,7 @@ from tests.queue_service.test_plan_check import plan, answer
 class PlanTests(GraphCase):
     def claim(self, job):
         self.id = job["id"]
-        keys = dict(kinds=["research", "check", "code"], graph_versions=[1, 2])
+        keys = dict(kinds=["research", "check", "code"], graph_versions=[1, 2, 3])
         claimed = self.jobs.claim(self.f.buildbox, keys)["job"]
         self.assertEqual(self.id, claimed["id"])
         self.jobs.start(self.f.buildbox, self.id, {"session_id": SESSION_A, "branch": claimed["branch"]})
@@ -87,6 +87,7 @@ class PlanTests(GraphCase):
             self.advance(dict(status="done", tests=["unit"], explanation="fixed"), HEAD)
             self.advance(dict(summary="ok", high_alert=False, criteria=[
                 dict(id=c["id"], result="met", evidence="tests") for c in checks]), HEAD)
+            self.advance(dict(ci=[], ci_files_without_checks=[], gaps=[], follow_ups=[], related=[], summary="ok"), HEAD)
             self.ready()
         check = next(j for j in self.jobs.list_jobs() if j["kind"] == "check")
         self.claim(check)

@@ -23,7 +23,7 @@ from lightkeeper.control.words import load_config
 from lightkeeper.settings import Settings
 from tests.worker import fake_claude
 from tests.worker.helpers import git, make_origin_and_clone
-from tests.worker.test_graph_runner import HOLDS, IMPLEMENT, ORDER, PASS, UNDERSTOOD
+from tests.worker.test_graph_runner import FINAL, HOLDS, IMPLEMENT, ORDER, PASS, UNDERSTOOD
 
 ROOT = Path(__file__).resolve().parent.parent.parent
 SOUND = {"problem_exists": "yes", "already_done": False, "false_claims": [], "finishable_offline": "yes",
@@ -86,7 +86,7 @@ class NoSettingsAtAll(unittest.TestCase):
         (tools / "answers.json").write_text(json.dumps({
             "projects": str(projects), "preflight": {"verdicts": [dict(SOUND, id="JOB")]},
             "understand": dict(UNDERSTOOD, criteria=[dict(ORDER["criteria"][0], ref="JOB")]),
-            "cross_check": HOLDS, "implement": IMPLEMENT, "verify": PASS}))
+            "cross_check": HOLDS, "implement": IMPLEMENT, "verify": PASS, "finalize": FINAL}))
         self.environment = {
             "HOME": str(self.account), "USER": "you", "LOGNAME": "you", "SHELL": "/bin/sh", "LANG": "C.UTF-8", "TMPDIR": "/tmp",
             "PATH": "%s:/usr/bin:/bin" % tools, "PYTHONPATH": str(ROOT), "PYTHONUNBUFFERED": "1", "LIGHTKEEPER_HOME": self.home.root}

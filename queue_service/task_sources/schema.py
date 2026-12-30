@@ -73,6 +73,9 @@ NEVER, JUDGE, MAY_START = "never", "judge", "may_start"
 TRIAGE = (NEVER, JUDGE, MAY_START)
 EVERY_REPO = ["*"]
 
+# The source the service itself keeps: what runs propose once their work is verified. No key may bear its name.
+FOLLOW_UPS = "followups"
+
 TASK_REF = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,63}\Z")
 
 

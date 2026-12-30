@@ -255,10 +255,13 @@ def body_of(worker: Any, prepared: Any, work: Work, entry: Dict[str, Any], summa
     with bundles.opened(git, _source_clone(worker, work.job["repo"]), work.folder.path, head) as copy:
         check_leaks(worker, prepared, work, copy, head, base, said=[summary] + list(remaining))
         message = git.run(copy, copy, ["log", "-1", "--no-show-signature", "--format=%B", head], isolated=True).stdout.strip()
+        left = [one[: limits["remaining_item_max"]] for one in remaining]
+        if len(left) > limits["remaining_max"]:  # said, so that nobody takes the list for the whole of it
+            cut = len(left) - limits["remaining_max"] + 1
+            left = left[: limits["remaining_max"] - 1] + [worker.config["remaining_cut"].format(count=cut)]
         body = {"attempt": work.job["attempt"], "round": entry["round"], "base_branch": entry["base_branch"], "base_sha": base,
                 "head_sha": head, "title": " ".join(str(work.job["title"]).split()), "message": message,
-                "summary": summary[: limits["summary_max"]], "remaining": [one[: limits["remaining_item_max"]] for one in
-                                                                          remaining][: limits["remaining_max"]]}
+                "summary": summary[: limits["summary_max"]], "remaining": left}
         body.update(describe(worker, copy, base, head))
     # A name or a line that is not UTF-8 cannot be sent as JSON.
     body = json.loads(json.dumps(body).encode("ascii").decode("ascii"), object_hook=_sendable)

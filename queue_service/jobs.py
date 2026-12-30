@@ -1782,7 +1782,7 @@ class JobService:
 
     def assignment(self, caller, job_id):
         with self.store.reading() as db:
-            return graph.assignment(db, self._owned_graph(db, caller, job_id))
+            return graph.assignment(db, self._owned_graph(db, caller, job_id), config=self.config["graph"])
 
     def node_result(self, caller, job_id, body):
         with self.store.transaction() as db:
@@ -1930,6 +1930,8 @@ class JobService:
                 # A round may find that nothing had to change: then it is the commit that is delivered already.
                 job = self._update(connection, job["id"], now, status=resting(job))
                 detail.update(head_sha=head_sha, base_sha=made["base_sha"], change=results.change_of(made))
+                # What the last step proposes waits for the owner's yes, like any task a source offers.
+                modules.propose(connection, self, job, graph.proposals(assessment.get("steps")), now)
             else:
                 return self._job_dict(self._run_failed(connection, caller, job, now, note, detail, cleaned, body,
                                                        assessment.get("steps"), leave_outcome), now)

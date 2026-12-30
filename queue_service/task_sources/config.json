@@ -60,6 +60,11 @@
       "repo_not_allowed": "{source} may not have work done in {repo}. You can change that in its settings.",
       "no_machine": "No machine of yours has {repo} yet."
     },
+    "follow_ups": {
+      "name": "Follow-ups",
+      "why": "Proposed by the run of job {job} ({title}) once its work was verified: {reason}",
+      "actors": {"decision": "owner_decides"}
+    },
     "lapsed": {
       "changed": "{source} changed the task after it was approved, before work began. Read it again to approve it.",
       "withdrawn": "{source} took the task back before work began.",
@@ -112,6 +117,7 @@
   },
   "error_messages": {
     "task_not_shown_done": "Nothing shows that {ref} is done already, so it stays. Mark it done by hand if it is.",
+    "follow_ups_wait_for_you": "Follow-ups that runs propose always wait for you. Triage cannot be let start them.",
     "source_not_found": "There is no task source with the id {source}.",
     "source_exists": "There is already a task source with the id {source}. An id is never used twice.",
     "source_removed": "The task source {source} was removed. Its id is never used again: make a key for a new one.",

@@ -29,6 +29,8 @@ const CHECKED = {
   no_change: ['wait', 'The run found nothing that had to change.'],
   unknown: ['bad', 'The run ended before its work was checked.'],
 };
+const CI_WORDS = { passed: ['good', 'Passed'], failed: ['bad', 'Failed'], not_run: ['wait', 'Not run'] };
+const GAP_WORDS = { done: 'done', not_needed: 'not needed', follow_up: 'proposed as a follow-up', unaccounted: 'not accounted for' };
 const RESULT_WORDS = { met: ['good', 'Met'], unmet: ['bad', 'Not met'], unverified: ['wait', 'Could not test'] };
 
 /** What the run came to, in one sentence: `[tone, words]`. */
@@ -42,6 +44,39 @@ function criterion(one, order) {
   return el('li', {}, el('span', { class: 'result', dataset: { tone }, text: word }), ' ',
     order?.criteria.find((item) => item.id === one.id)?.expected || one.id,
     one.evidence ? el('p', { class: 'quiet', text: one.evidence }) : null);
+}
+
+/**
+ * What the last check before handing in came to: the CI checks, what became of every open point, what it proposes
+ * and which other tasks it says are resolved. Every text in it came from an agent, so it is only ever shown as text.
+ */
+export function finalChecks(final) {
+  const part = el('section', { class: 'final-checks' }, el('strong', {}, 'CI checks'));
+  if (final.not_done) part.append(el('p', { class: 'step-warning' }, 'These checks were not made. ', final.not_done));
+  else if (!final.ci.length) part.append(el('p', { class: 'quiet', text: 'No CI check was found for this commit.' }));
+  if (final.ci.length) part.append(el('ul', { class: 'criteria' }, final.ci.map((check) => {
+    const [tone, word] = CI_WORDS[check.result] || CI_WORDS.not_run;
+    return el('li', {}, el('span', { class: 'result', dataset: { tone }, text: word }), ' ', check.name,
+      check.command ? el('p', { class: 'quiet' }, el('code', { text: check.command })) : null,
+      check.why ? el('p', { class: 'quiet', text: check.why }) : null);
+  })));
+  if (final.ci.some((check) => check.result === 'not_run')) part.append(el('p', { class: 'quiet', text: 'A check that did not run here has not passed. It runs where your CI runs, once a pull request is open.' }));
+  if (final.follow_ups.length) part.append(el('strong', {}, 'Proposed follow-ups'),
+    el('ul', { class: 'plain-list' }, final.follow_ups.map((item) => el('li', {}, item.title, el('span', { class: 'quiet', text: ` · ${item.kind}` }),
+      el('p', { class: 'quiet', text: item.reason })))),
+    el('p', { class: 'quiet' }, 'They wait for your yes with the other tasks of ', el('a', { href: '#source=followups', text: 'Follow-ups' }), '. Nothing starts by itself.'));
+  if (final.related?.length) part.append(el('strong', {}, 'Other tasks it may also resolve'),
+    el('ul', { class: 'plain-list' }, final.related.map((task) => el('li', {}, task.title, el('p', { class: 'quiet', text: task.evidence })))),
+    el('p', { class: 'quiet', text: 'None is closed unless you tick it when you accept.' }));
+  const lost = final.gaps.filter((gap) => gap.status === 'unaccounted');
+  if (lost.length && !final.not_done) part.append(el('p', { class: 'step-warning' }, lost.length === 1 ? 'One open point was not accounted for.' : `${lost.length} open points were not accounted for.`));
+  if (final.gaps.length) part.append(el('details', { open: lost.length ? true : null },
+    el('summary', {}, `Open points of the run · ${final.gaps.length}`),
+    el('ul', { class: 'plain-list' }, final.gaps.map((gap) => el('li', {}, gap.text,
+      el('p', { class: 'quiet', text: [GAP_WORDS[gap.status] || gap.status, gap.why].filter(Boolean).join(': ') }))))));
+  if (final.dropped?.length) part.append(el('details', {}, el('summary', {}, `Follow-ups left out · ${final.dropped.length}`),
+    el('ul', { class: 'plain-list' }, final.dropped.map((item) => el('li', { text: `${item.title || 'Untitled'}: ${item.why}` })))));
+  return part;
 }
 
 /** @param {Node[]} [records] More of what was kept of the run, for the fold at the end. */
@@ -76,6 +111,9 @@ export function reportView({ report, digest, supplements = [] }, records = []) {
     actions.length > 0 && el('section', {}, el('strong', {}, 'Your part'), actions.map(actionWords)),
     remaining.length > 0 && el('section', {}, el('strong', {}, besideChange ? 'Risks it named' : 'Outstanding work and risks'),
       el('ul', { class: 'plain-list' }, remaining.map(text => el('li', { text })))),
+    // A result's open points are with its change, in what the last check came to. A run that ended early has them here.
+    !besideChange && report.gaps?.length > 0 && el('details', {}, el('summary', {}, `Everything left open · ${report.gaps.length}`),
+      el('ul', { class: 'plain-list' }, report.gaps.map((gap) => el('li', { text: gap.text })))),
     report.note && report.run?.final_response && el('p', {}, report.note),
     el('details', { class: 'run-records' }, el('summary', {}, 'What the run recorded'),
       nodes.length > 0 && el('p', {}, nodes.map(s => s.node).join(' → ')),
@@ -186,6 +224,7 @@ export function obligations(job, packet, { act: send, reload, reports, taskNow =
     const merges = packet.merge_blockers.filter((message) => !stops.includes(message));
     for (const message of merges) group.append(el('p', { class: 'step-warning' }, message, el('span', { class: 'quiet', text: ' This is about merging it.' })));
   }
+  if (packet.final) group.append(finalChecks(packet.final));
   if (packet.parent) group.append(fold('Combined plan assessment', JSON.stringify(packet.parent, null, 2)));
   const open = packet.actions.filter(a => !['resolved', 'superseded'].includes(a.state));
   if (open.length) group.append(el('strong', {}, 'Your part'));

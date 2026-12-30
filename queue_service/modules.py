@@ -42,6 +42,9 @@ class Tasks:
     known: Callable[[sqlite3.Connection], List[Dict[str, Any]]]
     # (connection, config, now): what waits on someone, in the shape of `failures`.
     waiting: Callable[..., List[Dict[str, Any]]]
+    # (connection, repo, limit): the newest open tasks of one repository, as {"ref", "title", "outcome",
+    # "revision"}, for a run to say which of them its work also resolves. None: it lists none.
+    open_in: Optional[Callable[[sqlite3.Connection, str, int], List[Dict[str, Any]]]] = None
 
 
 @dataclass(frozen=True)
@@ -77,6 +80,9 @@ class Module:
     tasks: Optional[Tasks] = None
     # How many new things this source (role `source`) sent it since then: (connection, source, since).
     sent_by: Optional[Callable[[sqlite3.Connection, str, float], int]] = None
+    # Takes tasks that a run proposes and lists them for the owner: (connection, jobs, job, items, now), each item
+    # {"title", "kind", "reason", "evidence"}. Nothing may start by itself from one.
+    propose: Optional[Callable[..., None]] = None
 
 
 def installed() -> Tuple[Module, ...]:
@@ -141,6 +147,13 @@ def tasks_of(connection: sqlite3.Connection, ref: Any) -> Optional[Tasks]:
 
 def with_tasks() -> List[Tasks]:
     return [module.tasks for module in installed() if module.tasks]
+
+
+def propose(connection: sqlite3.Connection, jobs: Any, job: sqlite3.Row, items: List[Dict[str, Any]], now: float) -> None:
+    if items:
+        for module in installed():
+            if module.propose:
+                module.propose(connection, jobs, job, items, now)
 
 
 def sent_by(connection: sqlite3.Connection, source: str, since: float) -> int:

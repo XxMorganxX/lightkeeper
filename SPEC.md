@@ -431,10 +431,13 @@ made. The service offers one only where the settings let triage look, within its
 ships as all of them. Each step is a session of its own that knows only what the service hands on:
 
 ```
- understand ──► cross-check ──► implement ──► verify ──► a result for you
-      ▲              │               ▲           │
-      └── once, if they disagree     └── repair ─┘  at most twice
+ understand ──► cross-check ──► implement ──► verify ──► finalize ──► a result for you
+      ▲              │               ▲           │           │
+      └── once, if they disagree     ├── repair ─┘           │
+                                     └── a CI check failed ──┘
 ```
+
+Implement runs at most three times in an attempt, whatever sent the run back.
 
 1. **Understand** (reads only) says whether the problem is there, and writes the order: cause, approach,
    scope, risks and what will prove it.
@@ -442,6 +445,10 @@ ships as all of them. Each step is a session of its own that knows only what the
 3. **Implement** writes the code, to that order, which can no longer change.
 4. **Verify** works in a fresh copy of the finished commit. It is told that earlier claims are not
    evidence. It runs the checks and says of each whether it holds, and how it knows.
+
+5. **Finalize** works in another fresh copy of the verified commit, and nothing it changes there is kept.
+   It runs what the repository's CI would run, accounts for what the run left open, and names other open
+   tasks that the change also resolves.
 
 A repair goes on from the candidate that is there. When only proof was missing it runs the checks on that commit
 again, with no empty commit. What earlier attempts of an automatic retry spent, in money and time, counts against
@@ -459,7 +466,7 @@ not happen, it is in the trace, and the agent may have done the work another way
 a run. What an agent could do harm with is looked at in what it made: a changed CI file, a changed git
 folder or words from your notes give no result, whatever was refused before.
 
-**Unfinished is not yet partial.** In a run of version 2:
+**Unfinished is not yet partial.** In a run of version 2 or later:
 
 - Implement that leaves work over, names nothing that stands in its way and made a commit is run again on
   that commit, once or twice more: three codings at most, the repairs after a verify included.
@@ -467,8 +474,31 @@ folder or words from your notes give no result, whatever was refused before.
   verify of the same commit. What it lacked is written down. When the second proves nothing either, the run
   is `partial`.
 
+**What the last step must show.** Code holds its answer against the run, not the session's word:
+
+- **CI.** The worker reads which files of the commit tell a CI service what to run (`finalize_ci_files`). Each
+  must be answered for. A check counts as passed only when the sealed transcript holds a successful run of
+  exactly that command and the copy's tracked files were still the commit's. A check that needs a secret, a
+  service or another system is `not_run`, with the reason, and is shown as such. A failed check sends the run
+  back to implement, within its three codings; after them it is `partial`. CI on GitHub runs only once you have
+  accepted and a pull request is open, and merging waits for it as before.
+- **Open points.** The service collects what every step left open: the remaining work, blockers, follow-ups,
+  risks and actions of each implement, the criteria the last verify did not find met, and missing evidence.
+  Each must be `done`, `not_needed` with a reason, or covered by a proposed follow-up. A sealed report carries
+  this list however the run ended, and a result's list of what is left says when it was cut.
+- **Follow-ups.** At most `graph.follow_ups_max`, none that repeats a task already listed or in hand. Each
+  becomes a task of the source `followups`, which the service keeps itself, when the result is made. It waits
+  for your yes like any task, names the job it came from, and triage cannot be let start it.
+- **Related tasks.** The session is given up to `graph.open_tasks_max` other open tasks of the repository, as
+  data. One it names as wholly resolved, with its evidence, is shown where you accept, unticked. Accepting
+  closes it only when you ticked it, and only if its text is still the one that was read.
+
+An account with holes is asked for once more, then shown with the holes. When the session gives no answer, or
+no budget is left for it, the verified result is still handed in, and says that these checks were not made.
+
 **The review packet.** At the end the service puts together what you decide on: the commit, what was
-tested on which base, each check with its evidence, what is left for you, and what blocks accepting. It
+tested on which base, each check with its evidence, the CI checks and whether each ran, what became of the
+open points, the tasks you may tick, what is left for you, and what blocks accepting. It
 has a digest. Accepting names that digest, so you accept what you read. When a task changed after you
 approved it, that is a blocker which reading the new text and naming its version lifts.
 
@@ -483,6 +513,7 @@ yourself.
 | The commands a step really ran are kept beside its answer. | "The tests pass" is a claim until you can see the call that ran them. |
 | A check that failed is not a verdict. | It says something about a network or a limit, nothing about the work. |
 | A job keeps the version of the steps it was made with. | An update must not change the rules in the middle of a job. |
+| A follow-up is a proposal, never a job. | What an agent noticed must not become work that nobody asked for. |
 
 ## Results and delivery
 
@@ -558,7 +589,8 @@ was approved is left out, and so is one that changes between your press and the 
 something else now, and stays open. The page says so and does not tick it. You can still tick it, and
 your answer names the version you read (`changed_tasks_seen`). The source is told, and closes them on its
 side. Rejecting a pull request afterwards does not open a task again that was already told as
-finished.
+finished. A task the job was not made for, that its last step found the work to resolve too, is never ticked
+for you: it is finished only when you tick it.
 
 **Starting over keeps the old text.** A new attempt of a failed, rejected or cancelled job works from what
 you approved. When its task says something else now, the page tells you so before you press.

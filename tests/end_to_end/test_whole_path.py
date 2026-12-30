@@ -43,7 +43,9 @@ def step_answers(ref):
             "status": "done", "summary": "Added a greeting", "explanation": "One file", "remaining_work": [], "tests": ["read it"],
             "actions": [], "blockers": [], "risks": [], "follow_ups": []}},
         "verify": {"seen_shell": ["true"], "structured_output": {
-            "criteria": [{"id": "A", "result": "met", "evidence": "read it"}], "high_alert": False, "summary": "checked"}}}
+            "criteria": [{"id": "A", "result": "met", "evidence": "read it"}], "high_alert": False, "summary": "checked"}},
+        "finalize": {"structured_output": {
+            "ci": [], "ci_files_without_checks": [], "gaps": [], "follow_ups": [], "related": [], "summary": "checked"}}}
 
 
 @unittest.skipUnless(NODE, "the page needs node")

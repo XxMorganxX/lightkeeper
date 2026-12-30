@@ -17,8 +17,10 @@ UNDERSTOOD = dict(CONFIRMED, **ORDER)
 HOLDS = dict(CONFIRMED, order_holds=True)
 READY = [("relevance", CONFIRMED), ("challenge", CONFIRMED), ("define", ORDER)]
 BUILD = [("implement", IMPLEMENT), ("verify", PASS), ("deliver", None)]
+FINAL = dict(ci=[], ci_files_without_checks=[], gaps=[], follow_ups=[], related=[], summary="checked")
 SUCCESS = READY + BUILD  # version 1
 SUCCESS_2 = [("understand", UNDERSTOOD), ("cross_check", HOLDS)] + BUILD
+SUCCESS_3 = SUCCESS_2[:-1] + [("finalize", FINAL), ("deliver", None)]
 
 
 def script(case, steps):
@@ -26,14 +28,15 @@ def script(case, steps):
     def assignment(job_id):
         seq = len(results) + 1
         return dict(node=steps[seq-1][0], attempt=1, round=case.service.jobs[job_id]["round"], seq=seq,
-                    input_digest="a"*64, assignment_id="id%d" % seq,
-                    history=[dict(node=r["node"], output=r["output"]) for r in results])
+                    input_digest="a"*64, assignment_id="id%d" % seq, gaps=[], open_tasks=[],
+                    history=[dict(node=r["node"], output=r.get("output", {})) for r in results])
 
     def result(job_id, body):
         step = assignment(job_id)
         case.assertEqual(body["seq"], step["seq"])
         case.assertEqual(body["node"], step["node"])
-        case.assertEqual(case.service.answers[-1][1], step["seq"])
+        if "skipped" not in body:
+            case.assertEqual(case.service.answers[-1][1], step["seq"])
         results.append(body)
         return assignment(job_id)
 
@@ -368,6 +371,59 @@ class GraphTests(LoopTestCase):
         self.assertTrue((self.worktrees / (JOB + "-1")).exists())
 
 
+class FinalizeTests(LoopTestCase):
+    """Version 3: the step before handing in, in a copy of its own."""
+
+    def with_ci_file(self):
+        (self.seed / ".github" / "workflows").mkdir(parents=True)
+        push_from_seed(self.seed, ".github/workflows/ci.yml", "on: pull_request\n")
+
+    def at_finalize(self, results, **said):
+        """What the last session does, besides what `script` says."""
+        original = self.scenario
+        self.scenario = lambda **fields: original(**dict(fields, **(said if len(results) == 4 else {})))
+
+    def test_it_runs_in_a_fresh_copy_is_told_the_ci_files_and_nothing_it_writes_is_handed_in(self):
+        self.with_ci_file()
+        results = script(self, SUCCESS_3)
+        self.at_finalize(results, seen_shell=["echo built > left-beside.txt"])
+        self.queue_job(graph_version=3)
+        self.worker.run_once()
+        self.assertEqual(self.report()["outcome"], "ready", self.report())
+        verify, last = fake_claude.calls(self.bin)[-2:]
+        self.assertNotEqual(verify["cwd"], last["cwd"])
+        self.assertIn(".github/workflows/ci.yml", last["stdin"])
+        self.assertEqual((results[-1]["ci_files"], results[-1]["changed"]), ([".github/workflows/ci.yml"], False))
+        self.assertEqual(results[-1]["head_sha"], self.result_sha())
+        self.assertEqual(list(self.worktrees.glob("*-finalize-*")), [])
+
+    def test_it_says_when_it_changed_the_files_it_was_checking(self):
+        results = script(self, SUCCESS_3)
+        self.at_finalize(results, shell=["echo edited >> README.md"])
+        self.queue_job(graph_version=3)
+        self.worker.run_once()
+        self.assertEqual(self.report()["outcome"], "ready", self.report())
+        self.assertTrue(results[-1]["changed"])
+
+    def test_without_an_answer_it_is_given_up_and_the_verified_work_is_handed_in(self):
+        results = script(self, SUCCESS_2[:-1] + [("finalize", None), ("deliver", None)])
+        self.queue_job(graph_version=3)
+        self.worker.run_once()
+        self.assertEqual(self.report()["outcome"], "ready", self.report())
+        self.assertIn("No usable answer", results[-1]["skipped"])
+        self.assertEqual(results[-1]["head_sha"], self.result_sha())
+
+    def test_a_session_that_runs_out_of_its_time_is_given_up_too(self):
+        # Long enough for the check before it on a busy machine, and far shorter than what this one does.
+        self.build(check_turn_timeout_seconds=45)
+        results = script(self, SUCCESS_3)
+        self.at_finalize(results, sleep_seconds=600)
+        self.queue_job(graph_version=3)
+        self.worker.run_once()
+        self.assertEqual(self.report()["outcome"], "ready", self.report())
+        self.assertIn("skipped", results[-1])
+
+
 class GraphHttpTests(LoopTestCase):
     def server(self):
         from tests.queue_service.test_api import ServerTestCase
@@ -384,7 +440,7 @@ class GraphHttpTests(LoopTestCase):
     def test_headless_default_reinvestigates_once_then_parks_without_writes(self):
         server = self.server()
         job = server.add_released_job(repo="octo/demo")
-        self.assertEqual(job.get("graph_version"), 2)
+        self.assertEqual(job.get("graph_version"), 3)
         self.scenario(structured_output=dict(
             UNDERSTOOD, verdict="uncertain", evidence="Missing production fixture", order_holds=False))
         self.assertTrue(self.worker.run_once())
@@ -432,7 +488,7 @@ class GraphHttpTests(LoopTestCase):
                     for ref in TICKETS]
         check = dict(ANSWER, runs=ANSWER["runs"][:1], shared_results=[
             dict(criterion=1, result="unverified", evidence="missing fixture")])
-        responses = dict(SUCCESS_2)
+        responses = dict(SUCCESS_3)
         responses.update(research=proposal, plan_challenge=dict(verdict="sound", evidence="one change", independence=""),
                          understand=dict(UNDERSTOOD, criteria=criteria), verify=dict(PASS, criteria=[
                              dict(PASS["criteria"][0], id=ref) for ref in TICKETS]), check=check)
@@ -467,7 +523,7 @@ class GraphHttpTests(LoopTestCase):
         job_id = job["id"]
         original = self.worker.runner.run_turn
         explanation = "é☀" * 25000 + "\n\nPrivate last line"
-        responses = dict(SUCCESS_2)
+        responses = dict(SUCCESS_3)
         responses["understand"] = dict(UNDERSTOOD, criteria=[dict(ORDER["criteria"][0], ref=job_id)])
         responses["implement"] = dict(IMPLEMENT, explanation=explanation)
         def turn(request, stop):
@@ -485,10 +541,10 @@ class GraphHttpTests(LoopTestCase):
         report = server.fixture.jobs.final_reports(job_id, 1, 0)
         self.assertEqual(report["report"]["answers"][2]["structured_output"]["explanation"], explanation)
         self.assertNotIn("Private last line", json.dumps(server.fixture.events(job_id) + self.prs.created))
-        [command] = report["report"]["steps"][-1]["commands"]
+        [command] = report["report"]["steps"][-2]["commands"]  # the check before the last step
         self.assertEqual(command["tool_use_id"], "tool_1")
         self.assertIs(command["failed"], False)
-        for seq in range(1, 5):
+        for seq in range(1, 6):
             path = "/v1/jobs/%s/transcript?attempt=1&round=0&seq=%d" % (job_id, seq)
             status, data = server.request("GET", path, server.approver, raw=True)
             self.assertEqual(status, 200)

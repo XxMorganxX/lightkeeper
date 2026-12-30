@@ -2,7 +2,7 @@
 // commit, where it goes and which tasks it finishes; none of it can be guessed from the button alone (SPEC,
 // Results and delivery).
 import { concernList, REASON_MAX } from '../merge_concerns.js';
-import { changeFacts, finishable, runsItself } from '../accepting.js';
+import { changeFacts, finishable, relatedTask, runsItself } from '../accepting.js';
 import { el } from '../dom.js';
 import { pullRequestNumber, shortSha } from '../format.js';
 import { hasEarlierResult } from '../job_states.js';
@@ -52,8 +52,10 @@ function finishes(how, { job, pending, taskNow }) {
     const input = el('input', { type: 'checkbox', name: 'closure', value: ref, checked: pending.refs.has(ref) || null, on: { change: () => {
       if (input.checked) pending.refs.add(ref); else pending.refs.delete(ref);
     } } });
-    const title = taskNow(ref)?.title;
-    return el('label', {}, input, el('span', {}, title ? [title, ' ', el('small', { text: ref })] : ref));
+    const also = relatedTask(job, ref);
+    const title = taskNow(ref)?.title || also?.title;
+    return el('label', {}, input, el('span', {}, title ? [title, ' ', el('small', { text: ref })] : ref,
+      also ? el('span', { class: 'step-evidence', text: `Not what this job was for. The last check says it is resolved too: ${also.evidence}` }) : null));
   };
   return el('fieldset', { class: 'step-tasks' },
     el('legend', { text: 'This finishes' }),

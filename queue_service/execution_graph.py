@@ -1,7 +1,8 @@
-"""Versions 1 and 2. Pure routing over the immutable, ordered journal of node receipts."""
+"""Versions 1, 2 and 3. Pure routing over the immutable, ordered journal of node receipts."""
+import hashlib
 import json
 
-from . import modules, validation
+from . import finalize, modules, validation
 from .errors import ServiceError
 from .final_reports import KEY, identity, require_round
 from .research import canonical_json, sha256_of
@@ -18,8 +19,8 @@ CREATE TABLE IF NOT EXISTS graph_streams (
  job_id TEXT, attempt INTEGER, round INTEGER, seq INTEGER, session_id TEXT,
  sealed INTEGER, data BLOB, PRIMARY KEY(job_id,attempt,round,seq));
 """
-VERSIONS = (1, 2)
-LATEST = 2  # what a new job gets
+VERSIONS = (1, 2, 3)
+LATEST = 3  # what a new job gets
 ACTIONABLE = ("confirmed", "partially_resolved")
 SETTLED = ("resolved", "duplicate", "superseded")
 VERDICTS = ACTIONABLE + SETTLED + ("uncertain", "changed_requirements")
@@ -27,13 +28,17 @@ TERMINALS = {"deliver": "ready", "parked": "parked", "partial": "partial", "no_c
              "research_report": "research", "check_report": "check"}
 
 
+# How much of one open point a sealed report keeps beside its steps. The whole of it stays in its step.
+GAP_CHARS = 2000
+
 # The graph as it is told to whoever draws it (GET /v1/sessions): the steps of a new run of each kind, in order, and
 # where each may lead. `route` decides; a test reads it and fails when the two differ.
 WAYS = {
     "code": {"understand": ["cross_check", "parked"],
              "cross_check": ["implement", "understand", "no_change", "parked"],
              "implement": ["verify", "implement", "partial"],
-             "verify": ["deliver", "implement", "verify", "partial"]},
+             "verify": ["finalize", "deliver", "implement", "verify", "partial"],
+             "finalize": ["deliver", "implement", "finalize", "partial"]},
     "research": {"research": ["plan_challenge", "research", "parked"],
                  "plan_challenge": ["research_report", "research", "parked"]},
     "check": {"check": ["check_report"]},
@@ -57,11 +62,23 @@ def refs(job):
     return json.loads(job["ticket_refs"] or "[]")
 
 
+def related_of(db, job):
+    """The other open tasks that the last step before handing in found this work to resolve, as it saw them."""
+    if (job["graph_version"] or 0) < 3:
+        return []
+    for row in db.execute("SELECT body FROM graph_steps WHERE job_id=? AND attempt=? ORDER BY round DESC, seq DESC",
+                          (job["id"], job["attempt"])):
+        step = json.loads(row[0])
+        if step["node"] == "finalize":
+            return step["final"]["related"]
+    return []
+
+
 def changed(db, job, tickets=None):
     """{ref: its revision now} for each task that is not, or no longer, what this job was given. Only the task
     itself is asked, never how long ago its source called: a source that is silent has not told of a change. A
     scout's task, a module's own thing and a ref typed by hand have no source that could change them."""
-    keys = json.loads(job["source_keys"] or "{}")
+    keys = dict({task["ref"]: task["revision"] for task in related_of(db, job)}, **json.loads(job["source_keys"] or "{}"))
     found = {}
     for ref in (refs(job) if tickets is None else tickets):
         tasks = modules.tasks_of(db, ref)
@@ -92,14 +109,30 @@ def position(db, job):
     return last["next"], count + 1, last["at"]
 
 
-def assignment(db, job, steps=None):
+def open_tasks(db, job, config):
+    """The other open tasks of the job's repository, a bounded number, as the last session is shown them."""
+    mine = set(refs(job))
+    found = []
+    for tasks in modules.with_tasks():
+        if tasks.open_in:
+            found += [task for task in tasks.open_in(db, job["repo"], config["open_tasks_max"] + len(mine))
+                      if task["ref"] not in mine]
+    return [dict(task, outcome=finalize.cut(task["outcome"], config["gap_chars"]))
+            for task in found[:config["open_tasks_max"]]]
+
+
+def assignment(db, job, steps=None, config=None):
+    """With `config` the last step is also told what is left open and which other tasks are."""
     require(job["graph_version"] in VERSIONS, "no_graph")
     steps = history(db, job) if steps is None else steps
     node = steps[-1]["next"] if steps else first_node(job)
     digest = sha256_of([job["prompt"], job["feedback"], job["source_keys"], steps])
-    return dict(node=node, attempt=job["attempt"], round=job["round"], seq=len(steps)+1,
+    said = dict(node=node, attempt=job["attempt"], round=job["round"], seq=len(steps)+1,
                 assignment_id=sha256_of([*identity(job), job["session_id"], node, digest]),
                 input_digest=digest, history=steps)
+    if node == "finalize" and config:
+        said.update(gaps=finalize.gaps_of(steps, config["gap_chars"]), open_tasks=open_tasks(db, job, config))
+    return said
 
 
 def words(value):
@@ -130,7 +163,7 @@ def require_order(out, job):
     criteria_for(out, job)
 
 
-def route(job, steps, node, out, head):
+def route(job, steps, node, out, head, final=None):
     names = [s["node"] for s in steps]
     if node in ("understand", "cross_check"):
         verdict = out.get("verdict")
@@ -182,9 +215,9 @@ def route(job, steps, node, out, head):
         if out["status"] == "blocked" or out.get("blockers"):
             return "partial"
         if (out["status"] != "done" or not out.get("tests") or not words(out.get("explanation"))
-                or (job["graph_version"] == 2 and out.get("remaining_work"))):
+                or (job["graph_version"] >= 2 and out.get("remaining_work"))):
             # Unfinished, with a commit to go on from and nothing said to stand in the way: coded once or twice more.
-            if job["graph_version"] == 2 and validation.is_head_sha(head) and names.count("implement") < 2:
+            if job["graph_version"] >= 2 and validation.is_head_sha(head) and names.count("implement") < 2:
                 return "implement"
             return "partial"
         require(validation.is_head_sha(head) and isinstance(out.get("tests"), list) and all(words(t) for t in out["tests"]))
@@ -205,6 +238,16 @@ def route(job, steps, node, out, head):
             return "implement" if names.count("implement") < 3 else "partial"
         if unverified:
             return retry_verification(job, steps)
+        return "finalize" if job["graph_version"] >= 3 else "deliver"
+    if node == "finalize":
+        require(head == steps[-1]["head_sha"], "stale_head_sha")
+        require(final is not None)
+        if any(one["result"] == "failed" for one in final["ci"]):
+            return "implement" if names.count("implement") < 3 else "partial"
+        # An account with holes, or a session that gave none, is asked for once more. Never a third time: the
+        # result was verified, and what is still missing is shown with it.
+        if (final["problems"] or final.get("not_done")) and steps[-1]["node"] == "verify":
+            return "finalize"
         return "deliver"
     if node == "research":
         findings = out.get("ticket_findings")
@@ -237,7 +280,7 @@ def route(job, steps, node, out, head):
 
 def retry_verification(job, steps):
     """One verifier that starts fresh, for a commit whose check proved nothing either way."""
-    return "verify" if job["graph_version"] == 2 and steps[-1]["node"] == "implement" else "partial"
+    return "verify" if job["graph_version"] >= 2 and steps[-1]["node"] == "implement" else "partial"
 
 
 def advance(db, job, b, now, config):
@@ -250,16 +293,22 @@ def advance(db, job, b, now, config):
         old = db.execute("SELECT request_digest FROM graph_steps WHERE " + KEY + " AND seq=?",
                          (*identity(job), seq)).fetchone()
         require(old[0] == request_digest, "conflicting_replay")
-        return assignment(db, job, steps[:seq]), False
-    a = assignment(db, job, steps)
+        return assignment(db, job, steps[:seq], config), False
+    a = assignment(db, job, steps, config)
     require(all(b.get(k) == a[k] for k in ("node", "input_digest", "assignment_id")), "stale_assignment")
     sid = b.get("session_id")
     require(validation.is_session_id(sid) and not db.execute(
         "SELECT 1 FROM graph_steps WHERE session_id=?", (sid,)).fetchone(), "session_mismatch")
+    # The last step before handing in may be given up: the work is verified by then, and must not be lost to it.
+    skipped = a["node"] == "finalize" and b.get("skipped")
+    require(not skipped or words(skipped))
     answer = db.execute("SELECT * FROM final_answers WHERE " + KEY + " AND seq=?", (*identity(job), seq)).fetchone()
-    require(answer and answer["session_id"] == sid, "missing_answer")
-    out = json.loads(answer["body"]).get("structured_output")
-    require(isinstance(out, dict))
+    if skipped:
+        out, answer = {}, {"sha256": None}
+    else:
+        require(answer and answer["session_id"] == sid, "missing_answer")
+        out = json.loads(answer["body"]).get("structured_output")
+        require(isinstance(out, dict))
     if a["node"] == "check":
         require(isinstance(b.get("output"), dict))
         out = dict(out, merge_conflicts=b["output"].get("merge_conflicts", []))
@@ -268,19 +317,24 @@ def advance(db, job, b, now, config):
     cost, duration = b.get("cost_usd") or 0, b.get("duration_ms") or 0
     require(validation.is_non_negative_number(cost) and validation.is_non_negative_int(duration))
     # A task that changes meanwhile does not stop the work: a source may not. It shows when the result is reviewed.
-    next_node = route(job, steps, a["node"], out, head)
     commands = b.get("commands", [])
     require(isinstance(commands, list) and len(commands) <= 256)
+    transcript = None
     if commands:
-        import hashlib
         stream = db.execute("SELECT data FROM graph_streams WHERE " + KEY + " AND seq=? AND session_id=? AND sealed=1",
                             (*identity(job), seq, sid)).fetchone()
         require(stream, "missing_transcript")
-        digest = hashlib.sha256(bytes(stream["data"])).hexdigest()
+        transcript = bytes(stream["data"])
+        digest = hashlib.sha256(transcript).hexdigest()
         require(all(isinstance(c, dict) and c.get("transcript_sha256") == digest
                     and words(c.get("tool_use_id")) and c.get("failed") in (True, False, None) for c in commands))
+    final = None
+    if a["node"] == "finalize":
+        final = finalize.not_done(steps, finalize.cut(skipped, config["gap_chars"]), config) if skipped else \
+            _account(db, job, a, b, out, finalize.commands_of(transcript or b"", sid), config)
+    next_node = route(job, steps, a["node"], out, head, final)
     missing = []
-    if next_node == "deliver" and not any(c.get("failed") is False for c in commands):
+    if a["node"] == "verify" and next_node in ("deliver", "finalize") and not any(c.get("failed") is False for c in commands):
         next_node = retry_verification(job, steps)
         missing.append("Independent verification needs a successful command recorded on the candidate.")
     if a["node"] == "verify":
@@ -293,15 +347,44 @@ def advance(db, job, b, now, config):
     spent, elapsed = prior_budget(job)
     spent += sum(s["cost_usd"] for s in steps) + cost
     elapsed += now - (steps[0]["started_at"] if steps else job["graph_started"])
+    if final:
+        missing.extend([final["not_done"]] if final.get("not_done") else final["problems"])
     if next_node not in TERMINALS and (spent >= config["max_cost_usd"] or elapsed >= config["max_seconds"]):
-        next_node = "partial" if a["node"] in ("implement", "verify") else "parked"
+        if next_node == "finalize" or (a["node"] == "finalize" and next_node != "implement"):
+            next_node = "deliver"  # the verified result is kept; what was not done is said with it
+        else:
+            next_node = "partial" if a["node"] in ("implement", "verify", "finalize") else "parked"
         missing.append("The execution budget is exhausted.")
     item = dict(seq=seq, commands=commands, missing_evidence=missing, node=a["node"], output=out, next=next_node, session_id=sid, base_sha=base,
                 head_sha=head, cost_usd=cost, duration_ms=duration, at=now, started_at=job["graph_started"],
                 digest=answer["sha256"])
+    if final:
+        item["final"] = final
     db.execute("INSERT INTO graph_steps VALUES(?,?,?,?,?,?,?,?)",
                (*identity(job), seq, sid, now, request_digest, canonical_json(item)))
-    return assignment(db, job, steps+[item]), True
+    return assignment(db, job, steps+[item], config), True
+
+
+def _account(db, job, a, b, out, ran, config):
+    """The last session's answer, held against the steps, its transcript and what is already listed."""
+    ci_files = b.get("ci_files", [])
+    require(isinstance(ci_files, list) and all(words(path) for path in ci_files))
+    listed = [task["title"] for tasks in modules.with_tasks() for task in tasks.known(db)
+              if task["repo"].lower() == job["repo"].lower()]
+    jobs = db.execute("SELECT title FROM jobs WHERE repo = ? COLLATE NOCASE AND status NOT IN"
+                      " ('failed', 'rejected', 'cancelled')", (job["repo"],)).fetchall()
+    listed += [row[0] for row in jobs]
+    listed += [json.loads(row[0])["title"] for row in db.execute(
+        "SELECT body FROM scout_tasks WHERE state = 'waiting' AND repo = ? COLLATE NOCASE", (job["repo"],))]
+    # Only a task whose text is still the one the session was given can be called resolved by it.
+    shown = b.get("shown") if isinstance(b.get("shown"), dict) else {}
+    seen = [task for task in a["open_tasks"] if shown.get(task["ref"]) == task["revision"]]
+    return finalize.assess(a["history"], out, ci_files, bool(b.get("changed")), ran, listed, seen, config)
+
+
+def proposals(steps):
+    """The follow-up tasks of the run that just ended: the last account's."""
+    return next((s["final"]["follow_ups"] for s in reversed(steps or []) if s["node"] == "finalize"), [])
 
 
 def settlement(db, job, body):
@@ -322,10 +405,12 @@ def settlement(db, job, body):
         result = stored["verdict"] if stored else "unknown"
     if outcome == "research":
         result = steps[-2]["output"]["verdict"]
-    return dict(steps=steps, task_result=result, work_order_digest=sha256_of(order) if order else None,
+    return dict(steps=steps, gaps=finalize.gaps_of(steps, GAP_CHARS), task_result=result, work_order_digest=sha256_of(order) if order else None,
                 missing_evidence=missing, actions=implementation.get("actions", []),
                 delivery="local" if outcome == "ready" else ("preserved" if implementation else "none"),
                 base_sha=steps[0]["base_sha"] if steps else None, source_keys=json.loads(job["source_keys"] or "{}"))
+
+
 
 def store_stream(db, job, seq, attempt, rnd, sid, data, offset, limit):
     require(attempt == job["attempt"] and rnd == job["round"] and validation.is_session_id(sid))
@@ -349,5 +434,4 @@ def store_stream(db, job, seq, attempt, rnd, sid, data, offset, limit):
                (*key, sid, int(offset is None), data))
     if offset is not None:
         return {"size": len(data)}
-    import hashlib
     return {"stored": dict(attempt=attempt, round=rnd, bytes=len(data), sha256=hashlib.sha256(data).hexdigest())}

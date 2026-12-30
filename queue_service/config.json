@@ -693,7 +693,19 @@
 
   "preflight_mode": "enforce",
   "preflight_model": "opus",
-  "graph": {"repos": ["*"], "max_seconds": 7200, "max_cost_usd": 10},
+  "graph": {"repos": ["*"], "max_seconds": 7200, "max_cost_usd": 10,
+    "follow_ups_max": 5, "open_tasks_max": 20, "gap_chars": 1000, "title_chars": 200,
+    "words": {
+      "unbacked": "Said to pass, but the session's transcript shows no successful run of exactly this command.",
+      "changed": "Said to pass, but the session changed the files of its copy, so it did not run on this commit.",
+      "no_reason": "Not run, with no reason given.",
+      "not_looked_at": "The last step did not say what this CI file runs.",
+      "unaccounted": "was not accounted for",
+      "empty": "It had no title or no reason.",
+      "repeats": "It repeats a task that is already listed or in hand.",
+      "too_many": "Over the number of follow-ups one run may propose.",
+      "not_done": "The checks before handing in were not made in this run."
+    }},
   "event_summaries": {
     "task.closed_already_done": "{actor} closed {task_ref} as already done: {note}",
     "task.check_offered": "{machine} was given {task_ref} to check against the code",

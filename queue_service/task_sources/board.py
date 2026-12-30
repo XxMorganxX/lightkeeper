@@ -8,6 +8,7 @@ import json
 import sqlite3
 from typing import Any, Dict, Iterable, List, Optional
 
+from queue_service import execution_graph
 from queue_service.errors import ServiceError, render_template
 from queue_service.task_sources.order import order
 from queue_service.task_sources.schema import (DECLINED, EVERY_REPO, FINISHED, MAY_START, OPEN, full_ref)
@@ -152,14 +153,16 @@ def mark_approved(connection: sqlite3.Connection, jobs: Any, caller: Caller, ref
 def mark_finished(connection: sqlite3.Connection, jobs: Any, caller: Caller, refs: Iterable[str], job: Optional[sqlite3.Row],
                   now: float, note: Optional[str] = None) -> None:
     """The word that a task is done: what a source closes it on. Said once."""
+    # A task the job was not made for is finished only when its last step named it and the owner ticked it.
+    also = {task["ref"]: task["revision"] for task in execution_graph.related_of(connection, job)} if job else {}
     for ref in refs:
         row = task_row(connection, ref)
-        if row is None or row["finished_at"] is not None or (job is not None and not given_revision(job, ref)):
+        if row is None or row["finished_at"] is not None or (job is not None and not (given_revision(job, ref) or ref in also)):
             continue
         connection.execute("UPDATE task_sources_tasks SET finished_at = ? WHERE source = ? AND ref = ?",
                            (now, row["source"], row["ref"]))
         jobs._record(connection, caller, "task_sources.finished", job, now, subject=ref, fields={"task_ref": ref}, detail={
-            "revision": given_revision(job, ref) if job is not None else row["revision"], "task_ref": ref,
+            "revision": (given_revision(job, ref) or also[ref]) if job is not None else row["revision"], "task_ref": ref,
             "pr_url": job["pr_url"] if job is not None else None, "by_hand": job is None, "note": note})
 
 
@@ -182,6 +185,19 @@ def known(connection: sqlite3.Connection) -> List[Dict[str, Any]]:
     tasks = [(json.loads(row["body"]), row) for row in connection.execute(
         "SELECT * FROM task_sources_tasks WHERE offer = ? ORDER BY source, first_seen_at, ref", (OPEN,))]
     return [{"repo": task["repo"], "title": task["title"], "state": state(row)} for task, row in tasks if task["repo"]]
+
+
+def open_in(connection: sqlite3.Connection, repo: str, limit: int) -> List[Dict[str, Any]]:
+    found = []
+    for row in connection.execute("SELECT * FROM task_sources_tasks WHERE offer = ? AND declined_at IS NULL AND finished_at"
+                                  " IS NULL ORDER BY first_seen_at DESC, source, ref", (OPEN,)):
+        task = json.loads(row["body"])
+        if task["repo"] and task["repo"].lower() == repo.lower():
+            found.append({"ref": full_ref(row["source"], row["ref"]), "title": task["title"], "outcome": task["outcome"],
+                          "done_when": task["done_when"], "revision": row["revision"]})
+            if len(found) == limit:
+                break
+    return found
 
 
 def waiting(connection: sqlite3.Connection, config: Dict[str, Any], now: float) -> List[Dict[str, Any]]:

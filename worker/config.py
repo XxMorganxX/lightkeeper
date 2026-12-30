@@ -241,8 +241,8 @@ def load_worker_config(path: Optional[Path] = None,
         check_not_looser(shipped, values)
     _say_who_reads(values)
     check_isolation_config(values)
-    if values.get("graph_versions") != [1, 2] or type(values["graph_versions"][0]) is not int:
-        raise ConfigError("config.json: graph_versions must be [1, 2]")
+    if values.get("graph_versions") != [1, 2, 3] or type(values["graph_versions"][0]) is not int:
+        raise ConfigError("config.json: graph_versions must be [1, 2, 3]")
     for key in ("graph_timeout_seconds", "graph_cost_limit_usd"):
         if type(values.get(key)) is not int or values[key] <= 0:
             raise ConfigError("config.json: %s must be a positive integer" % key)

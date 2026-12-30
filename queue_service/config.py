@@ -93,7 +93,8 @@ def load_config(overrides: Optional[Dict[str, Any]] = None, path: str = CONFIG_P
             or (graph["repos"] != ["*"] and not all(
                 validation.is_repo_slug(r, config["limits"]["repo_max"]) for r in graph["repos"]))
             or any(type(graph.get(k)) is not int or graph[k] <= 0
-                   for k in ("max_seconds", "max_cost_usd"))):
+                   for k in ("max_seconds", "max_cost_usd", "follow_ups_max", "open_tasks_max", "gap_chars", "title_chars"))
+            or not isinstance(graph.get("words"), dict)):
         raise ConfigError("Invalid graph repositories or budgets")
     _check_forks(config)
     _check_base_branches(config)
