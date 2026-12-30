@@ -43,7 +43,7 @@ function setUp() {
     },
     research,
     presets: [{ name: 'Project scout', by_project: true }], machines: () => [], toast: () => {}, onError: (err) => { if (!err.plain) throw err; calls.push(err.plain); }, onJobMade: () => calls.push('board'),
-    discuss: { open: (n) => calls.push(`discuss ${n}`), picked: () => 2 },
+    discuss: { open: (n) => calls.push(`discuss ${n}`), picked: () => 2, ongoing: () => false },
   });
   return { page, calls, watched, agent, task, projects };
 }
@@ -61,10 +61,10 @@ test('a_button_that_changes_its_words_changes_what_it_does', async () => {
 test('a_proposal_can_be_talked_through_beside_approve_and_dismiss', async () => {
   const { page, calls, task } = setUp();
   await page.load();
-  const row = find('scout-tasks', 'Discuss').parentNode;
-  assert.deepEqual(row.childNodes.map((node) => node.textContent), ['Approve and run', 'Discuss', 'Dismiss']);
+  const row = find('scout-tasks', 'Discuss with an agent').parentNode;
+  assert.deepEqual(row.childNodes.map((node) => node.textContent), ['Approve and run', 'Discuss with an agent', 'Dismiss']);
   assert.match(document.getElementById('scout-tasks').textContent, /With 2 details from your discussion/);
-  await press('scout-tasks', 'Discuss');
+  await press('scout-tasks', 'Discuss with an agent');
   assert.deepEqual(calls, ['discuss 1']);
   assert.equal(page.startOf('SC-9'), null);
   page.startOf('SC-1').run();
@@ -73,7 +73,7 @@ test('a_proposal_can_be_talked_through_beside_approve_and_dismiss', async () => 
   task.machines = []; // nothing can start it, and it can still be talked through
   await page.load();
   assert.equal(page.startOf('SC-1'), null);
-  assert.ok(find('scout-tasks', 'Discuss'));
+  assert.ok(find('scout-tasks', 'Discuss with an agent'));
 });
 
 test('edit_opens_the_agent_as_it_is_now', async () => {

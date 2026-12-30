@@ -198,7 +198,7 @@ export function createDiscussions({ api, onError, onChange, startOf, projects })
       el('div', { class: 'talk-choose', dataset: { key: 'choose' } },
         el('label', { class: 'field' }, el('span', { text: 'Project' }), el('select', { id: 'talk-repo' }, repos.map((repo) => el('option', { value: repo, text: repo })))),
         button('Start', 'choose-go', () => { const repo = byId('talk-repo').value; if (repo) openAbout({ repo }); }, { primary: true, disabled: !repos.length }),
-        el('p', { class: 'quiet', text: repos.length ? 'To talk about one task, press Discuss beside its Approve button.' : 'No machine has checked in with a repository yet, so there is no project to talk about.' })),
+        el('p', { class: 'quiet', text: repos.length ? 'To talk about one task, press Discuss with an agent beside its Approve button.' : 'No machine has checked in with a repository yet, so there is no project to talk about.' })),
       open.length ? el('section', { class: 'talk-open', dataset: { key: 'open' } }, el('h3', { text: 'Still open' }), el('ul', {}, open.map((one) => el('li', { dataset: { key: `open:${one.n}` } },
         el('button', { type: 'button', on: { click: () => begin(() => api.discussion(one.n)) } }, el('b', { text: one.title }),
           el('span', { class: 'quiet', text: [one.kind === 'project' ? 'Project' : String(one.about_ref).split(':').pop(), one.repo && repoName(one.repo), one.kept.length ? `${detailCount(one.kept.length)} picked` : null, ago(one.changed_at, nowSeconds())].filter(Boolean).join(' · ') })))))) : null];

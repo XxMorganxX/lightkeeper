@@ -78,7 +78,7 @@ function refusals(source, now) {
  * @param {(changes: object) => void} view.onChange
  * @param {(task: object) => Node|null} view.declineButton
  * @param {(task: object) => Node|null} view.finishButton
- * @param {(task: object) => Node|null} view.discussButton
+ * @param {(item: object) => Node|null} view.discussButton For a task, or the job that holds one.
  * @param {(key: string, title: string) => Node} view.checkbox
  * @param {number} view.now
  */
@@ -104,7 +104,7 @@ export function sourcePage({ source, tasks, jobs, busy, changing, onApprove, onC
     el('button', { type: 'button', class: 'button small primary', text: 'Approve and run', dataset: { key: `approve:${task.ref}` }, 'aria-label': `Approve and run ${task.title}`, disabled: busy(task.ref), on: { click: () => onApprove(task.ref) } })))));
 
   const held = pairs.filter(({ job }) => job);
-  if (held.length) nodes.push(section('In Lightkeeper', held.length, held.map(({ task, job }) => taskLine(task, null, jobLink(job), finishButton(task)))));
+  if (held.length) nodes.push(section('In Lightkeeper', held.length, held.map(({ task, job }) => taskLine(task, null, jobLink(job), finishButton(task), discussButton(job)))));
   if (!open.length) nodes.push(el('p', { class: 'empty', dataset: { key: 'none' }, text: source.last_sync_at ? 'It has no open task.' : 'It has sent no task yet.' }));
 
   const blocked = free.filter((task) => !task.can_start);
@@ -113,7 +113,7 @@ export function sourcePage({ source, tasks, jobs, busy, changing, onApprove, onC
     [...groupBy(blocked, (task) => task.why_not)].flatMap(([reason, group]) => [
       // A count only says something when more than one task shares the reason.
       el('p', { class: 'reason', dataset: { key: `why:${reason}` } }, reason, group.length > 1 ? el('span', { class: 'count', text: `${group.length} tasks` }) : null),
-      ...group.map((task) => taskLine(task, select(task), finishButton(task), declineButton(task))),
+      ...group.map((task) => taskLine(task, select(task), finishButton(task), declineButton(task), discussButton(task))),
     ])));
 
   const over = tasks.filter((task) => Object.hasOwn(OVER, task.state));

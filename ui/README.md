@@ -61,8 +61,9 @@ The page cannot run a command, so it gives them to copy. Each is written once, u
 The bell beside the name opens what needs you, what agents are putting right, and the history of both. A
 press in the page that fails is told to the service through it, so it stays in the history.
 
-*Discuss* stands beside Approve, Run, Release and Dismiss. It opens a conversation with Claude about that
-thing; the details you tick in it go along with the work when you start it.
+*Discuss with an agent* stands beside Approve, Run, Release and Dismiss, on Today, a source's page, a
+scout's proposal and a held job's page. It opens a conversation with Claude about that thing; the details
+you tick in it go along with the work when you start it.
 
 The look follows the sun, worked out from the time zone alone (`web/daylight.js`). The living shore at
 the foot of the sidebar is in `web/lib/shore/`.

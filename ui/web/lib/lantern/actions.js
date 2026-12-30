@@ -150,8 +150,14 @@ export function createActions(room) {
       const { ways, missing } = offers();
       const names = available(job);
       const first = names.find((action) => ['release', 'merge'].includes(action) || action.startsWith('accept_'));
+      const talk = room.discussButton?.(job) || null;
       if (names.length) {
-        nodes.push(keptNode('main', `buttons:${names.map((action) => label(action, job)).join(',')}`, () => el('div', { class: 'action-buttons' }, names.map((action) => actionButton(action, action === first)))));
+        nodes.push(keptNode('main', `buttons:${names.map((action) => label(action, job)).join(',')}:${talk?.textContent || ''}`, () => {
+          const buttons = names.map((action) => actionButton(action, action === first));
+          // Beside the press that starts the work, and before all of them when none does.
+          if (talk) buttons.splice(buttons.findIndex((_, at) => names[at] === first) + 1, 0, talk);
+          return el('div', { class: 'action-buttons' }, buttons);
+        }));
       }
       if (job.status === 'in_review' && !job.fix_job) {
         nodes.push(missingWays(missing));

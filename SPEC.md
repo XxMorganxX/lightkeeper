@@ -1354,6 +1354,11 @@ not have them.
 You can talk with Claude about a task, a plan, a held job or a project before you decide. It reads the
 code and answers. It changes nothing.
 
+The button for it looks the same everywhere: tinted, so that it is seen at once beside what starts the
+work, and never solid like that press. It says *Discuss with an agent*, only *Discuss* in a row of a list,
+and *Continue discussion* while one about the thing is open. It stands wherever the thing can be discussed
+and started or set aside.
+
 Each question is one read-only session on a copy of the repository, kept for the next question until 12
 hours without one. Answers have a thread of their own on each machine, so they do not wait for a coding
 run. There are at most 200 a day.

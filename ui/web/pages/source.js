@@ -34,7 +34,7 @@ export function renderSource() {
   const source = state.sources.find((one) => one.id === id);
   const nodes = source
     ? sourcePage({ source, tasks: state.tasks.filter((task) => task.source === id), jobs: state.jobs, busy: taskBusy, changing,
-      onApprove: approveTask, onChange: (changes) => change(id, changes), declineButton, finishButton, discussButton, checkbox: parts.batch.checkbox, now: nowSeconds() })
+      onApprove: approveTask, onChange: (changes) => change(id, changes), declineButton, finishButton, discussButton: (item) => discussButton(item, { compact: true }), checkbox: parts.batch.checkbox, now: nowSeconds() })
     : [el('header', { class: 'page-head' }, el('h1', { text: state.sourcesLoaded ? 'No such source' : 'Loading…' }),
       state.sourcesLoaded ? el('p', { class: 'lede', text: state.sourcesError || 'No source by that name is connected.' }) : null)];
   // Keyed by page, so one source's nodes (and their handlers) are never reused for another.

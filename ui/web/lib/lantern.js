@@ -35,16 +35,17 @@ const TABS = [['change', 'Change'], ['trace', 'Trace'], ['transcript', 'Transcri
  * @param {(ref: string) => object|null} [options.taskNow] A source's task as it is now, by its full ref.
  * @param {(machine: string) => boolean|null} [options.machineOnline] Null when that is not known.
  * @param {(jobId: string) => Promise<string>} [options.afterRefusedMerge] What was done about it, in words.
+ * @param {(job: object) => Node|null} [options.discussButton] Talking the job through, where that can be done.
  */
 export function createLanternRoom({ container, emptyNode, pageConfig, onJobChanged, onSessionEnded, contextFor = () => [], taskNow = () => null,
   machineOnline = () => null, afterRefusedMerge = async () => '', act = api.act,
-  isBusy = () => false, concerns = api.mergeConcerns }) {
+  isBusy = () => false, concerns = api.mergeConcerns, discussButton = () => null }) {
   const { page } = pageConfig;
   const room = {
     view: null,
     previewChars: Math.max(40, Math.min(200, Number(page.transcript_tool_preview_chars) || 120)),
     diffLimits: { atOnce: Number(page.diff_lines_at_once) || 300, openUpTo: Number(page.diff_open_up_to_lines) || 400 },
-    contextFor, taskNow, machineOnline, afterRefusedMerge, act, isBusy, concerns,
+    contextFor, taskNow, machineOnline, afterRefusedMerge, act, isBusy, concerns, discussButton,
     handleError(err) {
       if (err && err.sessionEnded) onSessionEnded();
       return err && err.plain ? err.plain : String(err);
@@ -270,6 +271,10 @@ export function createLanternRoom({ container, emptyNode, pageConfig, onJobChang
   return {
     get jobId() {
       return room.view ? room.view.jobId : null;
+    },
+    /** The presses again, for what the page holds beside the job: an open discussion. */
+    redraw() {
+      if (room.view?.job) actions.render();
     },
     show(jobId) {
       if (room.view && room.view.jobId === jobId) return;

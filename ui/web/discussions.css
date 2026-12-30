@@ -1,4 +1,9 @@
 /* The Discuss window (SPEC, Discussions): the conversation, and what goes to the coding agent beside it. */
+/* The button that opens it: tinted, between the solid press that starts work and the plain ones. */
+.button.discuss { gap: 7px; background: var(--active); border-color: var(--active-border); color: var(--accent); font-weight: 600; white-space: nowrap; }
+.button.discuss:hover { border-color: var(--accent); }
+/* Beside New job on a narrow screen there is room for one word. */
+@media (max-width: 600px) { #discuss-open .discuss-long { display: none; } }
 .talk { width: min(1120px, calc(100vw - 32px)); height: min(820px, calc(100dvh - 48px)); max-height: none; padding: 0; border: 1px solid var(--line-strong); border-radius: 14px; background: var(--ground); color: var(--ink); overflow: hidden; }
 .talk[open] { display: flex; flex-direction: column; }
 .talk::backdrop { background: var(--shade); }

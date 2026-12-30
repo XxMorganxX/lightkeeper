@@ -3,6 +3,7 @@ import { refreshSoon } from '../core/board.js';
 import { endSession } from '../core/connection.js';
 import { parts, state, taskByRef } from '../core/state.js';
 import { contextFor, machineOnline } from '../work/job_context.js';
+import { discussButton } from '../work/talks.js';
 import { byId } from '../lib/dom.js';
 import { createLanternRoom } from '../lib/lantern.js';
 
@@ -19,6 +20,7 @@ function setUp() {
     isBusy: (jobId) => parts.batch.holds(`job:${jobId}`) || state.merging.has(jobId),
     afterRefusedMerge: (jobId) => parts.attention.handOverMerge(jobId),
     act: parts.starts.act,
+    discussButton,
   });
 }
 
@@ -28,4 +30,5 @@ export default {
   address: /^#job=(jb_[0-9a-f]{12})$/,
   setUp,
   arrive: (id) => parts.lantern.show(id),
+  draw: () => parts.lantern?.redraw(),
 };

@@ -9,9 +9,10 @@ import { planOf } from './plan_reports.js';
 import { approveTask, jobBusy, taskBusy } from './task_acts.js';
 import { api } from '../lib/api.js';
 import { displayTitle, keyOf, quantity, YOU_READ_IT } from '../lib/dashboard.js';
+import { discussControl } from '../lib/discuss_button.js';
 import { createDiscussions } from '../lib/discussion_page.js';
 import { proposalRef } from '../lib/discussion_words.js';
-import { byId, el } from '../lib/dom.js';
+import { byId } from '../lib/dom.js';
 import { icon } from '../lib/icons.js';
 import { isResearch } from '../lib/research_view.js';
 import { canStart } from '../lib/task_links.js';
@@ -32,11 +33,10 @@ export function detailsPicked(item) {
 }
 
 /** Talk it through first: stands beside whatever approves, runs or dismisses this. */
-export function discussButton(item) {
+export function discussButton(item, { compact = false } = {}) {
   if (!discussable(item)) return null;
-  return el('button', { type: 'button', class: 'button', dataset: { key: 'discuss:' + keyOf(item) }, 'aria-label': 'Discuss ' + displayTitle(item),
-    on: { click: () => parts.discussions.openAbout(item.id ? { job: item.id } : { task: item.ref }) } },
-  icon('talk', 15), 'Discuss');
+  return discussControl({ title: displayTitle(item), key: 'discuss:' + keyOf(item), compact, small: compact, ongoing: parts.discussions.stateOf(discussed(item)).open,
+    onClick: () => parts.discussions.openAbout(item.id ? { job: item.id } : { task: item.ref }) });
 }
 
 /** A plan's press is confirmed by a second one, so its row is put on screen with the first one made. */
@@ -72,6 +72,7 @@ export function setUpTalks() {
     onChange: () => { if (state.config?.page) renderAll(); },
     projects: () => ({ repos: [...new Set(state.workers.flatMap((worker) => (Array.isArray(worker.repos) ? worker.repos : [])))].sort() }) });
   parts.starts = parts.discussions.startsWithPicked(api, () => state.jobs);
+  byId('discuss-open').prepend(icon('talk', 15));
   byId('discuss-open').addEventListener('click', parts.discussions.choose);
   byId('talk-close').addEventListener('click', () => byId('talk-dialog').close());
 }

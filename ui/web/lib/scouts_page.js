@@ -10,6 +10,7 @@ import { tags } from './tags.js';
 import { visibleText } from './visible_text.js';
 import { createFilmPlayer } from './film_player.js';
 import { pickedWords } from './discussion_words.js';
+import { discussControl } from './discuss_button.js';
 import { createProjectsList } from './projects_list.js';
 import { icon } from './icons.js';
 import { SETUP, pages } from './project_words.js';
@@ -27,7 +28,7 @@ const BLANK = { name: '', path: '', exclude: [], system_prompt: '', request: '',
  * @param {() => object[]} options.machines The workers the page knows.
  * @param {(text: string) => void} options.toast
  * @param {(err: Error) => void} options.onError
- * @param {{open: (n: number) => void, picked: (task: object) => number}} options.discuss Talking a proposal through.
+ * @param {{open: (n: number) => void, picked: (task: object) => number, ongoing: (task: object) => boolean}} options.discuss Talking a proposal through.
  * @param {() => void} options.onLoaded What the sidebar shows of the scouts may have changed.
  * @param {() => void} options.onJobMade An approval queued a job: the board needs reading again.
  */
@@ -186,7 +187,7 @@ export function createScouts({ api, presets, machines, toast, onError, onJobMade
         kept ? el('p', { class: 'label', dataset: { key: `${key}:picked` }, text: pickedWords(kept) }) : null),
       el('div', { class: 'scout-buttons' }, pending ? [
         why ? null : button('Approve and run', key, () => approve(task.n), { primary: true, label: `Approve and run ${task.title}` }),
-        button('Discuss', key, () => discuss.open(task.n), { label: `Discuss ${task.title}` }),
+        discussControl({ title: task.title, key: `${key}:Discuss`, small: true, ongoing: discuss.ongoing(task), onClick: () => discuss.open(task.n) }),
         button('Dismiss', key, () => press(key, () => decide(task.n, 'dismiss'), 'Moved to the Trash. It will not be proposed again.'), { label: `Dismiss ${task.title}` }),
       ] : [el('span', { text: capital(task.state) }), task.decided_at ? el('span', { class: 'label', text: ago(task.decided_at, nowSeconds()) }) : null,
         task.job_id ? el('a', { href: `#job=${task.job_id}`, text: task.job_status || 'Open job' }) : null]));
