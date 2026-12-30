@@ -4,20 +4,22 @@ from __future__ import annotations
 import copy
 import json
 import math
+import os
+import threading
 import time
 import uuid
 
 from . import again, caches, premise, results
 from .claude_runner import TurnRequest, TurnResult
 from .git_workspace import GitError, WorktreeRecord
-from .loop import PreparedRun, RoundFailed, LeaseLost
+from .loop import LeaseLost, LeaseRenewer, PreparedRun, RoundFailed
 from .run_folder import RunFolder
 from .service_client import ServiceError, ServiceUnreachable
 
 
 READ_ONLY = {"understand", "cross_check", "relevance", "challenge", "reinvestigate", "define", "research", "plan_challenge"}
 NODES = {"code": {"understand", "cross_check",
-                  "relevance", "challenge", "reinvestigate", "define", "implement", "verify", "finalize"},
+                  "relevance", "challenge", "reinvestigate", "define", "implement", "verify", "finalize", "learn"},
          "check": {"check"}, "research": {"research", "plan_challenge"}}
 # The steps that judge whether the problem is still there: they are told where to look first.
 PREMISE_NODES = ("relevance", "challenge", "reinvestigate", "understand", "cross_check")
@@ -42,6 +44,8 @@ def array(items):
 # Where the second session of the last step keeps its transcript: this far above the step's own number. The service
 # has the same number (execution_graph.BASE_SEQ), and a test holds the two to each other.
 BASE_SEQ = 10000
+# Where the look back at a run that failed keeps its transcript: it has no step of the graph (execution_graph.AFTER_SEQ).
+AFTER_SEQ = 2 * BASE_SEQ
 
 
 def schema(config, node):
@@ -57,6 +61,8 @@ def schema(config, node):
             follow_ups=array(fields(title=TEXT, kind=dict(TEXT, enum=["gap", "decision", "trade-off", "information"]),
                                     reason=TEXT, evidence=words, gaps=array(TEXT))),
             related=array(fields(ref=TEXT, evidence=TEXT)), summary=TEXT)
+    if node == "learn":
+        return fields(learnings=config["learnings"]["schema"])
     if node == "baseline":
         return fields(checks=array(fields(command=TEXT, same={"type": "boolean"}, why={"type": "string"})))
     if node == "verify":
@@ -101,6 +107,12 @@ class GraphRunner:
         # What earlier attempts of an automatic retry used counts against this one. Feedback is its own budget.
         self.recovery = (self.job.get("recovery") or {}) if not self.round else {}
         self.prefix = "round-%d-" % self.round
+        self.assigned = None  # the last assignment, for the look back at a run that fails
+
+    def looks_back(self):
+        """Whether this run ends with a session that looks back over it for learnings (learnings.collect)."""
+        return bool(self.config["learnings"]["collect"] and self.run_info.kind == "code"
+                    and (self.job.get("graph_version") or 0) >= 3)
 
     def fail(self, reason):
         raise RoundFailed(self.worker.note("graph_failed", reason=reason))
@@ -113,12 +125,16 @@ class GraphRunner:
             self.worker.lease_lost(run)
         except RoundFailed as error:
             if not self.worker.lease_lost(run):
-                self.worker.report_failed(run, error.note)
+                self.report_failed(error.note)
         except (GitError, ServiceError, ServiceUnreachable) as error:
             if not self.worker.lease_lost(run):
                 reason = error.code if isinstance(error, ServiceError) else type(error).__name__
                 key = "graph_evidence_missing" if reason in EVIDENCE_ERRORS else "graph_failed"
-                self.worker.report_failed(run, self.worker.note(key, reason=reason))
+                self.report_failed(self.worker.note(key, reason=reason))
+
+    def report_failed(self, note):
+        self.worker.report_failed(self.run_info, note)
+        self.look_back_after(note)
 
     def _drive(self):
         run = self.run_info
@@ -134,13 +150,21 @@ class GraphRunner:
                     or type(assignment.get("seq")) is not int or assignment["seq"] < 1):
                 self.fail("Invalid assignment or stale run.")
             node = assignment["node"]
+            self.assigned = assignment
             if node not in NODES[run.kind]:
                 return self.finish(assignment)
-            body = self.execute(assignment)
+            body = self.learn(assignment) if node == "learn" else self.execute(assignment)
             if run.stop_turn.is_set():
                 break
             self.worker.flush()
-            assignment = self.asking(lambda: self.hand_on(body))
+            try:
+                assignment = self.asking(lambda: self.hand_on(body))
+            except (ServiceError, ServiceUnreachable) as error:
+                # The ending was decided before the look back, and is handed in without its receipt.
+                if node != "learn" or run.renewer.lost_status is not None:
+                    raise
+                self.worker.record("worker.error", run.job_id, step="learn", reason=str(error))
+                return self.finish(dict(assignment, node=assignment["ending"]))
             if assignment.get("seq", 0) <= body["seq"]:
                 self.fail("The service did not advance the assignment.")
         raise LeaseLost()
@@ -161,7 +185,7 @@ class GraphRunner:
     def hand_on(self, body):
         """A step's receipt, to the service. A machine that was cut off during the last step still holds its attempt
         for a while, and its lease may have run out: it is renewed first, or the verified work would be refused."""
-        if body["node"] == "finalize":
+        if body["node"] in ("finalize", "learn"):
             self.renew()
         return self.client.node_result(self.run_info.job_id, body)
 
@@ -400,6 +424,8 @@ class GraphRunner:
             # text again or expanding the ordinary request limit.
             body.update(session_id=session, base_sha=self.base, head_sha=head, output=output, commands=commands[:256],
                         **cost, **extra)
+            if self.looks_back():
+                body["learn"] = True
             if len(json.dumps(body, ensure_ascii=False).encode()) > 250 * 1024:
                 body["output"] = {"merge_conflicts": meta["check_merge_conflicts"]} if node == "check" else {}
             folder.write_text(receipt, json.dumps(body))
@@ -489,8 +515,140 @@ class GraphRunner:
         body.update(session_id=session, base_sha=self.base, head_sha=meta["candidate"], skipped=str(reason),
                     cost_usd=amount if type(amount) in (int, float) and math.isfinite(amount) and amount >= 0 else 0,
                     duration_ms=cost.get("duration_ms") or 0)
+        if self.looks_back():
+            body["learn"] = True
         folder.write_text(folder.path / "node-result.json", json.dumps(body))
         return body
+
+    def learn(self, assignment):
+        """The receipt of the look back at the end of the run. Nothing here may end the run: whatever goes wrong,
+        the receipt says why the step was left undone, and the ending that was decided before it stands."""
+        seq, meta = assignment["seq"], self.root.read_meta()
+        folder = RunFolder(self.root.path / (self.prefix + "node-%d" % seq))
+        receipt = folder.path / "node-result.json"
+        if receipt.exists():
+            body = json.loads(receipt.read_text())
+            if all(body[k] == assignment[k] for k in ("assignment_id", "node", "input_digest")):
+                return body
+        session, done = str(uuid.uuid4()), dict(skipped="The session was interrupted.")
+        try:
+            if folder.exists() and folder.read_meta().get("session_id"):  # a restart: what it gave is taken, once
+                session = folder.read_meta()["session_id"]
+                self.worker.recover_turn(self.job, folder, session, seq)
+                self.renew()
+                self.worker.upload_transcript(self.run_info.job_id, folder, session, self.round)
+            else:
+                done = self.look_back(assignment["history"], seq, session, folder, ending=assignment["ending"])
+        except LeaseLost:
+            raise
+        except Exception as error:  # noqa: BLE001 - a look back never costs a run anything
+            done = dict(skipped="It broke: %s" % type(error).__name__)
+            self.worker.record("worker.error", self.run_info.job_id, step="learn",
+                               reason="%s: %s" % (type(error).__name__, error))
+        body = {k: assignment[k] for k in ("attempt", "round", "seq", "node", "assignment_id", "input_digest")}
+        body.update(session_id=session, base_sha=self.base, head_sha=meta.get("candidate"), output={},
+                    cost_usd=0, duration_ms=0, proposed=len(self.proposed(seq)))
+        body.update(done)
+        folder.create()
+        folder.write_text(receipt, json.dumps(body))
+        return body
+
+    def look_back_after(self, note):
+        """A run that failed has no step for it: it looks back once the failure is reported, where the kind of
+        failure leaves a login and a copy to read (learn_after_failures). Best effort, and nothing is changed."""
+        run = self.run_info
+        renewer = None
+        try:
+            if (not self.looks_back() or getattr(note, "key", None) not in self.config["learn_after_failures"]
+                    or self.worker._finishing.is_set() or os.path.exists(self.worker._pending_path(run.job_id))
+                    or self.client.get_job(run.job_id).get("status") == "cancelled"):
+                return
+            assigned = self.assigned or {}
+            run.renewer.halt()
+            renewer = LeaseRenewer(self.client, run.job_id, self.config["lease_renew_seconds"], threading.Event(),
+                                   heartbeat_repos=self.worker.repos.slugs(), on_tick=self.worker.flush, renews=False)
+            renewer.start()
+            session = str(uuid.uuid4())
+            folder = RunFolder(self.root.path / (self.prefix + "after-failure"))
+            done = self.look_back(assigned.get("history") or [], AFTER_SEQ, session, folder, ending="failed",
+                                  failed=dict(step=assigned.get("node"), reason=str(note)))
+            self.worker.record("worker.looked_back", run.job_id, session_id=session, proposed=len(folder_proposed(folder)),
+                               cost_usd=done.get("cost_usd") or 0, skipped=done.get("skipped"))
+            self.worker.flush()
+        except Exception as error:  # noqa: BLE001 - the failure is reported: nothing more may come of this
+            self.worker.record("worker.error", run.job_id, step="learn", reason="%s: %s" % (type(error).__name__, error))
+        finally:
+            if renewer is not None:
+                renewer.halt()
+
+    def look_back(self, history, seq, session, folder, **ending):
+        """One read-only session that is given the record of the run and proposes learnings. Returns what its
+        receipt says of it: what it cost, or why it was left undone."""
+        run, meta = self.run_info, self.root.read_meta()
+        if not self.config["learnings"]["collect"]:
+            return dict(skipped="Learnings are switched off.")
+        deadline = (meta["graph_start"] + self.config["graph_timeout_seconds"]
+                    - (self.recovery.get("elapsed_seconds") or 0))
+        timeout = min(deadline - time.time(), self.config["learn_turn_timeout_seconds"])
+        if timeout <= 0 or meta["cost"] + (self.recovery.get("spent_usd") or 0) >= self.config["graph_cost_limit_usd"]:
+            return dict(skipped="Execution budget exhausted.")
+        self.worker.check_workspace(run)  # no git in a clone that holds something a session could have planted
+        after = seq == AFTER_SEQ
+        candidate = meta.get("candidate")
+        record = self.git.create_detached_worktree(run.record.clone, "%s-learn-%d-%d" % (run.record.path, self.round, seq),
+                                                   candidate or self.base)
+        try:
+            self.root.update_meta(disposable=record.to_dict())
+            folder.create()
+            folder.write_meta(dict(job_id=run.job_id, attempt=self.job["attempt"], round=self.round, seq=seq,
+                                   session_id=session, node="learn", kind="research", worktree=record.path,
+                                   outbox_path=str(self.worker.outbox.path), read_roots=meta.get("read_roots", [])))
+            step = PreparedRun(dict(self.job, kind="research"), folder, record, session, False, run.base_branch,
+                               candidate or run.since_sha, run.feedback)
+            step.execution = dict(attempt=self.job["attempt"], seq=seq, session_id=session)
+            step.renewer = None if after else run.renewer
+            step.stop_turn = threading.Event() if after else run.stop_turn
+            proposed = self.proposed(seq if not after else len(history) + 1)
+            context = dict(task=self.job["prompt"], feedback=run.feedback, required_checks=self.job.get("required_checks", []),
+                           base=self.base, candidate=candidate, already_proposed=proposed,
+                           steps=record_of(history), **ending)
+            tools = self.config["read_tools"]
+            self.worker.write_round_files(step, self.config["graph_step_template"].format(
+                order=self.config["graph_read_only_words"], step="learn", worktree=record.path,
+                instructions=self.config["graph_instructions"]["learn"],
+                evidence=json.dumps(context, ensure_ascii=False)), tools, meta.get("read_roots", []))
+            request = TurnRequest(record.path, session, False, str(folder.path), self.round, str(folder.settings_path),
+                                  self.config["learn_model"], timeout, tools=tools,
+                                  json_schema=schema(self.config, "learn"),
+                                  max_budget_usd=self.config["learn_cost_limit_usd"])
+            if step.stop_turn.is_set():
+                raise LeaseLost()
+            turn, _, failure = self.worker.execute_turn(step, request, keep_answer=False)
+            cost = self.worker._cost(turn)["cost_usd"]
+            cost = cost if type(cost) in (int, float) and math.isfinite(cost) and cost >= 0 else 0
+            duration = int(turn.duration_seconds * 1000)
+            self.root.update_meta(cost=meta["cost"] + cost, duration=meta["duration"] + duration)
+            if step.stop_turn.is_set():
+                raise LeaseLost()
+            if not after:
+                self.renew()
+            self.worker.upload_transcript(run.job_id, folder, session, self.round)
+            done = dict(cost_usd=cost, duration_ms=duration)
+            if failure:
+                done["skipped"] = str(failure)
+            elif not isinstance((turn.result or {}).get("structured_output"), dict):
+                done["skipped"] = "No usable answer was given."
+            return done
+        finally:
+            self.remove_disposable(record)
+
+    def proposed(self, seq):
+        """What this round's steps up to `seq` proposed to be remembered, each once, as far as their folders say."""
+        found = {}
+        for number in range(1, seq + 1):
+            for text in folder_proposed(RunFolder(self.root.path / (self.prefix + "node-%d" % number))):
+                found.setdefault(" ".join(text.lower().split()).rstrip("."), text)
+        return list(found.values())
 
     def ci_files(self, record):
         """The files of the commit that tell a CI service what to run (config finalize_ci_files)."""
@@ -512,11 +670,14 @@ class GraphRunner:
         if node in ("research_report", "check_report") and node == run.kind + "_report":
             output = next(h["output"] for h in reversed(history) if h["node"] == run.kind)
             return self.worker.deliver_research(run, self.report_turn(output, meta))
+        worked = [h for h in history if h["node"] != "learn"]
+        if len(worked) != len(history):
+            self.renew()  # the report needs a live lease, and the look back took its time
         implementation = next((h["output"] for h in reversed(history) if h["node"] == "implement"), None)
         turn = self.report_turn(implementation, meta)
         if node == "deliver" and run.kind == "code":
             if (not meta["candidate"] or meta["verified"] != meta["candidate"] or not implementation
-                    or implementation.get("status") != "done" or history[-1]["node"] not in ("verify", "finalize")):
+                    or implementation.get("status") != "done" or worked[-1]["node"] not in ("verify", "finalize")):
                 self.fail("The candidate lacks independent verification.")
             self.check_base(meta["verified"])
             self.require_clean(run, meta["verified"])  # nothing was added after it was verified
@@ -536,6 +697,33 @@ class GraphRunner:
     def report_turn(output, meta):
         return TurnResult(0, dict(structured_output=output, total_cost_usd=meta["cost"], duration_ms=meta["duration"]),
                           False, False, 0)
+
+
+def folder_proposed(folder):
+    try:
+        return folder.read_meta().get("proposed", []) if folder.exists() else []
+    except (OSError, ValueError):
+        return []
+
+
+def record_of(history):
+    """The run as the look back is told it: each step's answer, what it left open or failed, and what it took."""
+    steps = []
+    for step in history:
+        if step.get("node") == "learn":
+            continue
+        one = {name: step[name] for name in ("seq", "node", "next", "output", "missing_evidence", "cost_usd") if step.get(name)}
+        if step.get("duration_ms"):
+            one["seconds"] = step["duration_ms"] // 1000
+        failed = sum(call.get("failed") is True for call in step.get("commands") or [])
+        if failed:
+            one["commands_that_failed"] = failed
+        final = step.get("final") or {}
+        checked = {name: final[name] for name in ("ci", "gaps", "problems", "not_done") if final.get(name)}
+        if checked:
+            one["last_checks"] = checked
+        steps.append(one)
+    return steps
 
 
 def verified(history, output):

@@ -122,6 +122,10 @@ def packet(db, job, now, config, assessed=None):
     digest = sha256_of(core)
     if final:
         core = dict(core, final=final)
+    # Outside the digest, and a number alone: the words are read on the Learnings page, by who may read them.
+    learned = graph.learned_count(report.get("steps"))
+    if learned is not None:
+        core = dict(core, learned=learned)
     return dict(core, packet_digest=digest, actions=items, parent=parent, summary=report["run"].get("final_response"),
                 authorized_refs=sorted(chosen_refs(db, job).intersection(core["eligible_refs_after_merge"])),
                 lifted_by_reading=[blocker for blocker in blockers if blocker in ANSWERED_BY_READING])

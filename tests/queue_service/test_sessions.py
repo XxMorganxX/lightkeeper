@@ -235,6 +235,8 @@ class SessionsHttpTests(ServerTestCase):
         for block in route.body:
             if not isinstance(block, ast.If) or not (isinstance(block.test, ast.Compare) and getattr(block.test.left, "id", "") == "node"):
                 continue
+            if getattr(block.test.comparators[0], "value", "") == "learn":
+                continue
             nodes = ast.literal_eval(block.test.comparators[0])
             for node in [nodes] if isinstance(nodes, str) else nodes:
                 body = block.body
@@ -254,9 +256,16 @@ class SessionsHttpTests(ServerTestCase):
                         else:
                             answers.add(ast.literal_eval(value))
                 found[node] = answers
+        # The look back at the end of a coding run is not a route of a step: `advance` puts it in front of an ending
+        # that `route` chose, and it passes that ending on.
+        for node, ways in execution_graph.WAYS["code"].items():
+            if node != "learn":
+                self.assertIn("learn", ways, node)
+        self.assertEqual(set(execution_graph.WAYS["code"]["learn"]), set(execution_graph.ENDINGS))
         for kind, steps in execution_graph.WAYS.items():
             for node, ways in steps.items():
-                self.assertEqual(set(ways), found[node], node)
+                if node != "learn":
+                    self.assertEqual(set(ways) - {"learn"}, found[node], node)
             self.assertEqual(execution_graph.first_node({"kind": kind, "graph_version": execution_graph.LATEST}), next(iter(steps)))
             for ways in steps.values():
                 self.assertTrue(set(ways) <= set(steps) | set(execution_graph.TERMINALS))

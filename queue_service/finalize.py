@@ -38,6 +38,7 @@ def records(value):
 def gaps_of(steps, limit):
     """[{id, kind, seq, text}] of everything the steps left open. None is dropped for its number; a long one is cut,
     and the whole of it stays in its step."""
+    steps = [step for step in steps if step["node"] != "learn"]  # the look back leaves nothing open
     found = {}
 
     def add(kind, step, text):

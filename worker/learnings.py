@@ -45,8 +45,10 @@ class Learnings:
         self._sending = threading.Lock()
 
     def ask(self, request: TurnRequest) -> None:
-        """Adds the field and its words to a turn that answers in a form."""
-        if not self.settings["collect"] or request.json_schema is None or request.system_prompt is not None:
+        """Adds the field and its words to a turn that answers in a form. A form that has the field already is
+        one whose own instructions ask for it: the look back at the end of a run."""
+        if (not self.settings["collect"] or request.json_schema is None or request.system_prompt is not None
+                or FIELD in (request.json_schema.get("properties") or {})):
             return
         form = copy.deepcopy(request.json_schema)
         form["properties"][FIELD] = self.settings["schema"]
@@ -56,14 +58,14 @@ class Learnings:
             part for part in (request.append_system_prompt, self.settings["prompt"]) if part)
 
     def take(self, turn: TurnResult, run_id: str, session_id: str, round_number: int, step: str,
-             repo: Optional[str] = None) -> None:
-        """Takes the field out of the answer, and keeps what is in it until the service has it."""
+             repo: Optional[str] = None) -> List[Dict[str, str]]:
+        """Takes the field out of the answer, and keeps what is in it until the service has it. Returns it."""
         answer = (turn.result or {}).get("structured_output")
         if not isinstance(answer, dict) or FIELD not in answer:
-            return
+            return []
         learnings = self._usable(answer.pop(FIELD))
         if not learnings:
-            return
+            return []
         # Made from the turn, so that a turn read again after a restart is not counted twice.
         name = "ls_" + hashlib.sha256(("%s\0%s\0%d" % (run_id, session_id, round_number)).encode("utf-8")).hexdigest()[:24]
         try:
@@ -72,6 +74,7 @@ class Learnings:
                 {"id": name, "run_id": run_id, "session_id": session_id, "step": step, "repo": repo, "learnings": learnings}))
         except OSError as error:
             log.warning("what %s learned could not be kept: %s", run_id, error)
+        return learnings
 
     def _usable(self, given: Any) -> List[Dict[str, str]]:
         shape = self.settings["schema"]

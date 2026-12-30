@@ -39,7 +39,7 @@ class TurnRequest:
                  settings_path: str, model: str, timeout_seconds: float,
                  tools: Optional[List[str]] = None, json_schema: Optional[Dict[str, Any]] = None,
                  system_prompt: Optional[str] = None,
-                 append_system_prompt: Optional[str] = None):
+                 append_system_prompt: Optional[str] = None, max_budget_usd: Optional[float] = None):
         self.cwd = cwd
         self.session_id = session_id
         self.resume = resume
@@ -55,6 +55,8 @@ class TurnRequest:
         self.system_prompt = system_prompt
         # A source session's own words (SPEC, Scouts), added after Claude Code's.
         self.append_system_prompt = append_system_prompt
+        # The most this one turn may cost; Claude Code ends it there.
+        self.max_budget_usd = max_budget_usd
 
     def turn_file(self, suffix: str) -> str:
         return os.path.join(self.run_dir, "turn-%d.%s" % (self.round_number, suffix))
@@ -246,7 +248,7 @@ class HeadlessClaudeRunner(ClaudeRunner):
             "--settings", request.settings_path, "--setting-sources", "", "--strict-mcp-config",
             "--mcp-config", mcp_path(request), "--permission-mode", "dontAsk", "--tools", ",".join(self._tools if request.tools is None else request.tools),
             "--disable-slash-commands",
-        ] + (["--system-prompt", request.system_prompt] if request.system_prompt is not None else []) + (
+        ] + (["--max-budget-usd", "%g" % request.max_budget_usd] if request.max_budget_usd is not None else []) + (["--system-prompt", request.system_prompt] if request.system_prompt is not None else []) + (
             ["--json-schema", json.dumps(request.json_schema)] if request.json_schema is not None else []) \
             + (["--append-system-prompt", added] if added else [])
 

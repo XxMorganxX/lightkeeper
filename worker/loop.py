@@ -187,8 +187,10 @@ class LeaseRenewer(threading.Thread):
     the turn runs instead of after the round."""
 
     def __init__(self, client: ServiceClient, job_id: str, interval_seconds: float, stop_turn: threading.Event,
-                 heartbeat_repos: Optional[Sequence[str]] = None, on_tick: Optional[Callable[[], None]] = None):
+                 heartbeat_repos: Optional[Sequence[str]] = None, on_tick: Optional[Callable[[], None]] = None,
+                 renews: bool = True):
         super().__init__(daemon=True, name="lease-renewer")
+        self._renews = renews  # False for work after its job is over: the machine only says that it is here
         self._client = client
         self._job_id = job_id
         self._interval = interval_seconds
@@ -207,7 +209,8 @@ class LeaseRenewer(threading.Thread):
                 except Exception:  # noqa: BLE001 - a missed heartbeat only makes the machine look off
                     pass
             try:
-                self._client.renew(self._job_id)
+                if self._renews:
+                    self._client.renew(self._job_id)
             except ServiceError as error:
                 if error.status in LEASE_LOST_STATUSES:
                     self.lost_status = error.status
@@ -651,7 +654,7 @@ class Worker:
             result = result_in(str(folder.turn_path(job["round"], "stream")))
         turn = TurnResult(None, result if isinstance(result, dict) else None, False, True, 0)
         self._take_learnings(job, folder, session_id, job["round"], turn)
-        if not meta.get("capture"):
+        if not meta.get("capture") and meta.get("node") != "learn":
             self._capture(job, folder, session_id, turn, seq)
         return turn
 
@@ -1412,7 +1415,10 @@ class Worker:
         self.flush()
 
     def _take_learnings(self, job, folder, session_id: str, round_number: int, turn: TurnResult) -> None:
-        self.learnings.take(turn, job["id"], session_id, round_number, self._read_meta(folder).get("node") or job_kind(job))
+        node = self._read_meta(folder).get("node")
+        learned = self.learnings.take(turn, job["id"], session_id, round_number, node or job_kind(job))
+        if node and learned:  # for the look back at the end of the run, which is told what its steps proposed
+            folder.update_meta(proposed=[one["learning"] for one in learned])
 
     def _capture(self, job, folder, session_id, turn: TurnResult, seq: int) -> str:
         answer = original(turn.result, None)
@@ -1428,8 +1434,9 @@ class Worker:
         folder.update_meta(capture=state)
         return state
 
-    def execute_turn(self, prepared: PreparedRun, request: TurnRequest):
-        """Common sandbox, live output, private capture and exit checks for every turn."""
+    def execute_turn(self, prepared: PreparedRun, request: TurnRequest, *, keep_answer: bool = True):
+        """Common sandbox, live output, private capture and exit checks for every turn. An answer that is only
+        learnings is not kept: they are taken out and sent where learnings go."""
         timeout = request.timeout_seconds
         prepared.turn_started_at = round(time.time(), 3)
         path = self._session_transcript(prepared.folder, prepared.session_id) if prepared.resume else None
@@ -1450,7 +1457,7 @@ class Worker:
             live.halt()
         self._take_learnings(prepared.job, prepared.folder, prepared.session_id, prepared.round_number, turn)
         capture = self._capture(prepared.job, prepared.folder, prepared.session_id, turn,
-                                prepared.execution.get("seq", 0))
+                                prepared.execution.get("seq", 0)) if keep_answer else None
         self.record_leftover_processes(prepared, turn)
         self._tell_without_notes_once(prepared, turn)
         if turn.timed_out:

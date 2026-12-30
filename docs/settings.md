@@ -304,7 +304,7 @@ What agents propose to remember. It is listed for you, and no session is given i
 
 | Setting | What it does | Allowed | Default | Example |
 |---|---|---|---|---|
-| `learnings.collect` | Ask every agent session what it learned that other agents should know. The answers wait on the Learnings page. No session is given them. Adds some 500 words to each session. | True or false | `true` | `false` |
+| `learnings.collect` | Ask every agent session what it learned that other agents should know. A checked coding run also ends with one short session that looks back over the whole run. The answers wait on the Learnings page. No session is given them. Adds some 500 words to each session. | True or false | `true` | `false` |
 | `learnings.group` | Have Claude, with no tools, suggest which learnings say the same, contradict or replace one another. You confirm each suggestion. A few model calls a day at most, and only when there are new ones. | True or false | `false` | `true` |
 
 ### notes

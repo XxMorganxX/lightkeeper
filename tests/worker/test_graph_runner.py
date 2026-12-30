@@ -4,6 +4,7 @@ import time
 from unittest.mock import patch
 
 from tests.worker.helpers import push_from_seed
+from worker.run_folder import RunFolder
 from worker.service_client import ServiceError
 from tests.worker import fake_claude
 from tests.worker.test_loop import JOB, LoopTestCase
@@ -28,7 +29,8 @@ def script(case, steps, on_base=None):
     results = []
     def assignment(job_id):
         seq = len(results) + 1
-        return dict(node=steps[seq-1][0], attempt=1, round=case.service.jobs[job_id]["round"], seq=seq,
+        ending = {"ending": steps[seq][0]} if steps[seq-1][0] == "learn" else {}
+        return dict(ending, node=steps[seq-1][0], attempt=1, round=case.service.jobs[job_id]["round"], seq=seq,
                     input_digest="a"*64, assignment_id="id%d" % seq, gaps=[], open_tasks=[],
                     history=[dict(node=r["node"], output=r.get("output", {})) for r in results])
 
@@ -36,7 +38,7 @@ def script(case, steps, on_base=None):
         step = assignment(job_id)
         case.assertEqual(body["seq"], step["seq"])
         case.assertEqual(body["node"], step["node"])
-        if "skipped" not in body:
+        if "skipped" not in body and body["node"] != "learn":
             case.assertIn(step["seq"], [seq for _, seq, _ in case.service.answers])
         results.append(body)
         return assignment(job_id)
@@ -414,6 +416,7 @@ class FinalizeTests(LoopTestCase):
         from queue_service import execution_graph
         from worker import graph_runner
         self.assertEqual(graph_runner.BASE_SEQ, execution_graph.BASE_SEQ)
+        self.assertEqual(graph_runner.AFTER_SEQ, execution_graph.AFTER_SEQ)
         failing = dict(FINAL, ci=[dict(file="ci.yml", name="tests", command="false", result="failed", why="broken")])
         results = script(self, SUCCESS_2[:-1] + [("finalize", failing), ("deliver", None)],
                          on_base=dict(checks=[dict(command="false", same=True, why="fails here too")]))
@@ -481,6 +484,204 @@ class FinalizeTests(LoopTestCase):
         self.assertIn("skipped", results[-1])
 
 
+LEARNED = dict(learning="Run the migration before the tests.", evidence="The first run failed on a missing column.",
+               applies_to="this_project", belongs_in="project_instructions")
+LOOKED = dict(learnings=[LEARNED])
+
+
+class LearnTests(LoopTestCase):
+    """The look back at the end of a coding run: the ending is decided before it, and nothing it does changes it."""
+
+    def steps(self, learn=LOOKED, ending="deliver", **scenario):
+        steps = SUCCESS_3[:-1] + [("learn", learn), (ending, None)]
+        results = script(self, steps)
+        if scenario:  # how the session of the look back goes wrong
+            self.breaks("learn", **scenario)
+        return results
+
+    def breaks(self, node, **scenario):
+        """The session of one step behaves as `scenario` says."""
+        run = self.worker.runner.run_turn
+
+        def turn(request, stop):
+            before = self.scenario
+            if RunFolder(request.run_dir).read_meta()["node"] == node:
+                self.scenario = lambda **kwargs: before(**dict(kwargs, **scenario))
+            try:
+                return run(request, stop)
+            finally:
+                self.scenario = before
+        self.worker.runner.run_turn = turn
+
+    def learn_call(self):
+        return fake_claude.calls(self.bin)[-1]
+
+    def test_it_is_read_only_is_given_the_run_and_its_answer_goes_only_to_the_learnings(self):
+        results = self.steps()
+        self.queue_job(graph_version=3)
+        self.worker.run_once()
+        self.assertEqual(self.report()["outcome"], "ready", self.report())
+        argv = self.learn_call()["argv"]
+        self.assertEqual(argv[argv.index("--tools") + 1].split(","), self.config["read_tools"])
+        self.assertEqual(argv[argv.index("--max-budget-usd") + 1], "%g" % self.config["learn_cost_limit_usd"])
+        self.assertEqual(argv[argv.index("--model") + 1], self.config["learn_model"])
+        self.assertIn('"ending": "deliver"', self.learn_call()["stdin"])
+        self.assertIn('"node": "verify"', self.learn_call()["stdin"])
+        self.assertEqual([(one["step"], one["run_id"], one["learnings"]) for one in self.service.learnings],
+                         [("learn", JOB, [LEARNED])])
+        self.assertEqual(results[-1]["proposed"], 1)
+        self.assertNotIn("skipped", results[-1])
+        self.assertTrue(all(result["learn"] for result in results[:-1]))
+        self.assertEqual([seq for _, seq, _ in self.service.answers], [1, 2, 3, 4, 5])  # its answer is not kept
+        self.assertEqual(len(self.service.transcripts), 6)  # its session is
+        self.deliver()
+        seen = json.dumps([results, self.service.reports, self.service.events, self.prs.created,
+                           list(self.service.results.values())], default=str)
+        self.assertNotIn("missing column", seen)
+
+    def test_it_is_told_what_the_steps_of_this_run_already_proposed(self):
+        steps = SUCCESS_3[:2] + [("implement", dict(IMPLEMENT, learnings=[LEARNED]))] + SUCCESS_3[3:-1]
+        results = script(self, steps + [("learn", LOOKED), ("deliver", None)])
+        self.queue_job(graph_version=3)
+        self.worker.run_once()
+        self.assertIn('"already_proposed": ["%s"]' % LEARNED["learning"], self.learn_call()["stdin"])
+        self.assertEqual(results[-1]["proposed"], 1)  # the same words are one
+
+    def test_whatever_it_does_the_ending_stands(self):
+        wrong = (("an error", dict(is_error=True, exit_code=1)), ("no time", dict(sleep_seconds=60)),
+                 ("nonsense", dict(structured_output="nonsense")), ("no result", dict(no_output=True)),
+                 ("more than it may cost", dict(is_error=True, subtype="error_max_budget_usd", structured_output=None)))
+        for name, scenario in wrong:
+            with self.subTest(name):
+                self.tearDown()
+                self.setUp()
+                self.build(learn_turn_timeout_seconds=3)
+                results = self.steps(**scenario)
+                self.queue_job(graph_version=3)
+                self.worker.run_once()
+                self.assertEqual(self.report()["outcome"], "ready", self.report())
+                self.assertEqual(self.report()["head_sha"], self.result_sha())
+                self.assertIn("skipped", results[-1])
+
+    def test_each_ending_is_handed_in_after_it(self):
+        for ending, steps in (("parked", [("understand", dict(UNDERSTOOD, ready=False))]),
+                              ("no_change", [("understand", UNDERSTOOD), ("cross_check", HOLDS)]),
+                              ("partial", SUCCESS_3[:2] + [("implement", dict(IMPLEMENT, status="blocked"))])):
+            with self.subTest(ending):
+                self.tearDown()
+                self.setUp()
+                script(self, steps + [("learn", LOOKED), (ending, None)])
+                self.queue_job(graph_version=3)
+                self.worker.run_once()
+                self.assertEqual(self.report()["outcome"], ending, self.report())
+                self.assertEqual(len(self.service.learnings), 1)
+
+    def test_switched_off_it_is_left_out(self):
+        self.build(learnings=dict(self.config["learnings"], collect=False))
+        results = script(self, SUCCESS_3)
+        self.queue_job(graph_version=3)
+        self.worker.run_once()
+        self.assertEqual(self.report()["outcome"], "ready", self.report())
+        self.assertFalse(any("learn" in result for result in results))
+
+    def test_with_the_run_s_time_or_money_gone_no_session_is_started(self):
+        results = self.steps()
+        hand_on = self.service.node_result
+
+        def costly(job_id, body):
+            if body["node"] == "finalize":
+                RunFolder.for_job(self.worker.state_dir, JOB, 1).update_meta(cost=self.config["graph_cost_limit_usd"])
+            return hand_on(job_id, body)
+        self.service.node_result = costly
+        self.queue_job(graph_version=3)
+        self.worker.run_once()
+        self.assertEqual(self.report()["outcome"], "ready", self.report())
+        self.assertIn("budget", results[-1]["skipped"])
+        self.assertEqual(len(fake_claude.calls(self.bin)), 5)
+
+    def test_a_restart_during_it_hands_in_the_ending(self):
+        results = self.steps()
+        run = self.worker.runner.run_turn
+
+        def turn(request, stop):
+            if RunFolder(request.run_dir).read_meta()["node"] == "learn":
+                raise SystemExit
+            return run(request, stop)
+        self.worker.runner.run_turn = turn
+        self.queue_job(graph_version=3)
+        with self.assertRaises(SystemExit):
+            self.worker.run_once()
+        self.worker.runner.run_turn = run
+        self.worker.recover_on_startup()
+        self.worker.run_once()
+        self.assertEqual((self.report()["outcome"], self.report()["head_sha"]), ("ready", self.result_sha()))
+        self.assertIn("interrupted", results[-1]["skipped"])
+        self.assertEqual(len(fake_claude.calls(self.bin)), 5)
+
+    def test_a_lease_that_ran_out_while_cut_off_is_renewed_and_the_ending_is_handed_in(self):
+        self.steps()
+        self.queue_job(graph_version=3)
+        renewals = []
+        renew = self.service.renew
+        self.service.renew = lambda job_id: (renewals.append(1), renew(job_id))[1]
+        hand_on = self.service.node_result
+        at = []
+
+        def watched(job_id, body):
+            at.append((body["node"], len(renewals)))
+            return hand_on(job_id, body)
+        self.service.node_result = watched
+        self.worker.run_once()
+        self.assertEqual(self.report()["outcome"], "ready", self.report())
+        self.assertGreater(dict(at)["learn"], dict(at)["finalize"])
+
+    def test_a_receipt_the_service_will_not_take_does_not_cost_the_ending(self):
+        self.steps()
+        hand_on = self.service.node_result
+
+        def refuses(job_id, body):
+            if body["node"] == "learn":
+                raise ServiceError(409, "stale_assignment", "stale")
+            return hand_on(job_id, body)
+        self.service.node_result = refuses
+        self.queue_job(graph_version=3)
+        self.worker.run_once()
+        self.assertEqual(self.report()["outcome"], "ready", self.report())
+
+    def test_a_run_that_failed_looks_back_once_the_failure_is_reported(self):
+        original = self.worker.runner.run_turn
+        script(self, [("understand", UNDERSTOOD), ("cross_check", None)])
+        run = self.worker.runner.run_turn
+        asked = []
+
+        def turn(request, stop):
+            if RunFolder(request.run_dir).read_meta()["node"] == "learn":
+                asked.append(len(self.service.reports))
+                self.scenario(structured_output=LOOKED, by_node={})
+                return original(request, stop)
+            return run(request, stop)
+        self.worker.runner.run_turn = turn
+        self.queue_job(graph_version=3)
+        self.worker.run_once()
+        self.assertEqual(self.report()["outcome"], "failed")
+        self.assertEqual(asked, [1])
+        self.assertIn('"ending": "failed"', self.learn_call()["stdin"])
+        self.assertEqual([one["step"] for one in self.service.learnings], ["learn"])
+        self.assertIn("worker.looked_back", self.service.kinds())
+
+    def test_a_failure_that_leaves_no_login_or_copy_is_not_looked_back_on(self):
+        for scenario in (dict(api_error_status=429, is_error=True), dict(api_error_status=401, is_error=True)):
+            with self.subTest(scenario=scenario):
+                self.tearDown()
+                self.setUp()
+                script(self, [("understand", UNDERSTOOD)])
+                self.breaks("understand", **scenario)
+                self.queue_job(graph_version=3)
+                self.worker.run_once()
+                self.assertEqual(self.report()["outcome"], "failed")
+                self.assertEqual(len(fake_claude.calls(self.bin)), 1)
+
+
 class GraphHttpTests(LoopTestCase):
     def server(self):
         from tests.queue_service.test_api import ServerTestCase
@@ -503,7 +704,7 @@ class GraphHttpTests(LoopTestCase):
         self.assertTrue(self.worker.run_once())
         self.assertEqual(self.service.get_job(job["id"])["status"], "parked")
         calls = fake_claude.calls(self.bin)
-        self.assertEqual(len(calls), 4)
+        self.assertEqual(len(calls), 5)  # the four steps, and the look back at the parked run
         sessions = []
         for call in calls:
             argv = call["argv"]
@@ -513,11 +714,12 @@ class GraphHttpTests(LoopTestCase):
             self.assertIn("--json-schema", argv)
             self.assertEqual(argv[argv.index("--tools")+1].split(","), self.config["read_tools"])
             sessions.append(argv[argv.index("--session-id")+1])
-        self.assertEqual(len(set(sessions)), 4)
+        self.assertEqual(len(set(sessions)), 5)
         report = server.fixture.jobs.final_reports(job["id"], 1, 0)["report"]
         self.assertEqual([s["node"] for s in report["steps"]],
-                         ["understand", "cross_check"] * 2)
-        self.assertEqual([a["session_id"] for a in report["answers"]], sessions)
+                         ["understand", "cross_check"] * 2 + ["learn"])
+        # What the look back said is proposed as learnings, and kept nowhere with the run's answers.
+        self.assertEqual([a["session_id"] for a in report["answers"]], sessions[:4])
         self.assertEqual(report["missing_evidence"], ["Missing production fixture"])
         self.assertFalse(self.prs.created)
         self.assertFalse(self.origin_branch_sha(self.service.get_job(job["id"])["branch"]))
@@ -583,6 +785,7 @@ class GraphHttpTests(LoopTestCase):
         responses = dict(SUCCESS_3)
         responses["understand"] = dict(UNDERSTOOD, criteria=[dict(ORDER["criteria"][0], ref=job_id)])
         responses["implement"] = dict(IMPLEMENT, explanation=explanation)
+        responses["learn"] = dict(learnings=[])
         def turn(request, stop):
             node = self.service.assignment(job_id)["node"]
             self.scenario(commit=node == "implement", structured_output=responses[node])
@@ -598,7 +801,9 @@ class GraphHttpTests(LoopTestCase):
         report = server.fixture.jobs.final_reports(job_id, 1, 0)
         self.assertEqual(report["report"]["answers"][2]["structured_output"]["explanation"], explanation)
         self.assertNotIn("Private last line", json.dumps(server.fixture.events(job_id) + self.prs.created))
-        [command] = report["report"]["steps"][-2]["commands"]  # the check before the last step
+        look_back = report["report"]["steps"][-1]
+        self.assertEqual((look_back["node"], look_back.get("skipped")), ("learn", None))
+        [command] = report["report"]["steps"][-3]["commands"]  # the check before the last step
         self.assertEqual(command["tool_use_id"], "tool_1")
         self.assertIs(command["failed"], False)
         for seq in range(1, 6):

@@ -98,6 +98,7 @@ A job that you write yourself skips this and the next step. `JobService.add_job`
 | `implement` | Work, in the copy | What it did, and what is left |
 | `verify` | Work, in another fresh copy of the commit | For each point: met, not met or not known |
 | `finalize` | Work, in one more fresh copy, whose edits are dropped | Which CI checks ran, what became of each open point, follow-ups, other tasks it resolves. `assess` in `finalize.py` holds it to the run. A check that failed is run again on the base commit by a second session (`on_base` in `graph_runner.py`) |
+| `learn` | Read | At most three things learned from the whole run. It changes nothing: the ending decided before it is passed on. Left out when `learnings.collect` is off |
 
 - **Hands on:** `deliver`, which here means "ready to be read", or an ending without a result: `parked`,
   `partial` or `no_change`.
@@ -173,7 +174,7 @@ anything looser: `check_not_looser` in `worker/config.py` and
 | Scouts | `scouts.py`, `scout_events.py`, `scout_routes.py` | `scouts.py`, `snapshot.py`, `projects.py` | Read a copy without its secret files. Each quote is looked for by code before it is believed |
 | Task Lake | `task_lake/` | `task_lake.py` | Sorts a text into ideas, then looks into each |
 | Discussions | `discussions/` | `discussions.py` | Can read, and answers in the app |
-| Learnings | `learnings/` | `learnings.py` | Asked for in every session's answer and taken out again. Listed for you. Given to no session; you may make a held job from one |
+| Learnings | `learnings/` | `learnings.py` | Asked for in every session's answer, and of one more at the end of a coding run, and taken out again. Listed for you. Given to no session; you may make a held job from one |
 | Research, and the plan it makes | `research.py`, `plan_outcomes.py` | `research.py`, `plan_check.py` | Each block of an approved plan becomes a coding job, all on one machine |
 | Repairing pull requests | `fixes.py`, `merge_repair.py` | `fixes.py` | A session for merges that failed. A merge you asked for is handed over by the service itself |
 | Films | `films.py` | `films.py`, `storyboard.py`, `film_slides.py` | Off as shipped |

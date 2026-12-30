@@ -431,10 +431,12 @@ made. The service offers one only where the settings let triage look, within its
 ships as all of them. Each step is a session of its own that knows only what the service hands on:
 
 ```
- understand ──► cross-check ──► implement ──► verify ──► finalize ──► a result for you
+ understand ──► cross-check ──► implement ──► verify ──► finalize ──► learn ──► a result for you
       ▲              │               ▲           │           │
       └── once, if they disagree     ├── repair ─┘           │
                                      └── a CI check failed ──┘
+
+ a run that ends earlier (parked, partial, nothing to do) passes learn too, with that ending
 ```
 
 Implement runs at most three times in an attempt, whatever sent the run back.
@@ -449,6 +451,8 @@ Implement runs at most three times in an attempt, whatever sent the run back.
 5. **Finalize** works in another fresh copy of the verified commit, and nothing it changes there is kept.
    It runs what the repository's CI would run, accounts for what the run left open, and names other open
    tasks that the change also resolves.
+6. **Learn** (reads only) is given the record of the whole run and proposes [learnings](#learnings). It comes
+   after the run's ending is decided and cannot change it.
 
 A repair goes on from the candidate that is there. When only proof was missing it runs the checks on that commit
 again, with no empty commit. What earlier attempts of an automatic retry spent, in money and time, counts against
@@ -511,6 +515,30 @@ open points, the tasks you may tick, what is left for you, and what blocks accep
 has a digest. Accepting names that digest, so you accept what you read. When a task changed after you
 approved it, that is a blocker which reading the new text and naming its version lifts.
 
+**The look back.** With `learnings.collect` on, every coding run in steps ends with one more session, however
+it ends. It may only read, find and search, in a copy of the candidate, or of the base commit when there is
+none. It is given the order, each step's answer, the repairs, the criteria and CI checks that failed or were not
+decided, what was left open, how long each step took, and what the run's steps already proposed. It answers with
+at most three learnings, most often none, which are sent like any other with the step `learn`. They are not in
+the result, a commit, a pull request, the trace or another session's prompt, and its answer is not kept with the
+run's answers. Its transcript is kept like every step's. A learning counts by the run, so what two steps of one
+run say is counted once.
+
+The service puts the step in front of an ending it has already decided: ready, parked, partial or nothing to do.
+The step passes that ending on, and code reads nothing of its answer. A session that fails, is refused, runs out
+of its time (5 minutes) or money (half a dollar), answers nonsense or is cut off by a restart leaves a note
+of why in the step, and the ending stands. So does a receipt the service will not take: the worker hands in the
+ending without it. A machine that was cut off during this step keeps its attempt, as during finalize. No session
+starts once the run has used its money or time. A machine says with each step it hands on that it looks back,
+so with learnings off there is no step.
+
+A run that **failed** has no step for it. The worker looks back once the failure is reported, when the kind of
+failure leaves a login and a copy to read (`learn_after_failures`): a step with no usable answer or no answer in
+time, a setup that failed, a moved base and the like. Not after a usage limit, a login that ended, Claude not
+answering, a machine that has not proved its isolation, a tampered git folder, a lost machine or a cancel. It
+is best effort: a restart drops it. It keeps its transcript, and the trace says what it cost, which is not
+added to the run's cost, already reported.
+
 **A repository outside `verified_runs`** gets one session that does the work, and you judge the result
 yourself.
 
@@ -523,6 +551,7 @@ yourself.
 | A check that failed is not a verdict. | It says something about a network or a limit, nothing about the work. |
 | A job keeps the version of the steps it was made with. | An update must not change the rules in the middle of a job. |
 | A follow-up is a proposal, never a job. | What an agent noticed must not become work that nobody asked for. |
+| The look back comes after the ending, not before it. | Failed and partial runs teach most, and none may end differently because somebody looked back. |
 
 ## Results and delivery
 
@@ -1542,7 +1571,7 @@ number of runs that met it, not the number of proposals: a job whose steps say i
 | Agent flow | in how Lightkeeper orders, limits, checks or hands over work | Lightkeeper itself |
 
 Each may also be held to one step: understand, cross-check, implement, verify, research, challenging a plan,
-checking a plan, or `learn`, a look back over a whole run, which no session does yet. The agent's answer is
+checking a plan, or `learn`, the [look back](#checks-before-and-during-a-run) at the end of a coding run. The agent's answer is
 only a suggestion. *Keep* confirms it or takes your choice, and you can change it afterwards. It is stored
 beside the learning, which stays as it was proposed, and the trace has its scope and step, never the name of
 a kind. A rule seen in two repositories or more (`global_after_repos`) is marked as one to consider for
@@ -1585,7 +1614,7 @@ repository's instruction files and are not told to read them.
 | A model suggests what goes together, and you confirm. | A wrong merge would bury a rule, and a learning's words may be written to steer whoever compares them. |
 | The pass answers in numbers. | It can then add no words of its own, and nothing it reads can pass into a later order. |
 | Where it holds is yours to say. | The agent saw one run. Seeing it in two repositories is a hint, not proof that it holds everywhere. |
-| Asked for in the answer, not in a session of its own. | The agent still knows what it stumbled over, and it costs a few hundred words and no extra run. |
+| Asked for in each answer, and once more at the end of a coding run. | A step still knows what it stumbled over, which costs a few hundred words. Only a session that sees the whole run sees the repairs and what failed twice. |
 | It never touches the result. | A step must pass or fail on its work, whatever it thinks it learned. |
 | One you dismissed stays dismissed when it is proposed again. | You have said what you think of it. The count still grows. |
 | Only you, and a reader's key, can read them, and the proposer's key while grouping is on. The trace has numbers, never the words. | A session may have read your notes, and many programs read the trace. A job you make from one is read as any job is. |

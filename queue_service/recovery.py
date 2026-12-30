@@ -67,7 +67,7 @@ def decide(db: sqlite3.Connection, job: sqlite3.Row, now: float, config: Mapping
     context = dict(retry=counts[group], limit=limit, counts=counts, failure_mode=mode, guidance=words["guidance"][rule["guidance"]],
                    not_before=now + words["wait_seconds"])
     if job["graph_version"]:
-        if (steps[-1]["next"] if steps else None) in ("deliver", "parked", "partial", "no_change"):
+        if (steps[-1]["next"] if steps else None) in ("deliver", "parked", "partial", "no_change", "learn"):
             return _stop(words, "ended")
         budgets = config["graph"]
         spent, elapsed = prior_budget(job)

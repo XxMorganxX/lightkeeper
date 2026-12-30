@@ -545,7 +545,7 @@
       "type": "yes_no", "from": "host", "to": ["worker:learnings.collect"],
       "default": true,
       "example": false,
-      "help": "Ask every agent session what it learned that other agents should know. The answers wait on the Learnings page. No session is given them. Adds some 500 words to each session."
+      "help": "Ask every agent session what it learned that other agents should know. A checked coding run also ends with one short session that looks back over the whole run. The answers wait on the Learnings page. No session is given them. Adds some 500 words to each session."
     },
     "learnings.group": {
       "type": "yes_no", "from": "here", "to": ["service:learnings.grouping.enabled", "research:learning_groups.enabled"],

@@ -1755,6 +1755,11 @@ class JobService:
 
     def graph_stream(self, request, offset):
         with self.store.transaction() as db:
+            if offset is None and request.query_int("seq") == graph.AFTER_SEQ:
+                job = self._load(db, request.params["job_id"])
+                return graph.store_after(db, job, request.caller.machine, request.query_int("attempt"),
+                                         request.query_int("round"), request.query_value("session_id"),
+                                         request.body, self.config["transcript_max_bytes"])
             job = self._owned_graph(db, request.caller, request.params["job_id"])
             return graph.store_stream(db, job, request.query_int("seq"), request.query_int("attempt"),
                                       request.query_int("round"), request.query_value("session_id"),

@@ -35,14 +35,22 @@ GAP_CHARS = 2000
 # beside the step's own, this far up in the numbering.
 BASE_SEQ = 10000
 
+# A look back at the end of a coding run (SPEC, Checks before and during a run). The run's ending is decided before
+# it and stands, whatever the step gives: nothing of its answer is read here. A run that failed has no place for it in
+# the graph, so its session's transcript is kept under a number of its own.
+LEARN = "learn"
+ENDINGS = ("deliver", "parked", "partial", "no_change")
+AFTER_SEQ = 2 * BASE_SEQ
+
 # The graph as it is told to whoever draws it (GET /v1/sessions): the steps of a new run of each kind, in order, and
 # where each may lead. `route` decides; a test reads it and fails when the two differ.
 WAYS = {
-    "code": {"understand": ["cross_check", "parked"],
-             "cross_check": ["implement", "understand", "no_change", "parked"],
-             "implement": ["verify", "implement", "partial"],
-             "verify": ["finalize", "deliver", "implement", "verify", "partial"],
-             "finalize": ["deliver", "implement", "finalize", "partial"]},
+    "code": {"understand": ["cross_check", "parked", "learn"],
+             "cross_check": ["implement", "understand", "no_change", "parked", "learn"],
+             "implement": ["verify", "implement", "partial", "learn"],
+             "verify": ["finalize", "deliver", "implement", "verify", "partial", "learn"],
+             "finalize": ["deliver", "implement", "finalize", "partial", "learn"],
+             "learn": ["deliver", "parked", "partial", "no_change"]},
     "research": {"research": ["plan_challenge", "research", "parked"],
                  "plan_challenge": ["research_report", "research", "parked"]},
     "check": {"check": ["check_report"]},
@@ -53,6 +61,11 @@ def told():
     """WAYS as a list, because the order of an object's names is no promise."""
     return [{"kind": kind, "steps": [{"node": node, "next": ways} for node, ways in steps.items()]}
             for kind, steps in WAYS.items()]
+
+
+def worked(steps):
+    """The steps that did the run's work: what a run came to is read from these alone."""
+    return [step for step in steps if step["node"] != LEARN]
 
 
 def require(condition, code="invalid_node_result"):
@@ -134,6 +147,8 @@ def assignment(db, job, steps=None, config=None):
     said = dict(node=node, attempt=job["attempt"], round=job["round"], seq=len(steps)+1,
                 assignment_id=sha256_of([*identity(job), job["session_id"], node, digest]),
                 input_digest=digest, history=steps)
+    if node == LEARN:
+        said.update(ending=steps[-1]["ending"])
     if node == "finalize" and config:
         said.update(gaps=finalize.gaps_of(steps, config["gap_chars"]), open_tasks=open_tasks(db, job, config))
     return said
@@ -168,6 +183,8 @@ def require_order(out, job):
 
 
 def route(job, steps, node, out, head, final=None):
+    if node == "learn":
+        return steps[-1]["ending"]
     names = [s["node"] for s in steps]
     if node in ("understand", "cross_check"):
         verdict = out.get("verdict")
@@ -303,6 +320,8 @@ def advance(db, job, b, now, config):
     sid = b.get("session_id")
     require(validation.is_session_id(sid) and not db.execute(
         "SELECT 1 FROM graph_steps WHERE session_id=?", (sid,)).fetchone(), "session_mismatch")
+    if a["node"] == LEARN:
+        return _learned(db, job, steps, b, request_digest, now, config), True
     # The last step before handing in may be given up: the work is verified by then, and must not be lost to it.
     skipped = a["node"] == "finalize" and b.get("skipped")
     require(not skipped or words(skipped))
@@ -360,14 +379,42 @@ def advance(db, job, b, now, config):
         else:
             next_node = "partial" if a["node"] in ("implement", "verify", "finalize") else "parked"
         missing.append("The execution budget is exhausted.")
+    # A machine that looks back says so with each step. No step starts once the run has used what it may.
+    ending = None
+    if (next_node in ENDINGS and b.get("learn") is True and job["graph_version"] >= 3 and (job["kind"] or "code") == "code"
+            and spent < config["max_cost_usd"] and elapsed < config["max_seconds"]):
+        ending, next_node = next_node, LEARN
     item = dict(seq=seq, commands=commands, missing_evidence=missing, node=a["node"], output=out, next=next_node, session_id=sid, base_sha=base,
                 head_sha=head, cost_usd=cost, duration_ms=duration, at=now, started_at=job["graph_started"],
                 digest=answer["sha256"])
     if final:
         item["final"] = final
+    if ending:
+        item["ending"] = ending
+    return _record(db, job, steps, item, request_digest, now, config), True
+
+
+def _record(db, job, steps, item, request_digest, now, config):
     db.execute("INSERT INTO graph_steps VALUES(?,?,?,?,?,?,?,?)",
-               (*identity(job), seq, sid, now, request_digest, canonical_json(item)))
-    return assignment(db, job, steps+[item], config), True
+               (*identity(job), item["seq"], item["session_id"], now, request_digest, canonical_json(item)))
+    return assignment(db, job, steps+[item], config)
+
+
+def _learned(db, job, steps, b, request_digest, now, config):
+    """The receipt of the look back. Nothing in it can fail the run or change its ending: the commit and the ending
+    are the step before's, and no answer is read. It keeps what it cost, how many learnings the whole run proposed,
+    and why it was left undone."""
+    before = steps[-1]
+    cost, duration, proposed = b.get("cost_usd"), b.get("duration_ms"), b.get("proposed")
+    item = dict(seq=len(steps)+1, commands=[], missing_evidence=[], node=LEARN, output={}, next=before["ending"],
+                session_id=b["session_id"], base_sha=before["base_sha"], head_sha=before["head_sha"],
+                cost_usd=cost if validation.is_non_negative_number(cost) else 0,
+                duration_ms=duration if validation.is_non_negative_int(duration) else 0,
+                proposed=proposed if validation.is_non_negative_int(proposed) else 0,
+                at=now, started_at=job["graph_started"], digest=None)
+    if words(b.get("skipped")):
+        item["skipped"] = finalize.cut(b["skipped"], config["gap_chars"])
+    return _record(db, job, steps, item, request_digest, now, config)
 
 
 def _failing_on_base(db, job, seq, sid, b):
@@ -411,24 +458,33 @@ def proposals(steps):
 
 
 def awaits_hand_in(db, job):
-    """Whether the run's work is verified and only the last step and handing it in are left."""
+    """Whether only the steps after the check, and handing in what the run came to, are left. The work is verified
+    then, or the run's ending is decided and it is looking back: neither may be lost with a lease."""
     steps = history(db, job)
-    return bool(steps) and steps[-1]["next"] in ("finalize", "deliver")
+    return bool(steps) and (steps[-1]["next"] in ("finalize", "deliver", LEARN) or steps[-1]["node"] == LEARN)
+
+
+def learned_count(steps):
+    """How many learnings the run proposed, as its look back counted them; None when it had none."""
+    return next((step["proposed"] for step in reversed(steps or []) if step["node"] == LEARN), None)
 
 
 def settlement(db, job, body):
     steps = history(db, job)
     outcome = body["outcome"]
+    done = worked(steps)
     if outcome != "failed":
-        require(steps and TERMINALS.get(steps[-1]["next"]) == outcome, "unfinished_graph")
+        # A machine may hand in an ending without a receipt of the look back: the ending was decided before it.
+        require(steps and TERMINALS.get(steps[-1].get("ending") if steps[-1]["next"] == LEARN else steps[-1]["next"])
+                == outcome, "unfinished_graph")
         if outcome == "ready":
-            require(steps[-1]["head_sha"] == body.get("head_sha"), "stale_head_sha")
+            require(done[-1]["head_sha"] == body.get("head_sha"), "stale_head_sha")
     order = work_order(steps)
     result = {"ready": "verified", "failed": "unknown", "research": "assessed", "check": "assessed"}.get(outcome, outcome)
     implementation = next((s["output"] for s in reversed(steps) if s["node"] == "implement"), {})
-    missing = [] if outcome != "parked" else [steps[-1]["output"].get("evidence", "Required evidence unavailable")]
-    if steps:
-        missing.extend(steps[-1].get("missing_evidence", []))
+    missing = [] if outcome != "parked" else [done[-1]["output"].get("evidence", "Required evidence unavailable")]
+    if done:
+        missing.extend(done[-1].get("missing_evidence", []))
     if outcome == "check":
         stored = db.execute("SELECT verdict FROM check_reports WHERE job_id=? AND attempt=?", identity(job)[:2]).fetchone()
         result = stored["verdict"] if stored else "unknown"
@@ -438,6 +494,25 @@ def settlement(db, job, body):
                 missing_evidence=missing, actions=implementation.get("actions", []),
                 delivery="local" if outcome == "ready" else ("preserved" if implementation else "none"),
                 base_sha=steps[0]["base_sha"] if steps else None, source_keys=json.loads(job["source_keys"] or "{}"))
+
+
+def store_after(db, job, machine, attempt, rnd, sid, data, limit):
+    """The transcript of the look back at a run that failed, from the machine that ran it, kept once and whole. The
+    job may have gone on by then, so it is held to the failed round and not to the job as it is now."""
+    require(validation.is_session_id(sid) and db.execute(
+        "SELECT 1 FROM claims WHERE job_id=? AND attempt=? AND round=? AND machine=?",
+        (job["id"], attempt, rnd, machine)).fetchone(), "stale_assignment")
+    report = db.execute("SELECT body FROM final_reports WHERE " + KEY, (job["id"], attempt, rnd)).fetchone()
+    require(report and json.loads(report[0])["outcome"] == "failed", "stale_assignment")
+    key = (job["id"], attempt, rnd, AFTER_SEQ)
+    old = db.execute("SELECT data FROM graph_streams WHERE " + KEY + " AND seq=?", key).fetchone()
+    if old:
+        require(bytes(old[0]) == data, "transcript_conflict")
+    elif len(data) > limit:
+        raise ServiceError(413, "live_full", {"limit": limit})
+    else:
+        db.execute("INSERT INTO graph_streams VALUES(?,?,?,?,?,1,?)", (*key, sid, data))
+    return {"stored": dict(attempt=attempt, round=rnd, bytes=len(data), sha256=hashlib.sha256(data).hexdigest())}
 
 
 def store_stream(db, job, seq, attempt, rnd, sid, data, offset, limit):
