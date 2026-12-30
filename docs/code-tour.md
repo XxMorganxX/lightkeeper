@@ -254,6 +254,7 @@ what each folder holds.
   `WAYS` in `queue_service/execution_graph.py`; change it with `route`, or a test fails.
 - `work/activity.js` and `pages/activity.js` are the Activity page, and `work/research.js` starts research
   from the Scouts page. `lib/shore/` is the picture, and `lib/shore/pace.js` says how often it moves.
+- `lib/side_fit.js` says what the sidebar gives up in a short window, and `lib/side_room.js` measures and applies it.
 - Behind the page, `server.js` passes on only the calls in `server/`'s list, and
   `server/action_diagnostics.js` explains a failed press when that setting is on.
 

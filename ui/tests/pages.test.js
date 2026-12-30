@@ -46,7 +46,9 @@ test('the_sidebar_names_each_page_once_and_what_you_set_up_stands_in_its_own_lis
   // Scouts has its line among the sources (scouts_light.js), always. The other three are in the page itself.
   const html = fs.readFileSync(path.join(WEB, 'index.html'), 'utf8');
   const side = html.slice(html.indexOf('id="nav"'), html.indexOf('id="harbour"'));
-  for (const name of ['sources', 'machines', 'keys']) assert.equal(side.split(`href="#${name}"`).length, 2, name);
+  // Sources and Machines have a second one beside the heading, shown only when a short window leaves rows out.
+  for (const [name, links] of [['sources', 2], ['machines', 2], ['keys', 1]]) assert.equal(side.split(`href="#${name}"`).length - 1, links, name);
+  assert.equal(side.match(/class="side-rest" href="#(sources|machines)" hidden/g).length, 2);
 });
 
 test('the_address_of_a_page_that_is_gone_opens_what_replaced_it', () => {

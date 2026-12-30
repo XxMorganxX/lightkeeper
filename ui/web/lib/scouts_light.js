@@ -9,7 +9,8 @@ const DOTS = { active: 'on', up: 'on', failed: 'bad', offline: 'bad', waiting: '
 
 /** The row. `toDecide` is how many proposed tasks wait on the owner. */
 export function scoutsRow({ status, current, toDecide }) {
-  return el('li', { dataset: { key: '#scouts' } },
+  // It is the way to the Scouts page, so a shortened sidebar always keeps it.
+  return el('li', { dataset: { key: '#scouts', keep: 'pin' } },
     el('a', { href: '#scouts', 'aria-current': current ? 'page' : null, 'aria-describedby': 'scouts-panel', dataset: { scouts: 'true' } },
       el('span', { class: 'dot', dataset: { state: status.dot } }),
       el('span', { class: 'words' }, el('span', { text: 'Scouts' }), status.dot === 'off' ? el('span', { class: 'state', text: status.words }) : null),

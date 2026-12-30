@@ -26,6 +26,7 @@ import { createBell } from './lib/bell.js';
 import { byId } from './lib/dom.js';
 import { icon } from './lib/icons.js';
 import { createLivingShore } from './lib/shore/living_shore.js';
+import { keepSideFitted } from './lib/side_room.js';
 import { setUpSidePanel } from './lib/side_panel.js';
 
 function setUpShore(page) {
@@ -35,6 +36,7 @@ function setUpShore(page) {
     wipePixels: page.shore_wipe_px, wipeShare: page.shore_wipe_share,
     framesPerSecond: page.shore_frames_per_second });
   setUpSidePanel({ sidebar: byId('coast').closest('.sidebar'), handle: byId('side-handle'), onPulledPast: () => parts.shore.extend({ pulled: true }) });
+  keepSideFitted(byId('coast').closest('.sidebar'));
 }
 
 function setUpBell() {

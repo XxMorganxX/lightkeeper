@@ -4,6 +4,7 @@
 //
 //   node tests/dev_preview.js            prints a one-time link to open in a browser
 //   LIGHTKEEPER_UI_PREVIEW_SOURCES=none|one|two|silent  how many task sources there are (one); silent: one that stopped
+//   LIGHTKEEPER_UI_PREVIEW_MANY=<n>      that many more task sources and machines, to see long lists in the sidebar
 //   LIGHTKEEPER_UI_PREVIEW_FAIL_AFTER=<seconds>  the running dark mode job reports failed that
 //                                        long after start, to look at a failed terminal tab
 //   LIGHTKEEPER_UI_PREVIEW_TRIAGE=off|shadow|act  the mode triage starts in (shadow)
@@ -212,6 +213,8 @@ const workers = [
       codex: { state: 'signed_out', email: null, plan: null, method: null, version: '0.167.1', checked_at: T - 2500, windows: [] } } },
   { machine: 'spare', last_seen: T - 9, repos: [], online: true, about: null, about_at: null },
 ];
+// A long list, to see the sidebar run out of room: the last one is offline.
+for (let i = 1; i <= (Number(process.env.LIGHTKEEPER_UI_PREVIEW_MANY) || 0); i += 1) workers.push({ machine: `runner-${i}`, last_seen: T - 9, repos: ['acme/web'], online: i !== Number(process.env.LIGHTKEEPER_UI_PREVIEW_MANY), about: null, about_at: null });
 
 function addEvent(fields) {
   seq += 1;

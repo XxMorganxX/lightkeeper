@@ -7,12 +7,13 @@ import { quantity } from '../lib/dashboard.js';
 import { machineState } from '../lib/job_words.js';
 import { morphChildren } from '../lib/reconcile.js';
 import { scoutsRow } from '../lib/scouts_light.js';
+import { fitSide } from '../lib/side_room.js';
 import { liveSources, sourceState, startable } from '../lib/source_words.js';
 
 function sourceLink(source, startableCount) {
   const { dot, words } = sourceState(source);
   const href = `#source=${source.id}`;
-  return el('li', { dataset: { key: href } },
+  return el('li', { dataset: { key: href, keep: dot === 'on' ? '' : 'trouble' } },
     el('a', { href, 'aria-current': state.screen === 'source' && state.sourcePage === source.id ? 'page' : null, title: dot === 'on' ? startable(startableCount) : source.detail },
       el('span', { class: 'dot', dataset: { state: dot } }),
       el('span', { class: 'words' }, el('span', { text: source.name }), dot === 'on' ? null : el('span', { class: 'offline', text: words }))));
@@ -33,21 +34,22 @@ export function renderSidebar() {
     items.push(scoutsRow({ ...scouts, current: state.screen === 'scouts' }));
     parts.scoutsPanel.draw(scouts.status);
   }
-  morphChildren(byId('side-sources'), items.length ? items : [el('li', { class: 'item' }, el('span', { class: 'state', text: 'None set up' }))]);
+  morphChildren(byId('side-sources'), items.length ? items : [el('li', { class: 'item', dataset: { keep: 'pin' } }, el('span', { class: 'state', text: 'None set up' }))]);
 
   morphChildren(byId('side-machines'), state.workers.length
     ? state.workers.map((worker) => {
       const doing = machineState(worker, state.jobs);
       const repos = Array.isArray(worker.repos) ? worker.repos : [];
-      return el('li', { dataset: { key: `machine:${worker.machine}` }, title: repos.length ? `Holds ${repos.join(', ')}` : 'Holds no repos' },
+      return el('li', { dataset: { key: `machine:${worker.machine}`, keep: ['on', 'lamp'].includes(doing.dot) ? '' : 'trouble' }, title: repos.length ? `Holds ${repos.join(', ')}` : 'Holds no repos' },
         el('a', { href: `#machine=${worker.machine}`, 'aria-current': state.screen === 'machines' && state.machinePage === worker.machine ? 'page' : null },
           icon('machine'),
           el('span', { class: 'words', text: worker.machine }),
           el('span', { class: 'state' }, el('span', { class: 'dot', dataset: { state: doing.dot } }), doing.words)));
     })
-    : [el('li', { class: 'item' }, el('span', { class: 'state', text: 'None has checked in' }))]);
+    : [el('li', { class: 'item', dataset: { keep: 'pin' } }, el('span', { class: 'state', text: 'None has checked in' }))]);
 
   const allRepos = new Set(state.workers.flatMap((w) => (Array.isArray(w.repos) ? w.repos : [])));
   morphChildren(byId('known-repos'), [...allRepos].sort().map((repo) => el('option', { value: repo })));
   morphChildren(byId('known-machines'), state.workers.map((worker) => el('option', { value: worker.machine })));
+  fitSide(byId('side-sources').closest('.sidebar'));
 }

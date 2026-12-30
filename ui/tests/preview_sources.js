@@ -37,6 +37,9 @@ export function previewSources({ how, jobs, job, addEvent, throwAway }) {
     ...(how === 'silent' ? { state: 'silent', detail: 'Nothing was heard from it for a day. Check that its program still runs.', last_seen_at: now() - 26 * HOUR } : {}),
   })];
   if (how === 'two') sources.push(source('github', 'GitHub issues', { settings: settings({ triage: 'never', repos: ['acme/web'] }) }));
+  // A long list, to see the sidebar run out of room: the last one has stopped.
+  const many = Number(process.env.LIGHTKEEPER_UI_PREVIEW_MANY) || 0;
+  for (let i = 1; i <= many; i += 1) sources.push(source(`feed-${i}`, `Feed ${i}`, i === many ? { state: 'silent', detail: 'Nothing was heard from it.' } : {}));
   let tasks = [...(sources.length ? [...trackerTasks(), ...MORE] : []), ...(how === 'two' ? ISSUES : [])]
     .map((task, i) => ({ ...task, changed_at: now() - i * HOUR, updated_at: now() - i * HOUR, first_seen_at: now() - 48 * HOUR }));
   // What is known before a press: the first task a press would start was found done already, the next was sent before.

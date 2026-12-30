@@ -1607,7 +1607,11 @@ press, the error's code and the job's state, never text from a task, and each ca
 `action-diagnostics.jsonl` in your state folder before it is made. A press about a key is never explained.
 
 The sidebar groups them, **Your move** and **Background**, and under them lists your sources with Scouts, and your
-machines with the API keys. On a narrow screen it folds behind a **Menu** button. Links to the pages that Activity and Scouts replaced still open what took their place. A
+machines with the API keys. It never scrolls, and the lighthouse at its foot always shows: in a short window
+the lines stand closer first, and then the lists of sources and machines are shortened, with an **N more**
+link to their page. A source or machine in trouble is the last to go, and a red lamp on the link says that
+one did. Only a window lower than the app allows can make it scroll, under a large zoom. On a narrow screen
+it folds behind a **Menu** button. Links to the pages that Activity and Scouts replaced still open what took their place. A
 job's page leads back to the page you came from. The board is read in one call, with each checked job's
 review packet in short, and never two reads at a time.
 
