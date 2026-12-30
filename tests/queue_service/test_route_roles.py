@@ -156,6 +156,12 @@ POST  /v1/discussions/details/1/drop              A
 POST  /v1/learnings/1/keep                        A
 POST  /v1/learnings/1/dismiss                     A
 POST  /v1/learnings/1/reopen                      A
+GET   /v1/learnings/1/task                        A
+POST  /v1/learnings/1/task                        A
+GET   /v1/learnings/grouping                      P
+POST  /v1/learnings/grouping                      P
+POST  /v1/learnings/groups/1/confirm              A
+POST  /v1/learnings/groups/1/decline              A
 
 POST  /v1/triage_reports                          T
 POST  /v1/background_passes                       TP
