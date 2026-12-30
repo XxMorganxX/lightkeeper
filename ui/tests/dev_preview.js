@@ -794,7 +794,7 @@ const heartbeat = setInterval(() => {
 }, 20000);
 
 const learned = (n, state, seen, appliesTo, belongsIn, repo, text, step, evidence) => ({ n, ref: `LN-${n}`, learning: text, applies_to: appliesTo, belongs_in: belongsIn, repo, state, seen, proposed: seen,
-  repos: n === 3 ? 2 : 1, suggest_global: n === 2,
+  repos: n === 3 ? 2 : 1, suggest_global: false,
   scope: { scope: { this_project: 'project', other_projects: 'kind', every_project: 'global', lightkeeper: 'flow' }[appliesTo], kind: null, step: n === 2 ? 'cross_check' : null, confirmed: state === 'kept' },
   first_at: T - 86400, last_at: T - n * 1800, decided_by: null, decided_at: null,
   sightings: [{ evidence, subject: step === 'scout' ? 'scouts:sr_0123456789ab' : F1, step, repo, machine: 'buildbox', session_id: 's', at: T - n * 1800 }] });

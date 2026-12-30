@@ -40,7 +40,7 @@ export function copyOf({ learning, scope: { scope, kind, step } }) {
   const research = step === 'research' || step === 'plan_challenge';
   if (step && step !== 'implement' && !research) return { text, where: "No setting reaches this step. It would be a change to Lightkeeper's own prompts." };
   const setting = research ? 'prompts.research.append' : 'prompts.coding.append';
-  const limit = scope === 'kind' ? ' A setting cannot be limited to a kind, so the line names it.' : '';
+  const limit = scope !== 'kind' ? '' : ` A setting cannot be limited to a kind, so ${kind ? 'the line names it' : 'name it above and the line will say it'}.`;
   return { text, where: `It would go in the prompts section of your settings.json, as ${setting}.${limit} Put nothing private in it: an agent may repeat it.` };
 }
 
