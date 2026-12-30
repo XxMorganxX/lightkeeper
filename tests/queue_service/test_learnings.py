@@ -138,6 +138,59 @@ class LearningTests(ServerTestCase):
                 with self.assertRaises(sqlite3.IntegrityError):
                     connection.execute(statement)
 
+    # ------------------------------------------------------------------ where it holds
+
+    def keep(self, body=None, number=1, expect=200):
+        return self.call("POST", ROOT + "/%d/keep" % number, self.approver, body or {}, expect).get("learning")
+
+    def test_the_agents_answer_suggests_where_it_holds(self):
+        for number, applies_to in enumerate(("this_project", "other_projects", "every_project", "lightkeeper"), 1):
+            self.propose(learning(learning="Rule %d." % number, applies_to=applies_to), number=number)
+        held = {one["learning"]: one["scope"] for one in self.queue()["learnings"]}
+        self.assertEqual([held["Rule %d." % n]["scope"] for n in (1, 2, 3, 4)], ["project", "kind", "global", "flow"])
+        self.assertEqual(held["Rule 1."], {"scope": "project", "kind": None, "step": None, "confirmed": False})
+
+    def test_keeping_confirms_the_suggestion_or_takes_the_owners_choice(self):
+        self.propose()
+        self.assertEqual(self.keep()["scope"], {"scope": "project", "kind": None, "step": None, "confirmed": True})
+        changed = self.keep({"scope": "kind", "kind": "apps with a database", "step": "verify"})
+        self.assertEqual(changed["scope"], {"scope": "kind", "kind": "apps with a database", "step": "verify", "confirmed": True})
+        self.assertEqual(self.keep()["scope"], changed["scope"])
+        self.assertEqual([kind for kind in self.kinds() if kind.startswith("learnings.")],
+                         ["learnings.proposed", "learnings.kept", "learnings.scoped"])
+        said = json.dumps(self.fixture.events())
+        self.assertNotIn("apps with a database", said)
+        self.assertIn('"scope": "kind"', said)
+        self.assertEqual(self.queue()["learnings"][0]["applies_to"], "this_project")
+
+    def test_a_scope_that_does_not_fit_is_refused(self):
+        self.propose()
+        for wrong in ({"scope": "everywhere"}, {"scope": "kind"}, {"scope": "kind", "kind": " "}, {"scope": "global", "kind": "apps"},
+                      {"scope": "global", "step": "deploy"}, {"kind": "apps"}, {"step": "verify"}, {"apply": True}):
+            with self.subTest(wrong=wrong):
+                self.keep(wrong, expect=400)
+        self.assertEqual(self.queue()["learnings"][0]["state"], "new")
+
+    def test_a_learning_without_a_project_cannot_be_held_for_one(self):
+        self.propose(learning(applies_to="every_project"))
+        with self.fixture.store.transaction() as connection:
+            connection.execute("DROP TRIGGER learnings_items_refuse_rewrite")
+            connection.execute("UPDATE learnings_items SET repo = NULL")
+        self.keep({"scope": "project"}, expect=409)
+
+    def test_seen_in_two_repositories_suggests_every_project_and_only_the_owner_promotes(self):
+        self.propose()
+        self.assertEqual((self.queue()["learnings"][0]["repos"], self.queue()["learnings"][0]["suggest_global"]), (1, False))
+        self.propose(number=2, job=self.job_at_work(OTHER_REPO))
+        for one in self.queue()["learnings"]:
+            self.assertEqual((one["repos"], one["suggest_global"], one["scope"]["scope"]), (2, True, "project"))
+        kept = self.keep({"scope": "global"})
+        self.assertEqual((kept["scope"]["scope"], kept["suggest_global"]), ("global", False))
+
+    def test_the_step_that_will_look_back_over_a_run_can_report(self):
+        self.propose(step="learn")
+        self.assertEqual(self.queue()["learnings"][0]["sightings"][0]["step"], "learn")
+
     def test_what_a_session_is_asked_for_is_what_the_service_takes(self):
         settings, asked = load_config()["learnings"], load_worker_config()["learnings"]["schema"]
         shape = asked["items"]["properties"]

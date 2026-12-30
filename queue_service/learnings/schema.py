@@ -31,6 +31,15 @@ CREATE TRIGGER IF NOT EXISTS learnings_items_refuse_delete BEFORE DELETE ON lear
 BEGIN
     SELECT RAISE(ABORT, 'a learning is kept as it was proposed');
 END;
+-- Where the owner said it holds. Until then it holds where `applies_to` suggests. The trace keeps each change.
+CREATE TABLE IF NOT EXISTS learnings_scopes (
+    item_n INTEGER PRIMARY KEY REFERENCES learnings_items(n),
+    scope TEXT NOT NULL,
+    kind TEXT,
+    step TEXT,
+    decided_by TEXT NOT NULL,
+    decided_at REAL NOT NULL
+);
 -- Each time a session proposed it: which one, and on what grounds.
 CREATE TABLE IF NOT EXISTS learnings_sightings (
     submission TEXT NOT NULL,

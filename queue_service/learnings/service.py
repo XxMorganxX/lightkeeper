@@ -28,9 +28,14 @@ BODY = ("id", "run_id", "session_id", "step", "repo", "learnings")
 FIELDS = ("learning", "evidence", "applies_to", "belongs_in")
 
 
+def words_of(learning: str) -> str:
+    """Case, spacing and a last full stop do not count."""
+    return " ".join(learning.lower().split()).rstrip(".")
+
+
 def same_words(learning: str, applies_to: str, repo: Optional[str]) -> str:
-    """What two sessions must share for theirs to be one learning. Case, spacing and a last full stop do not count."""
-    words = " ".join(learning.lower().split()).rstrip(".")
+    """What two sessions must share for theirs to be one learning."""
+    words = words_of(learning)
     where = (repo or "").lower() if applies_to == THIS_PROJECT else ""
     return hashlib.sha256(json.dumps([words, applies_to, where]).encode("utf-8")).hexdigest()
 
@@ -120,32 +125,83 @@ class Learnings(BodyChecks):
             for state in STATES:
                 shown += connection.execute("SELECT * FROM learnings_items WHERE state = ? ORDER BY last_at DESC, n DESC LIMIT ?",
                                             (state, self.settings["shown"])).fetchall()
-            return {"learnings": [self._shown(connection, item) for item in shown], "counts": counts}
+            repos = self._repos(connection)
+            return {"learnings": [self._shown(connection, item, repos) for item in shown], "counts": counts}
 
-    def _shown(self, connection: sqlite3.Connection, item: sqlite3.Row) -> Dict[str, Any]:
+    @staticmethod
+    def _repos(connection: sqlite3.Connection) -> Dict[str, set]:
+        """For each rule's words, the repositories it was seen in, whichever of its items saw it."""
+        found: Dict[str, set] = {}
+        for row in connection.execute("SELECT DISTINCT i.learning, LOWER(s.repo) AS repo FROM learnings_sightings s"
+                                      " JOIN learnings_items i ON i.n = s.item_n WHERE s.repo IS NOT NULL"):
+            found.setdefault(words_of(row["learning"]), set()).add(row["repo"])
+        return found
+
+    def _scope(self, connection: sqlite3.Connection, item: sqlite3.Row) -> Dict[str, Any]:
+        row = connection.execute("SELECT scope, kind, step FROM learnings_scopes WHERE item_n = ?", (item["n"],)).fetchone()
+        held = dict(row) if row else {"scope": self.settings["suggested_scope"][item["applies_to"]], "kind": None, "step": None}
+        return dict(held, confirmed=row is not None and item["state"] == KEPT)
+
+    def _shown(self, connection: sqlite3.Connection, item: sqlite3.Row,
+               repos: Optional[Dict[str, set]] = None) -> Dict[str, Any]:
         sightings = connection.execute(
             "SELECT evidence, subject, step, repo, machine, session_id, at FROM learnings_sightings WHERE item_n = ?"
             " ORDER BY at DESC, rowid DESC LIMIT ?", (item["n"], self.settings["sightings_shown"])).fetchall()
         shown = {name: item[name] for name in item.keys() if name != "sha256"}
         seen, proposed = self._counts(connection, item["n"])
-        return dict(shown, ref="LN-%d" % item["n"], seen=seen, proposed=proposed,
+        scope = self._scope(connection, item)
+        in_repos = len((self._repos(connection) if repos is None else repos).get(words_of(item["learning"]), ()))
+        return dict(shown, ref="LN-%d" % item["n"], seen=seen, proposed=proposed, scope=scope, repos=in_repos,
+                    suggest_global=scope["scope"] != "global" and in_repos >= self.settings["global_after_repos"],
                     sightings=[dict(row) for row in sightings])
 
-    def decide(self, caller: Caller, number: Any, state: str) -> Dict[str, Any]:
-        """The owner's opinion of it. It changes where the learning is listed, and nothing else."""
+    def _item(self, connection: sqlite3.Connection, number: Any) -> sqlite3.Row:
         n = validation.parse_non_negative_int(str(number))
+        item = None if n is None else connection.execute("SELECT * FROM learnings_items WHERE n = ?", (n,)).fetchone()
+        if item is None:
+            raise ServiceError(404, "learning_not_found")
+        return item
+
+    def decide(self, caller: Caller, number: Any, state: str, body: Any = None) -> Dict[str, Any]:
+        """The owner's opinion of it, and with Keep, where it holds. Neither gives it to a session."""
+        chosen = self._chosen_scope(body) if state == KEPT else None
         now = self.jobs.clock()
         with self.store.transaction() as connection:
-            item = None if n is None else connection.execute("SELECT * FROM learnings_items WHERE n = ?", (n,)).fetchone()
-            if item is None:
-                raise ServiceError(404, "learning_not_found")
+            item = self._item(connection, number)
+            n = item["n"]
+            said = {"was": item["state"]}
+            if state == KEPT:
+                before = connection.execute("SELECT scope, kind, step FROM learnings_scopes WHERE item_n = ?", (n,)).fetchone()
+                scope = chosen or (dict(before) if before else
+                                   {"scope": self.settings["suggested_scope"][item["applies_to"]], "kind": None, "step": None})
+                if scope["scope"] == "project" and not item["repo"]:
+                    raise ServiceError(409, "learning_no_project")
+                changed = before is None or dict(before) != scope
+                if changed:
+                    connection.execute("INSERT OR REPLACE INTO learnings_scopes (item_n, scope, kind, step, decided_by, decided_at)"
+                                       " VALUES (?, ?, ?, ?, ?, ?)", (n, scope["scope"], scope["kind"], scope["step"], caller.name, now))
+                # Where it holds, never the kind's name: words are not for the trace.
+                said.update(scope=scope["scope"], step=scope["step"])
+                if changed and item["state"] == KEPT:
+                    self._record(connection, caller, "learnings.scoped", n, now, {"scope": scope["scope"], "step": scope["step"]})
             if item["state"] != state:
                 decided = (None, None) if state == NEW else (caller.name, now)
                 connection.execute("UPDATE learnings_items SET state = ?, decided_by = ?, decided_at = ? WHERE n = ?",
                                    (state,) + decided + (n,))
-                self._record(connection, caller, EVENTS[state], n, now, {"was": item["state"]})
-            return {"learning": self._shown(connection, connection.execute(
-                "SELECT * FROM learnings_items WHERE n = ?", (n,)).fetchone())}
+                self._record(connection, caller, EVENTS[state], n, now, said)
+            return {"learning": self._shown(connection, self._item(connection, n))}
+
+    def _chosen_scope(self, body: Any) -> Optional[Dict[str, Any]]:
+        """What the owner picked, or None when Keep was pressed with no word about it."""
+        given = self._only(body or {}, ("scope", "kind", "step"), "body")
+        if all(value is None for value in given.values()):
+            return None
+        scope = self._one_of(given["scope"], "scope", self.settings["scopes"])
+        if (given["kind"] is not None) != (scope == "kind"):
+            raise self.jobs._bad("kind", "single_line", min=1, max=self.limits["kind_max"])
+        return {"scope": scope,
+                "kind": self._line(given["kind"], "kind", self.limits["kind_max"], optional=True),
+                "step": None if given["step"] is None else self._one_of(given["step"], "step", self.settings["steps"])}
 
     def _record(self, connection: sqlite3.Connection, caller: Caller, kind: str, n: int, now: float,
                 detail: Dict[str, Any]) -> None:

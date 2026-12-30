@@ -4,7 +4,12 @@
     "sightings_shown": 10,
     "applies_to": ["this_project", "lightkeeper", "other_projects", "every_project"],
     "belongs_in": ["project_instructions", "global_instructions", "lightkeeper", "code", "unsure"],
+    "scopes": ["project", "kind", "global", "flow"],
+    "suggested_scope": {"this_project": "project", "other_projects": "kind", "every_project": "global", "lightkeeper": "flow"},
+    "steps": ["understand", "cross_check", "implement", "verify", "research", "plan_challenge", "check", "learn"],
+    "global_after_repos": 2,
     "limits": {
+      "kind_max": 80,
       "per_session_max": 3,
       "learning_max": 500,
       "evidence_max": 600,
@@ -16,10 +21,12 @@
     "learnings.proposed": "{machine} proposed learning {ref}, from {from} ({step})",
     "learnings.kept": "{actor} kept learning {ref}. Nothing was applied",
     "learnings.dismissed": "{actor} dismissed learning {ref}",
-    "learnings.reopened": "{actor} put learning {ref} back among the new ones"
+    "learnings.reopened": "{actor} put learning {ref} back among the new ones",
+    "learnings.scoped": "{actor} changed where learning {ref} holds"
   },
   "error_messages": {
     "learning_not_found": "No learning has that number.",
+    "learning_no_project": "No project is known for this learning, so it cannot be held for one.",
     "learning_run_unknown": "This machine had no such run, so nothing can be learned from it."
   }
 }

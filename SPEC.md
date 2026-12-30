@@ -923,8 +923,8 @@ rows the worker must hold the job or run. What each role is for is in [API keys]
 | Call | Role | Body, answer |
 |---|---|---|
 | `POST /v1/learnings` | worker | `{id, run_id, session_id, step, repo, learnings}` → `{learnings}`, their numbers. Only for work this machine had. The same `id` again adds nothing |
-| `GET /v1/learnings` | approver, reader | `{learnings, counts}`, each with the sessions that proposed it |
-| `POST /v1/learnings/{n}/keep` | approver | `{}` → `{learning}`. Applies nothing |
+| `GET /v1/learnings` | approver, reader | `{learnings, counts}`, each with the sessions that proposed it, how many runs met it, and where it holds |
+| `POST /v1/learnings/{n}/keep` | approver | `{}` or `{scope, kind, step}` → `{learning}`. Also sets where a kept one holds. Starts nothing |
 | `POST /v1/learnings/{n}/dismiss` | approver | `{}` → `{learning}` |
 | `POST /v1/learnings/{n}/reopen` | approver | `{}` → `{learning}`: back among the new ones |
 
@@ -1442,7 +1442,23 @@ pull request has it. What cannot be sent waits in a file. A session gives at mos
 for the same place are one learning; the same thought in other words is another one. What counts is the
 number of runs that met it, not the number of proposals: a job whose steps say it three times is one run.
 
-The **Learnings** page lists them, those that most runs met first. *Keep* and *Dismiss* are your opinion,
+**Where it holds** is its scope:
+
+| Scope | Holds when | Suggested by the answer |
+|---|---|---|
+| Project | in one repository | this project |
+| Kind of project | in repositories of a kind, which is named | other projects |
+| Every project | anywhere | every project |
+| Agent flow | in how Lightkeeper orders, limits, checks or hands over work | Lightkeeper itself |
+
+Each may also be held to one step: understand, cross-check, implement, verify, research, challenging a plan,
+checking a plan, or `learn`, a look back over a whole run, which no session does yet. The agent's answer is
+only a suggestion. *Keep* confirms it or takes your choice, and you can change it afterwards. It is stored
+beside the learning, which stays as it was proposed, and the trace has its scope and step, never the name of
+a kind. A rule seen in two repositories or more (`global_after_repos`) is marked as one to consider for
+every project. Only you move it there.
+
+The **Learnings** page lists them, those that most runs met first, and can show one scope or step. *Keep* and *Dismiss* are your opinion,
 recorded as every decision is. **Nothing is applied:** no prompt, no instruction file and no job is made
 from a learning, kept or not, and no session is shown one. The queue is there to see whether what agents
 propose is good enough to go further.

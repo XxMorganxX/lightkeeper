@@ -27,7 +27,7 @@ class LearningRoutes(Learnings):
         return 200, self.read()
 
     def post_keep(self, request):
-        return 200, self.decide(request.caller, request.params["item_n"], KEPT)
+        return 200, self.decide(request.caller, request.params["item_n"], KEPT, request.json_body())
 
     def post_dismiss(self, request):
         return 200, self.decide(request.caller, request.params["item_n"], DISMISSED)

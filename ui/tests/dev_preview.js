@@ -483,6 +483,8 @@ function route(req, res, body) {
   const judged = /^\/v1\/learnings\/([0-9]+)\/(keep|dismiss|reopen)$/.exec(p);
   if (judged) {
     const one = learnings.find((item) => item.n === Number(judged[1]));
+    const chosen = JSON.parse(body || '{}');
+    if (judged[2] === 'keep') one.scope = { ...one.scope, ...chosen, confirmed: true };
     one.state = { keep: 'kept', dismiss: 'dismissed', reopen: 'new' }[judged[2]];
     return sendJson(res, 200, { learning: one });
   }
@@ -779,7 +781,9 @@ const heartbeat = setInterval(() => {
   addEvent({ job_id: 'jb_e1e1e1e1e1e1', kind: 'session.Notification', actor: 'buildbox-worker', actor_role: 'worker', machine: 'buildbox', summary: 'Still working', detail: {} });
 }, 20000);
 
-const learned = (n, state, seen, appliesTo, belongsIn, repo, text, step, evidence) => ({ n, ref: `LN-${n}`, learning: text, applies_to: appliesTo, belongs_in: belongsIn, repo, state, seen,
+const learned = (n, state, seen, appliesTo, belongsIn, repo, text, step, evidence) => ({ n, ref: `LN-${n}`, learning: text, applies_to: appliesTo, belongs_in: belongsIn, repo, state, seen, proposed: seen,
+  repos: n === 3 ? 2 : 1, suggest_global: n === 2,
+  scope: { scope: { this_project: 'project', other_projects: 'kind', every_project: 'global', lightkeeper: 'flow' }[appliesTo], kind: null, step: n === 2 ? 'cross_check' : null, confirmed: state === 'kept' },
   first_at: T - 86400, last_at: T - n * 1800, decided_by: null, decided_at: null,
   sightings: [{ evidence, subject: step === 'scout' ? 'scouts:sr_0123456789ab' : F1, step, repo, machine: 'buildbox', session_id: 's', at: T - n * 1800 }] });
 const learnings = isNew ? [] : [
