@@ -442,7 +442,7 @@ class GraphRunner:
             try:
                 self.worker.write_round_files(step, self.config["graph_step_template"].format(
                     order="", step="baseline", worktree=record.path,
-                    instructions=self.config["graph_instructions"]["baseline"],
+                    instructions=self.config["baseline_instructions"],
                     evidence=json.dumps(dict(base=self.base, checks=asked), ensure_ascii=False)),
                     None, meta.get("read_roots", []))
             except RoundFailed:
