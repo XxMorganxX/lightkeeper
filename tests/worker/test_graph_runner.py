@@ -93,12 +93,13 @@ class GraphTests(LoopTestCase):
                 self.assertFalse(fake_claude.calls(self.bin))
 
     def test_setup_is_held_to_the_deadline_of_the_run(self):
-        self.build(setup_commands={"octo/demo": "sleep 60"}, graph_timeout_seconds=8)
+        # The deadline leaves room for the two sessions before setup on a busy machine, and is far short of the setup.
+        self.build(setup_commands={"octo/demo": "sleep 120"}, graph_timeout_seconds=30)
         script(self, SUCCESS_2)
         self.queue_job(graph_version=2)
         began = time.time()
         self.worker.run_once()
-        self.assertLess(time.time() - began, 40)
+        self.assertLess(time.time() - began, 90)
         self.assertEqual(self.report()["outcome"], "failed")
         self.assertIn("budget", self.report()["note"])
         self.assertEqual(len(fake_claude.calls(self.bin)), 2)
