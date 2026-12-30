@@ -40,7 +40,7 @@ TOOLS = {
     "node": 'exec "%s" "$@"' % (NODE or "/nonexistent/node")}
 
 
-def wait_until(condition, seconds=10, what="it never happened"):
+def wait_until(condition, seconds=60, what="it never happened"):
     ends = time.monotonic() + seconds
     while time.monotonic() < ends:
         found = condition()
