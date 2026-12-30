@@ -2,7 +2,7 @@ import { byId, el } from './dom.js';
 import { visibleText } from './visible_text.js';
 import { icon } from './icons.js';
 import { quantity } from './dashboard.js';
-import { selectionRange, selectionLabel, declineDecision, checkDecision } from './today_selection.js';
+import { selectionRange, selectionLabel, merges as endsInMerge, holdOneAnother, declineDecision, checkDecision } from './today_selection.js';
 import { createBatchQueue, queueWords } from './batch_queue.js';
 import { handOver } from './batch_failures.js';
 
@@ -40,11 +40,11 @@ export function createTodayBatch({ current, redraw, repaint, refresh, api, repor
     (page === 'source' ? source : queue).before(bar);
   }
 
-  // What may be chosen on the page that is open. No list accepts anything: Today starts, approves and
-  // declines, and Review & merge only merges what you accepted before.
+  // What may be chosen on the page that is open. Today starts, approves and declines. Review & merge
+  // merges what you accepted before, and accepts and merges a result that nothing has to be read on first.
   function allowed(row) {
     if (!row) return false;
-    if (page === 'merges') return !row.skip && row.action === 'merge';
+    if (page === 'merges') return !row.skip && endsInMerge(row.action);
     if (row.revision && row.key.startsWith('task:')) return page === 'today' || page === 'source';
     return page === 'today' && !row.skip && ['task', 'release', 'plan'].includes(row.action);
   }
@@ -139,11 +139,11 @@ export function createTodayBatch({ current, redraw, repaint, refresh, api, repor
     const read = declining ? key => declineDecision(current(key)) : current;
     const rows = [...chosen.values()].map(row => checkDecision(declining ? { ...declineDecision(row), original: row } : row, read(row.key)));
     const ready = rows.filter(row => !row.skip);
-    const merging = ready.filter(row => row.action === 'merge');
+    const merging = ready.filter(row => endsInMerge(row.action));
     const merges = merging.length;
+    const accepts = merging.filter(row => row.action === 'accept').length;
     const finishes = merging.flatMap(row => row.body.refs || []);
-    const plans = new Set();
-    const related = merging.some(({ planId }) => planId && (plans.has(planId) || !plans.add(planId)));
+    const related = holdOneAnother(merging);
     byId('selection-title').textContent = !ready.length ? 'No actions available'
       : declining ? 'Decline ' + quantity(ready.length, 'task') + '?' : 'Confirm selected actions';
     const outside = rows.length - visible().filter(key => chosen.has(key)).length;
@@ -152,9 +152,11 @@ export function createTodayBatch({ current, redraw, repaint, refresh, api, repor
     warning.hidden = !merges && !(declining && ready.length);
     warning.textContent = [
       declining ? 'They go to the Trash, and their source is told. You can restore them until you empty the Trash.' : '',
-      merges ? 'You accepted ' + (merges === 1 ? 'this one' : 'these') + ' before. Merging ' + quantity(merges, 'pull request') + ' cannot be undone.' : '',
+      accepts ? 'This accepts ' + quantity(accepts, 'result') + ' without showing the change here. Open any you have not read.' : '',
+      merges > accepts ? 'You accepted ' + (accepts ? 'the other ' + (merges - accepts) : merges === 1 ? 'this one' : 'these') + ' before.' : '',
+      merges ? 'Merging ' + quantity(merges, accepts ? 'change' : 'pull request') + ' cannot be undone.' : '',
       merges ? (finishes.length ? 'It finishes ' + finishes.join(', ') + '.' : 'No task is marked done by it.') : '',
-      related ? 'After a merge, other changes of the same plan wait for a new combined check.' : '',
+      related ? 'Checked work can only be merged into the branch it was checked on, and a merge moves that branch. So some of these may be left as they are, each with its reason.' : '',
     ].filter(Boolean).join(' ');
     if (batches.running && ready.length) summary.textContent += ' · Starts after the actions already in progress';
     list.replaceChildren(...rows.map(row => line(row, row.skip ? 'skip' : 'waiting', row.skip ? 'Skipped · ' + row.skip : '')));
@@ -162,7 +164,7 @@ export function createTodayBatch({ current, redraw, repaint, refresh, api, repor
     confirm.hidden = !ready.length;
     confirm.className = declining ? 'button danger solid' : 'button primary';
     confirm.textContent = declining ? 'Decline ' + quantity(ready.length, 'task')
-      : merges ? (related ? 'Merge up to ' : 'Merge ') + quantity(merges, 'pull request') + (ready.length > merges ? ' + ' + quantity(ready.length - merges, 'action') : '')
+      : merges ? (accepts ? 'Accept and merge ' : 'Merge ') + (related ? 'up to ' : '') + quantity(merges, accepts ? 'change' : 'pull request') + (ready.length > merges ? ' + ' + quantity(ready.length - merges, 'action') : '')
       : 'Confirm ' + quantity(ready.length, 'action');
     confirm.onclick = () => { if (snapshot === selection && ready.length) submit(rows, read); };
     dialog.showModal();

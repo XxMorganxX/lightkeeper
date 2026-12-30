@@ -123,6 +123,25 @@ export function mergeBody(job) {
   return decisionBody(job, { refs });
 }
 
+/** Why a result cannot be accepted and merged from a list, or null when it can. What a list cannot show is opened. */
+export function acceptNeedsLook(job) {
+  if (job.status !== 'in_review' || job.fix_job) return 'It is not waiting to be accepted.';
+  if (job.openActions) return 'It has a part for you to do. Open it.';
+  if (!job.head_sha) return 'No commit to accept.';
+  if (!(job.can_deliver || []).includes('merge')) return 'It cannot be merged from here. Open it to see its other ways.';
+  const facts = changeFacts(job.change);
+  if (!facts) return 'How much it changes is not known. Open it.';
+  if (facts.truncated) return 'The change was too long to keep whole. Open it.';
+  if (facts.sensitive) return runsItself(facts.sensitive) + '. Open it and read ' + (facts.sensitive === 1 ? 'it' : 'them') + ' first.';
+  if (Object.keys(job.changed_tasks || {}).length) return 'Its task changed since this work was approved. Open it.';
+  if (!job.graph_version) return null;
+  if (!job.packet) return 'What the checks found could not be read. Open it.';
+  return job.packet.accept_blockers[0] || job.packet.merge_blockers[0] || null;
+}
+
+/** What accepting from a list sends: the merge of the commit it showed, and the tasks a merge starts ticked with. */
+export const acceptBody = (job) => ({ how: 'merge', ...mergeBody(job) });
+
 /** `{files: '3 files', lines: '+40 −12', sensitive: 1}` of a job's change, or null when it has none. */
 export function changeFacts(change) {
   if (!change) return null;

@@ -12,7 +12,8 @@ packages; only the desktop shell needs one (Electron).
 - **Needs attention** lists what failed and waits on you, each with what happened, why, and what to
   press.
 - **Review & merge** (`#merges`) has the results to read and the open pull requests. A result opens its
-  job; only a pull request is merged here, in two presses.
+  job. A pull request is merged here in two presses, and several rows can be ticked and merged together, results
+  that wait to be read too (`acceptNeedsLook` in `web/lib/accepting.js` says which have to be opened first).
 - **Activity** has one row per project: coding, research and scout runs, and what runs next. It is a view
   only. Flow and Terminals are its tabs (`under` in `web/pages/index.js`, the row in `web/lib/page_tabs.js`).
 - **Flow** is a table with a list for each state of a run, between the line for a machine and what waits for you. It is a view only.

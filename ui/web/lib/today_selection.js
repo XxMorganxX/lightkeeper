@@ -1,7 +1,8 @@
 // A selection records the action the user saw. A refresh must never move a merge or an approval to a
-// different commit or report. Accepting a result is no batch action: nothing in a list shows its change.
+// different commit or report. A result is accepted from a list only to be merged, and only when nothing about it
+// has to be opened first (acceptNeedsLook).
 import { displayTitle, keyOf, quantity } from './dashboard.js';
-import { changeFacts, mergeBody, mergeNeedsLook } from './accepting.js';
+import { acceptBody, acceptNeedsLook, changeFacts, mergeBody, mergeNeedsLook } from './accepting.js';
 import { waitsFor } from './job_states.js';
 import { needsReason, reasonWords } from './merge_concerns.js';
 import { isIdea } from './ideas.js';
@@ -20,11 +21,28 @@ export function selectionRange(visible, anchor, target) {
 export function selectionLabel(rows) {
   if (!rows.length) return 'View selection';
   const actions = new Set(rows.map(row => row.action));
+  if (actions.has('accept') && [...actions].every(merges)) return 'Accept and merge';
   if (actions.size > 1) return 'Review actions';
   return {
     task: 'Approve and run', plan: 'Approve plans', release: 'Release selected', merge: 'Merge selected',
   }[rows[0].action];
 }
+
+/** Whether an action ends in a merge, of an open pull request or of a result that is accepted by it. */
+export const merges = action => action === 'merge' || action === 'accept';
+
+// Checked work can only be merged while its branch is the very commit it was checked on (SPEC, Results and
+// delivery), so within a batch it matters which branch a merge moves, and whether the change was checked.
+const landsOn = item => ({ planId: item.parent_job || undefined, checked: Boolean(item.graph_version), base: item.repo + ' ' + (item.base_branch || '') });
+
+/** Whether some of these merges can keep others of the same batch from going through. */
+export function holdOneAnother(rows) {
+  const ending = rows.filter(row => merges(row.action));
+  return ending.some((row, at) => ending.some((other, place) => place !== at
+    && ((row.planId && row.planId === other.planId) || (row.checked && row.base === other.base))));
+}
+
+const finishing = refs => (refs?.length ? ' · Finishes ' + refs.join(', ') : '');
 
 export function decision(item, { plan, sha256, title } = {}) {
   const { id, ref, repo, head_sha: head } = item;
@@ -54,15 +72,20 @@ export function decision(item, { plan, sha256, title } = {}) {
     case 'read': {
       const facts = changeFacts(item.change);
       if (facts) row.detail += ' · ' + facts.files + ', ' + facts.lines;
-      return { ...row, skip: 'Open it and read the change.' };
+      if (item.graph_version) row.detail += item.packet && !item.packet.accept_blockers.length ? ' · A second agent found every point met' : '';
+      else row.detail += ' · No second agent checked it';
+      const skip = acceptNeedsLook(item);
+      if (skip) return { ...row, skip };
+      const body = acceptBody(item);
+      return { ...row, head, packet: body.packet_digest, body, ...landsOn(item), action: 'accept',
+        label: 'Accept and merge · ' + head.slice(0, 7), detail: row.detail + finishing(body.refs) };
     }
     case 'merge': {
       const skip = mergeNeedsLook(item);
       if (skip) return { ...row, skip };
       const body = mergeBody(item);
-      // Merging one change of a plan moves what the others were checked against.
-      return { ...row, head, packet: body.packet_digest, body, planId: item.parent_job || undefined, action: 'merge', label: 'Merge · ' + head.slice(0, 7),
-        detail: row.detail + (body.refs?.length ? ' · Finishes ' + body.refs.join(', ') : '') };
+      return { ...row, head, packet: body.packet_digest, body, ...landsOn(item), action: 'merge', label: 'Merge · ' + head.slice(0, 7),
+        detail: row.detail + finishing(body.refs) };
     }
     default:
       return { ...row, skip: 'Already in progress or queued.' };
@@ -104,6 +127,9 @@ export async function applyDecision(row, api) {
       const result = await api.approvePlan(id, row.sha256);
       return 'Approved. Queued ' + quantity(result.jobs.length, 'run') + '.';
     }
+    case 'accept':
+      await api.act(id, 'accept', row.body);
+      return 'Accepted. It is merged once its machine has sent it to GitHub.';
     case 'merge':
       await api.act(id, 'merge', row.body);
       return 'Merged.';
@@ -118,6 +144,8 @@ export async function runBatch(rows, { current, api, reportFailure, progress }) 
   let done = 0;
   let failed = 0;
   const changedPlans = new Set();
+  const moved = new Set(); // branches something was merged into, or is on its way into
+  const awaited = new Set(); // branches a checked change is on its way into: nothing may get there before it
   for (const row of rows) {
     if (row.skip) continue;
     const checked = checkDecision(row, current(row.key));
@@ -129,11 +157,23 @@ export async function runBatch(rows, { current, api, reportFailure, progress }) 
       progress(row, 'skip', 'Another change of the same plan was merged. It waits for a new combined check.');
       continue;
     }
+    if (row.checked && moved.has(row.base)) {
+      progress(row, 'skip', 'Another change goes into the same branch, and this one was checked without it. Send it back to be checked again.');
+      continue;
+    }
+    if (merges(row.action) && awaited.has(row.base)) {
+      progress(row, 'skip', 'A checked change is on its way into the same branch. Merge this one after it.');
+      continue;
+    }
     progress(row, 'pending', 'Working…');
     let message;
     try {
       message = await applyDecision(row, api);
-      if (row.action === 'merge' && row.planId) changedPlans.add(row.planId);
+      if (merges(row.action)) {
+        if (row.planId) changedPlans.add(row.planId);
+        moved.add(row.base);
+        if (row.checked && row.action === 'accept') awaited.add(row.base);
+      }
     } catch (error) {
       // Nothing failed: a merge that only wants a reason is not reported as a failure or handed on.
       if (needsReason(error)) {

@@ -1,5 +1,5 @@
 // Presses on a job from Today: release, and the merge of an open pull request. A result is accepted on the job's
-// own page, where its change is read.
+// own page, where its change is read, or with others in a batch (lib/today_batch.js).
 import { loadBoard } from '../core/board.js';
 import { reportFailure } from '../core/connection.js';
 import { renderAll } from '../core/draw.js';

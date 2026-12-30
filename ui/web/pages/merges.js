@@ -1,5 +1,5 @@
-// Review & merge: results that wait to be read, and accepted pull requests that wait to be merged. Nothing
-// here accepts: a result is read and accepted on its job's own page. The list is drawn by pages/today.js.
+// Review & merge: results that wait to be read, and accepted pull requests that wait to be merged. A result
+// is read on its job's own page. Several can be accepted and merged from here at once (lib/today_batch.js). The list is drawn by pages/today.js.
 import { useBoard } from './today.js';
 
 export default {

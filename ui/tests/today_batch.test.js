@@ -9,6 +9,7 @@ const head = 'a'.repeat(40);
 const release = decision({ id: 'jb_a', title: 'Release me', status: 'held' });
 const merge = decision({ id: 'jb_b', title: 'Merge me', status: 'pr_open', head_sha: head });
 const read = decision({ id: 'jb_c', title: 'Read me', status: 'in_review', head_sha: head });
+const accept = decision({ id: 'jb_d', title: 'Accept me', status: 'in_review', head_sha: head, can_deliver: ['merge'], change: { files: 1, added: 2, removed: 0, sensitive: 0 } });
 const task = (ref, purpose) => decision(pageTask({ ref, title: ref, purpose }));
 const tick = () => new Promise((resolve) => setImmediate(resolve));
 
@@ -39,7 +40,7 @@ function harness(t, items, act = async () => ({})) {
   return { batch, get, click, show, all, confirm: () => get('selection-confirm').onclick(), count: () => get('selection-count').textContent };
 }
 
-test('each page offers only its own actions: Today starts, Review & merge only merges', (t) => {
+test('each page offers only its own actions: Today starts, Review & merge only what ends in a merge', (t) => {
   const { batch, get, show, all, count } = harness(t, [release, merge, read]);
   show('today');
   all();
@@ -52,6 +53,21 @@ test('each page offers only its own actions: Today starts, Review & merge only m
   assert.equal(get('selection-approve').textContent, 'Merge selected');
   batch.pick(read.key, {}, true);
   assert.equal(count(), '1 selected');
+});
+
+test('several results are accepted and merged with one confirmation, which says they were not shown', async (t) => {
+  const writes = [];
+  const { get, click, show, all, count, confirm } = harness(t, [release, merge, read, accept], async (id, action) => { writes.push([id, action]); return {}; });
+  show('merges');
+  all();
+  assert.equal(count(), '2 selected');
+  assert.equal(get('selection-approve').textContent, 'Accept and merge');
+  click('approve');
+  assert.equal(get('selection-confirm').textContent, 'Accept and merge 2 changes');
+  assert.match(get('selection-warning').textContent, /accepts 1 result without showing the change here.*You accepted the other 1 before\..*cannot be undone/);
+  confirm();
+  await tick();
+  assert.deepEqual(writes, [['jb_b', 'merge'], ['jb_d', 'accept']]);
 });
 
 test('a preview left open does nothing after the page changed', (t) => {

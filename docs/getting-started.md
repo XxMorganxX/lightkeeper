@@ -139,7 +139,7 @@ has gone through it by hand yet, so tell us where these words and the page disag
    its card.
 3. When it is done, it is under **Review & merge**. Open it and read the change. You see what the agent says it
    did, what the second agent found on each point, and the change itself. Files that can run by
-   themselves come first.
+   themselves come first. Under **Review & merge** you can also tick several results and accept and merge them at once.
 4. Decide:
 
 | Button | What it does |

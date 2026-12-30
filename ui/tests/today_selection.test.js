@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { selectionRange, selectionLabel, decision, declineDecision, checkDecision, applyDecision, runBatch } from '../web/lib/today_selection.js';
+import { selectionRange, selectionLabel, decision, declineDecision, checkDecision, applyDecision, holdOneAnother, runBatch } from '../web/lib/today_selection.js';
 import { pageTask } from './service_tasks.js';
 
 const task = pageTask({ ref: 'ITEM-1', title: 'Fix test' });
@@ -40,11 +40,57 @@ test('unavailable work, missing heads and unread or declined plans cannot be sub
   assert.ok(decision(plan, { ...context, plan: { blockCount: 1, declined: true } }).skip);
 });
 
-test('a result is never accepted from a list: its change is not on it', () => {
-  const row = decision({ ...result, change: { files: 2, added: 5, removed: 1, sensitive: 0 } }, context);
-  assert.equal(row.skip, 'Open it and read the change.');
-  assert.match(row.detail, /2 files, \+5 −1/);
-  assert.equal(row.action, undefined);
+const readable = { ...result, repo: 'octo/demo', base_branch: 'main', can_deliver: ['branch', 'merge'], change: { files: 2, added: 5, removed: 1, sensitive: 0 } };
+const packet = { job_id: job.id, head_sha: result.head_sha, attempt: 1, round: 0, packet_digest: 'd1', accept_blockers: [], merge_blockers: [], eligible_refs_after_merge: ['tracker:ITEM-1'] };
+const checked = { ...readable, attempt: 1, round: 0, graph_version: 1, packet };
+
+test('a result is accepted from a list as a merge of the commit and the packet it showed', async () => {
+  const calls = [];
+  const api = { act: async (...args) => { calls.push(args); } };
+  const row = decision({ ...readable, task_ref: 'tracker:ITEM-1' });
+  assert.equal(row.skip, undefined);
+  assert.match(row.detail, /2 files, \+5 −1 · No second agent checked it · Finishes tracker:ITEM-1/);
+  assert.match(await applyDecision(row, api), /^Accepted/);
+  await applyDecision(decision(checked), api);
+  assert.deepEqual(calls, [
+    [job.id, 'accept', { how: 'merge', head_sha: result.head_sha, refs: ['tracker:ITEM-1'] }],
+    [job.id, 'accept', { how: 'merge', head_sha: result.head_sha, refs: ['tracker:ITEM-1'], packet_digest: 'd1' }],
+  ]);
+  assert.ok(checkDecision(row, decision({ ...readable, head_sha: 'newer' })).skip);
+  assert.equal(selectionLabel([row]), 'Accept and merge');
+  assert.equal(selectionLabel([row, decision(pr)]), 'Accept and merge');
+});
+
+test('a result with something a list cannot show has to be opened', () => {
+  const change = readable.change;
+  for (const [item, why] of [
+    [{ ...readable, change: { ...change, sensitive: 1 } }, /can run by itself/],
+    [{ ...readable, change: { ...change, truncated: true } }, /too long/],
+    [{ ...readable, change: null }, /not known/],
+    [{ ...readable, can_deliver: ['branch'] }, /cannot be merged/],
+    [{ ...readable, changed_tasks: { 'tracker:ITEM-1': 'v2' } }, /task changed/],
+    [{ ...readable, openActions: 1 }, /part for you/],
+    [{ ...checked, packet: null }, /could not be read/],
+    [{ ...checked, packet: { ...packet, merge_blockers: ['Set the key first.'] } }, /Set the key/],
+  ]) {
+    const row = decision(item);
+    assert.match(row.skip, why);
+    assert.equal(row.action, undefined);
+  }
+});
+
+test('checked work never follows another merge into its branch, and nothing overtakes it there', async () => {
+  const run = async (items) => {
+    const rows = items.map((item, at) => decision({ ...item, id: 'jb_' + at, ...(item.packet ? { packet: { ...packet, job_id: 'jb_' + at } } : {}) }));
+    const sent = [];
+    await runBatch(rows, { current: (key) => rows.find((row) => row.key === key), api: { act: async (id) => sent.push(id) }, reportFailure() {}, progress() {} });
+    return [sent, holdOneAnother(rows)];
+  };
+  assert.deepEqual(await run([readable, readable]), [['jb_0', 'jb_1'], false]);
+  assert.deepEqual(await run([checked, checked]), [['jb_0'], true]);
+  assert.deepEqual(await run([readable, checked]), [['jb_0'], true]);
+  assert.deepEqual(await run([checked, readable]), [['jb_0'], true]);
+  assert.deepEqual(await run([checked, { ...checked, repo: 'octo/other' }]), [['jb_0', 'jb_1'], false]);
 });
 
 test('changed or missing items never inherit a selection, even when the key is reused', () => {

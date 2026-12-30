@@ -1567,7 +1567,8 @@ A plain web page, served from this machine by `ui/server.js`. `lightkeeper up` p
 | **Trash** | What you said no to |
 | **A job** | Its order, its result with the diff, what checked it, and everything that happened |
 
-**Reading and accepting.** A result is accepted on its own page, never from a list. The page says what is
+**Reading and accepting.** A result is read on its own page, and accepted there or, to be merged,
+together with others from Review & merge (*Several at once*). The page says what is
 published: before you accept, nothing. It shows the diff, with the files that can run by themselves
 first, and says what the diff leaves out. There is one button for each way, and a reason for each that is
 missing. A second step names the commit, the branch and the machine, and lets you tick the tasks it
@@ -1584,9 +1585,13 @@ are under *More lists*. A task that was checked against the code, or sent before
 so before you press. One that was found to be done already can be closed, in two presses.
 
 **Several at once.** A page allows only its own presses on several rows: Today starts, releases and
-declines, Review & merge only merges. Nothing on any list accepts a result. *Select all* leaves ideas out.
-A confirmation names every row and each task a merge would finish. One merge of a plan goes through at a
-time, and one that has a concern is left for you to open.
+declines, Review & merge merges open pull requests and accepts results to be merged. *Select all* leaves ideas
+out. A confirmation names every row, its commit, how much it changes and each task a merge would finish, and says
+that it accepts results without showing their changes. A result is accepted this way only when a list can say all
+there is to know before a yes. One with files that can run by themselves, a change that was cut, a task that
+changed since, or something the checks hold against it has to be opened, and one that has a concern is left for you
+to open. One merge of a plan goes through at a time. Checked work is merged only into the commit it was checked on, so
+of several changes for one branch it is left as it is when another goes first, and nothing follows it in the same batch.
 
 **A new job** is created and run, or saved on hold. The first releases it with that one press, and the
 page says so if the answer to the release is lost.
