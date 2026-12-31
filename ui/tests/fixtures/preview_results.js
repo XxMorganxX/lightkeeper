@@ -136,7 +136,8 @@ export function pressOnResult(job, action, body, { transition, fail, after }) {
       return true;
     }
     case 'withdraw':
-      if (!wrong(['delivering'])) transition(job.pr_url && job.delivered_sha === job.head_sha ? 'pr_open' : 'in_review', 'job.delivery_withdrawn', 'Taken back', { can_deliver: ['branch', 'pull_request', 'merge'] });
+      if (job.merges_when_green) transition('pr_open', 'job.merge_called_off', 'Called off the merge', { merges_when_green: null });
+      else if (!wrong(['delivering'])) transition(job.pr_url && job.delivered_sha === job.head_sha ? 'pr_open' : 'in_review', 'job.delivery_withdrawn', 'Taken back', { can_deliver: ['branch', 'pull_request', 'merge'] });
       return true;
     case 'merge':
       if (wrong(['pr_open']) || stale()) return true;

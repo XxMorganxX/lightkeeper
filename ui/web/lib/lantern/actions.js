@@ -8,6 +8,7 @@ import { el } from '../dom.js';
 import { mayMerge, mergeAnyway, needsReason } from '../merge_concerns.js';
 import { nowSeconds, pullRequestNumber } from '../format.js';
 import { actionsFor, hasEarlierResult, isStalled, safePullRequestUrl } from '../job_states.js';
+import { mergesByItself } from '../merge_stops.js';
 import { placeChildren } from '../reconcile.js';
 import { confirmStep } from './steps.js';
 
@@ -15,6 +16,7 @@ const LABELS = {
   release: 'Release',
   merge: 'Merge',
   withdraw: 'Take it back',
+  call_off: 'Do not merge it by itself',
   send_back: 'Send back',
   reject: 'Reject',
   requeue: 'Start over',
@@ -29,6 +31,7 @@ const DONE = {
   reject: 'Rejected. Nothing was taken from it.',
   requeue: 'Started over as a new attempt.',
   cancel: 'Cancelled.',
+  call_off: 'It stays open, and merges only when you press Merge.',
 };
 
 const NEEDS_STEP = new Set(['accept_branch', 'accept_pull_request', 'accept_merge', 'merge', 'send_back', 'reject', 'cancel']);
@@ -152,8 +155,8 @@ export function createActions(room) {
       const first = names.find((action) => ['release', 'merge'].includes(action) || action.startsWith('accept_'));
       const talk = room.discussButton?.(job) || null;
       if (names.length) {
-        nodes.push(keptNode('main', `buttons:${names.map((action) => label(action, job)).join(',')}:${talk?.textContent || ''}`, () => {
-          const buttons = names.map((action) => actionButton(action, action === first));
+        nodes.push(keptNode('main', `buttons:${mergesByItself(job)}:${names.map((action) => label(action, job)).join(',')}:${talk?.textContent || ''}`, () => {
+          const buttons = names.map((action) => actionButton(action, action === first && !mergesByItself(job)));
           // Beside the press that starts the work, and before all of them when none does.
           if (talk) buttons.splice(buttons.findIndex((_, at) => names[at] === first) + 1, 0, talk);
           return el('div', { class: 'action-buttons' }, buttons);
@@ -297,7 +300,7 @@ export function createActions(room) {
     render();
     try {
       const stopsRound = action === 'cancel' && hasEarlierResult(current.job);
-      const job = await room.act(current.jobId, action.startsWith('accept_') ? 'accept' : action, bodyOf(pending));
+      const job = await room.act(current.jobId, action.startsWith('accept_') ? 'accept' : action === 'call_off' ? 'withdraw' : action, bodyOf(pending));
       if (room.view !== current) return;
       if (job) {
         job.packet = current.job.packet;

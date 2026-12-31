@@ -697,6 +697,9 @@ const attentionItems = [
     why: 'Sign-in ended on this machine.', next: 'It starts again by itself once this is put right.', action: 'open', actions: ['open'] },
 ];
 
+// One you accepted to be merged while GitHub's checks still run.
+jobs.push(job('jb_57575757575c', { title: 'Round prices the same way everywhere', repo: 'acme/web', status: 'pr_open', machine: 'buildbox', branch: 'lightkeeper/jb_57575757575c-1',
+  pr_url: 'https://github.com/acme/web/pull/433', head_sha: sha('433'), updated_at: T - 300, merges_when_green: { since: T - 280 }, merge_look: { looked_at: T - 60, stops: [] } }));
 // Two pull requests with something in the way of their merge, as the service's last look at GitHub found it.
 for (const [id, number, title, stops, item] of [
   ['jb_57575757575a', 431, 'Cache the price list between requests', [['conflicts', 'It conflicts with main.']],

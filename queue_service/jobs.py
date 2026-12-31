@@ -21,7 +21,7 @@ import threading
 import time
 from typing import Any, Callable, Dict, Iterable, List, Optional, Set
 
-from queue_service import attention, background, decisions, deliveries, fixes, links, merge_concerns, merge_repair, merge_watch, modules, premise as premises, preflight, trash, execution_graph as graph, final_reports, results, review_gate, plan_outcomes, task_dispositions, live_output, model_calls, notifications, research, run_outcomes, trace, transcripts, validation
+from queue_service import attention, background, decisions, deliveries, fixes, links, merge_concerns, merge_repair, merge_watch, merge_when_green, modules, premise as premises, preflight, trash, execution_graph as graph, final_reports, results, review_gate, plan_outcomes, task_dispositions, live_output, model_calls, notifications, research, run_outcomes, trace, transcripts, validation
 from queue_service.decision_archive import DecisionArchive
 from queue_service.errors import ServiceError, missing_field, render_template
 from queue_service.owner_settings import OwnerSettings
@@ -162,6 +162,7 @@ class JobService:
         self._noticing = threading.Lock()
         self.repairing = threading.Lock()  # one automatic repair at a time (merge_repair.py)
         self.merges_under_way: Set[str] = set()  # jobs a thread of this process is merging now
+        self.waits_under_way: Set[str] = set()  # jobs whose waiting merge a thread is judging now (merge_when_green.py)
         self._asked_about: Dict[str, int] = {}  # job -> which look at GitHub last asked whether its pull request was merged
         self._looks = itertools.count(1)
         self.pull_request_news = threading.Event()  # a pull request may look different now: the next look is soon
@@ -376,14 +377,14 @@ class JobService:
             row = self._load(connection, job_id)
             return self._with_changed_tasks(connection, row, self._job_dict(row, now))
 
-    @staticmethod
-    def _with_changed_tasks(connection: sqlite3.Connection, row: sqlite3.Row, job: Dict[str, Any]) -> Dict[str, Any]:
+    def _with_changed_tasks(self, connection: sqlite3.Connection, row: sqlite3.Row, job: Dict[str, Any]) -> Dict[str, Any]:
         """Which tasks of a waiting result, or of work that can be started over on its old text, say something else
         now, and what: {ref: revision}. A checked run says it of its result in the review packet."""
         if job["kind"] == KIND_CODE and (row["status"] in REQUEUEABLE_STATUSES or not row["graph_version"] and row["status"] in RESTING):
             job["changed_tasks"] = graph.changed(connection, row)
         if row["status"] == PR_OPEN and row["pr_url"]:
             job["merge_look"] = merge_watch.kept(connection, row)
+            job["merges_when_green"] = merge_when_green.waiting(self.config, connection, row)
         return job
 
     def require_seen_by(self, job_id: Any, machine: str) -> None:
@@ -2364,8 +2365,9 @@ class JobService:
         waiting = [check for check in facts.get("checks") or [] if check["state"] in CHECKS_RUNNING]
         if not waiting or len(waiting) < len(facts["checks"]) or facts.get("reviews") or facts.get("conflicts"):
             return problem
-        return MergeProblem(render_template(self.config["merge_problems"]["checks_running"], {"count": len(waiting)}),
-                            "checks_running", state=OPEN)
+        words = "checks_running_waits" if self.config["merge_when_green"]["automatic"] else "checks_running"
+        return MergeProblem(render_template(self.config["merge_problems"][words], {"count": len(waiting)}),
+                            merge_when_green.CHECKS_RUNNING, state=OPEN)
 
     @staticmethod
     def _told_before(connection: sqlite3.Connection, kind: str, detail: Dict[str, Any]) -> bool:
@@ -2511,6 +2513,7 @@ class JobService:
                         if not self._move_unseen_head(job, state):
                             if merge_watch.keep(self, job, look, ask):
                                 self.pull_request_news.set()
+                            merge_when_green.after_look(self, job["id"])
                             merge_repair.after_look(self, job["id"])
                         continue
                     problem = self._pull_request_problem(dataclasses.replace(state, state=OPEN), job)
@@ -2613,7 +2616,11 @@ class JobService:
                     changes["note"] = str(problem)  # it rests here because of this, and nothing else says so on the job
                 job = self._update(connection, job_id, now, **changes)
                 detail.update(seen, reason=problem)
-                self._record(connection, caller, "job.merge_failed", job, now, detail=detail)
+                waits = seen.get("problem") == merge_when_green.CHECKS_RUNNING and self.config["merge_when_green"]["automatic"]
+                if waits:
+                    detail["waits"] = True  # the looks at GitHub carry it on from here
+                self._record(connection, caller, "job.merge_failed", job, now, detail=detail,
+                             summary_key="job.merge_failed.waits" if waits else None)
                 if foreign and not job["graph_version"]:
                     # It has commits the owner has not seen. They are on GitHub, to be read there; none is merged.
                     job = self._move_head(connection, job, now, seen["actual"])

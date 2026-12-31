@@ -6,6 +6,7 @@ import { el, svg } from './dom.js';
 import { icon } from './icons.js';
 import { machineState } from './job_words.js';
 import { placeFor, isStalled } from './job_states.js';
+import { mergesByItself } from './merge_stops.js';
 import { codexWords, loginWords, machineFacts, repoFacts, sharedRepos } from './machine_facts.js';
 import { steps } from './setup_words.js';
 import { tags } from './tags.js';
@@ -65,7 +66,7 @@ function card(worker, jobs, about) {
   const { here } = about;
   const doing = machineState(worker, jobs);
   const logins = worker.about && Array.isArray(worker.about.logins) ? worker.about.logins : null;
-  const atWork = jobs.filter((one) => one.machine === worker.machine && placeFor(one) === 'work');
+  const atWork = jobs.filter((one) => one.machine === worker.machine && placeFor(one) === 'work' && !mergesByItself(one));
   const isHere = worker.machine === here.machine;
   const repos = repoFacts(worker);
   return el('li', { class: 'machine-card', dataset: { key: `card:${worker.machine}` } },

@@ -2,7 +2,7 @@
 //
 // The service is the judge. This decides which ways to offer, says why the others are not there, and
 // makes sure that a press names the exact commit, and for checked work the exact packet, that was read.
-import { inTheWay } from './merge_stops.js';
+import { inTheWay, mergesByItself } from './merge_stops.js';
 import { shellWord } from './commands.js';
 import { pullRequestNumber, shortSha } from './format.js';
 
@@ -120,6 +120,7 @@ export function decisionBody(job, { how = 'merge', headSha = job.head_sha, packe
 /** Why an open pull request cannot be merged from a list, or null when it can. */
 export function mergeNeedsLook(job) {
   if (job.status !== 'pr_open' || job.fix_job) return 'It has no open pull request.';
+  if (mergesByItself(job)) return 'It merges by itself once GitHub’s checks pass.';
   if (!job.head_sha) return 'No commit to merge.';
   const stops = inTheWay(job);
   if (stops.length) return stops.map((one) => one.text).join(' ');
@@ -198,6 +199,7 @@ export function standingWords(job, { online = null, now = 0, left = null } = {})
       return `Accepted. ${machine} takes it in a moment.`;
     case 'pr_open':
       if (job.fix_job) return FIXING;
+      if (mergesByItself(job)) return `${number ? `Pull request ${number}` : 'The pull request'} is open. It merges by itself once GitHub’s checks pass.`;
       return `${number ? `Pull request ${number}` : 'The pull request'} is open and not merged.`;
     case 'merging':
       return 'GitHub is merging it.';
@@ -225,7 +227,7 @@ export function branchCommands({ branch, base, folder }) {
 
 // What can have happened to a result since it was made. Only the newest of them still counts.
 const TOLD = new Set(['run.ready', 'run.failed', 'job.accepted', 'job.approved', 'job.round_stopped', 'job.delivery_failed', 'job.delivery_withdrawn',
-  'job.delivered', 'job.merge_failed', 'job.head_moved', 'job.fix_ended', 'job.sent_back']);
+  'job.delivered', 'job.merge_failed', 'job.merge_called_off', 'job.head_moved', 'job.fix_ended', 'job.sent_back']);
 
 /** `{text, tone}`: what went wrong last with a result that waits for you, or null when nothing did. */
 export function lastTrouble(job, events) {
@@ -238,6 +240,7 @@ export function lastTrouble(job, events) {
     case 'job.delivery_failed':
       return { tone: 'bad', text: `${machine} could not deliver it${because(detail.reason)}` };
     case 'job.merge_failed':
+      if (mergesByItself(job)) return null; // where it is says so already
       return detail.problem === 'checks_running' ? { tone: 'wait', text: 'GitHub is still running its checks. Merge it once they pass.' }
         : { tone: 'bad', text: `The merge did not happen${because(detail.reason)}` };
     case 'run.failed':

@@ -597,9 +597,10 @@ is refused (`merge_needs_reason`). The reason and what was wrong are in the trac
 
 - **Merge** on an open pull request asks about the checks and the run.
 - **Accept and merge** asks about the run only, because there is no pull request yet. When it is open, the
-  service reads the checks before it merges by itself. When one is not green, or they cannot be read, it does
-  not merge: the job stays in `pr_open` with the reason as its note. Press Merge, with a reason, or wait for the
-  checks. What you ticked still counts for that press. A check that only needs your reason is never given to a
+  service reads the checks before it merges by itself. When they only have to finish, the merge
+  [waits for them](#a-merge-waits-for-its-checks). When one failed, or they cannot be read, it does
+  not merge: the job stays in `pr_open` with the reason as its note. Press Merge, with a reason. What you ticked
+  still counts for that press. A check that only needs your reason is never given to a
   session. A required check that failed is another matter: GitHub would refuse it even with a reason, so it is
   [put right by itself](#a-merge-that-fails-is-put-right).
 - GitHub lists the checks of a new commit a little after it gets it, so the service waits
@@ -609,7 +610,7 @@ is refused (`merge_needs_reason`). The reason and what was wrong are in the trac
 **Merging.** A merge names the exact commit. The service checks that the pull request is on the job's own
 branch, of the same repository or of the fork you set, at that commit, into the expected base. It merges
 by `service.merge_method` (squash as shipped). It deletes the branch afterwards, except that of a checked
-run. When only GitHub's checks are still running, the job simply waits in `pr_open`. When the pull
+run. When only GitHub's checks are still running, the job [waits for them](#a-merge-waits-for-its-checks) in `pr_open`. When the pull
 request goes into another branch than expected, you can accept that branch by naming it, unless a session is
 already moving it. When GitHub still shows an earlier result of the same job, it is behind: nothing is merged, the job
 keeps the commit you accepted, and you press Merge again in a moment. A checked run is
@@ -651,7 +652,7 @@ list. **Merge** looks again first and refuses a stop that GitHub itself would re
 recorded `job.merge_failed`. A look that cannot be made does not stop a merge: GitHub still judges it. When
 GitHub has not answered for half an hour, that is one item under *Needs attention*.
 
-Nothing is merged or pushed without a press, and a stop alone starts nothing: only one that is in the way of a
+Nothing is merged or pushed without a press for that very commit, and a stop alone starts nothing: only one that is in the way of a
 merge you asked for is acted on [by itself](#a-merge-that-fails-is-put-right). Without that, you can give a session
 a conflict, a branch behind, requested changes, a failed required check or another base, with no failed merge
 first. Checked work whose result can no longer be merged (a conflict, a branch behind or a moved base, commits
@@ -689,6 +690,26 @@ and a result can only become a branch.
 **A fork.** `projects.NAME.fork` sends the branch to a fork and opens the pull request from there. Use it
 where you may not write to the project, or where its CI holds secrets: GitHub gives a pull request from a
 fork none.
+
+### A merge waits for its checks
+
+Your **Accept and merge**, or a **Merge** that GitHub refused only because its checks still ran, is carried out once
+every check of the pull request is green (`merge_when_green.automatic`, the setting
+`service.merge_when_checks_pass`, on as shipped). Meanwhile the job is in `pr_open` with `merges_when_green: {since}`,
+is not among what waits for you, and has a press that calls the merge off (`withdraw`, `job.merge_called_off`).
+
+- The wait is a `job.merge_failed` with `waits` in the trace, so it goes on after a restart. Each look at the pull
+  request, every five minutes, judges it. Without a signed-in `gh` on the host nothing is looked at, and it waits.
+- It merges exactly the commit you accepted, with every condition a press has. New commits, a pull request that was
+  closed, a base that moved under checked work, or a conflict is a merge that failed, and may be
+  [put right](#a-merge-that-fails-is-put-right).
+- Green is read twice, `merge_concerns.settle_seconds` apart, because a check that starts when another ends is listed
+  a little after it. `job.checks_passed` is written before the merge.
+- A check that failed, or a reviewer who asks for changes, ends the wait: the job then needs your reason, as if it had
+  been so at first. Checks that cannot be read are asked for again.
+- After `merge_when_green.wait_seconds_max` (a day as shipped) it gives up, and the job is under *Needs attention*.
+- Sending the work back, calling the merge off, or pressing **Merge** ends the wait. A merge that was held up while the
+  setting was off does not start when it is turned on.
 
 ### A merge that fails is put right
 
@@ -733,6 +754,7 @@ send those back instead.
 | CI files are refused, not only marked. | GitHub runs them as soon as they arrive, with the repository's secrets. |
 | A check that is not green asks for a reason and does not forbid. | Some checks are broken for everyone. It is your call, and the trace says you made it. |
 | Accept and merge never merges over a check nobody saw. | Your yes was to the work, not to checks that did not exist when you gave it. |
+| It waits for checks that run, and stops at one that failed. | You asked for the work to land, and green checks add nothing to decide. A red one does. |
 | Never forced. | Work of yours on that branch must not be lost. |
 | A failed merge you asked for is put right by itself, and the result waits for you again. | Your press approved the work and asked for it to land. It did not approve the new code a repair writes. |
 | The service decides what is handed over, not the page. | One rule, with its limit and its setting, also for a merge that fails when nobody has the page open. |
@@ -851,7 +873,7 @@ rows the worker must hold the job or run. What each role is for is in [API keys]
 | `GET /v1/jobs/{id}/result` | approver, reader | `?head_sha=` → `{result, branch, current, ways: [{how, ok, reason}], default_how}` |
 | `GET /v1/jobs/{id}/review_packet` | approver, reader | What a checked run is decided on: the evidence, `accept_blockers`, `merge_blockers`, `changed_tasks`, `lifted_by_reading`, `packet_digest` |
 | `POST /v1/jobs/{id}/accept` | approver | `{head_sha, how, refs?, packet_digest?, changed_tasks_seen?, merge_anyway?}` → `{job}`, delivering. `how`: `branch`, `pull_request`, `merge`. `409`: `stale_head_sha`, `cannot_deliver`, `being_fixed`, `review_blocked`, `stale_review_packet`, `changed_tasks_not_seen`, `merge_needs_reason`, `merge_not_checked` |
-| `POST /v1/jobs/{id}/withdraw` | approver | `{}` → `{job}`. `409 delivery_under_way` once a machine has begun |
+| `POST /v1/jobs/{id}/withdraw` | approver | `{}` → `{job}`. `409 delivery_under_way` once a machine has begun. Of a job with `merges_when_green` it calls off that merge and leaves the pull request open |
 | `GET /v1/jobs/{id}/merge_concerns` | approver, reader | `{head_sha, concerns: [{key, kind, name, state, text}], stops: [{kind, text}]}`. `kind`: `check`, `run`, `checks_unread`, `review` (someone of the repository asked for changes where no review is required), `commits`. In `in_review` only what the run said, and no stops. In `pr_open` it also reads the stops afresh. A job in `pr_open` carries `merge_look: {looked_at, stops}`, or null when its commit has not been looked at |
 | `POST /v1/jobs/{id}/merge` | approver | `{head_sha, refs?, packet_digest?, base_branch?, changed_tasks_seen?, merge_anyway?}` → `{job}`, `409 merge_needs_reason` or `merge_not_checked`, or `502 merge_failed` with the job back in `pr_open` |
 | `POST /v1/jobs/{id}/actions` | approver | For a checked run: `{id, key?, state, reason, packet_digest}`, state `acknowledged`, `resolved` or `superseded` → `{job}` |

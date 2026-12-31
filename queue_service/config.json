@@ -199,6 +199,7 @@
       "head_moved": {"tone": "wait", "what": "Its pull request has new commits. Read them before you merge."},
       "merge_failed.retry": {"tone": "bad", "what": "The merge failed after {tries} tries."},
       "merge_waits": {"tone": "wait", "what": "GitHub is still checking it. Press Merge once the checks are done."},
+      "merge_waits.by_itself": {"tone": "wait", "what": "GitHub is still checking it. It merges by itself once the checks pass."},
       "branch_made": {"tone": "good", "what": "Its branch is in your repo."},
       "delivery_failed": {"tone": "bad", "what": "You accepted it, but it could not be delivered."},
       "fix_started": {"tone": "work", "what": "A session took over its failed merge."},
@@ -264,6 +265,11 @@
       "disproved": "the problem is not there",
       "blocked": "a run cannot finish it"
     }
+  },
+  "merge_when_green": {
+    "automatic": true,
+    "wait_seconds_max": 86400,
+    "gave_up": "GitHub's checks did not finish in time, so it was not merged. {what}"
   },
   "fixes": {
     "automatic": true,
@@ -771,6 +777,9 @@
     "job.merged.on_github": "{pr_url} was merged on GitHub itself, at {short_sha}",
     "job.head_moved": "{job_id} was not merged: its branch on GitHub has new commits, now at {short_sha}",
     "job.merge_failed": "Merge of {pr_url} failed: {reason}",
+    "job.merge_failed.waits": "The merge of {pr_url} waits for GitHub's checks: {reason}",
+    "job.merge_called_off": "{actor} called off the merge of {pr_url} that waited for GitHub's checks",
+    "job.checks_passed": "GitHub's checks of {pr_url} passed at {short_sha}. Lightkeeper merges it, as it was asked to",
     "job.rejected": "{actor} rejected {job_id}: {note}",
     "job.pr_closed": "Closed {pr_url}{branch_result}",
     "job.pr_closed.found": "{pr_url} was not open any more: GitHub says {found}",
@@ -935,6 +944,7 @@
     "not_caught_up": "GitHub still shows the earlier commit {actual} and not {expected}. Nothing was merged. Press Merge again in a moment.",
     "new_commits": "The branch has commits you have not accepted ({actual}, was {expected}). Nothing was merged. Look at them on GitHub before you merge.",
     "checks_running": "GitHub is still running {count} checks. Merge it once they are done.",
+    "checks_running_waits": "GitHub is still running {count} checks. It merges by itself once they pass.",
     "restarted": "service restarted during the merge; {detail}",
     "cut_off": "the merge was broken off before its result was written; {detail}"
   },

@@ -11,7 +11,7 @@ import json
 import sqlite3
 from typing import Any, Dict, List, Optional, Tuple
 
-from queue_service import (execution_graph as graph, fixes, merge_concerns, merge_repair, merge_watch, modules, results,
+from queue_service import (execution_graph as graph, fixes, merge_concerns, merge_repair, merge_watch, merge_when_green, modules, results,
                            review_gate, validation)
 from queue_service.errors import ServiceError, missing_field, render_template
 from queue_service.states import (BRANCH, DELIVERED, DELIVERING, IN_REVIEW, LANDED, MERGE, MERGED, MERGING, PR_OPEN,
@@ -234,11 +234,17 @@ def accept(service: Any, caller: Any, job_id: Any, body: Any) -> Dict[str, Any]:
 
 
 def withdraw(service: Any, caller: Any, job_id: Any, body: Any) -> Dict[str, Any]:
-    """Taken back while no machine has begun with it. After that nobody can say what has already left."""
+    """Taken back while no machine has begun with it. After that nobody can say what has already left. A merge that
+    waits for GitHub's checks is called off the same way."""
     service._require_object(body if body is not None else {})
     now = service.clock()
     with service.store.transaction() as connection:
         job = service._load(connection, job_id)
+        if merge_when_green.waiting(service.config, connection, job) is not None:
+            # It is on GitHub and stays there. Only the merge that waits for the checks is taken back.
+            service._record(connection, caller, "job.merge_called_off", job, now,
+                            detail={"head_sha": job["head_sha"], "pr_url": job["pr_url"]})
+            return service._with_changed_tasks(connection, job, service._job_dict(job, now))
         service._require_status(job, [DELIVERING])
         if job["lease_until"] is not None:
             raise ServiceError(409, "delivery_under_way", {"machine": job["machine"]})
@@ -322,8 +328,9 @@ def merge_after_delivery(service: Any, job_id: str) -> None:
 
 
 def _merge_delivered(service: Any, job_id: str) -> None:
-    """The merge that follows a delivery. No press was about this pull request's checks, so one that is not green, or
-    that cannot be read, leaves it open: merging it then takes your press on Merge, with a reason. GitHub lists
+    """The merge that follows a delivery. No press was about this pull request's checks, so one that failed, or that
+    cannot be read, leaves it open: merging it then takes your press on Merge, with a reason. While they only have to
+    finish, the merge waits for them (merge_when_green.py). GitHub lists
     the checks of a new commit a little after it gets it, so they are read only after that while."""
     service.sleep(service.config["merge_concerns"]["settle_seconds"])
     with service.store.reading() as connection:
@@ -334,7 +341,9 @@ def _merge_delivered(service: Any, job_id: str) -> None:
     if not concerns:
         service.carry_out_merge(SERVICE_CALLER, job_id)
         return
-    problem = service.merge_problem(merge_concerns.summary(service, concerns), merge_concerns.NEEDS_REASON, state=OPEN)
+    waits = merge_when_green.only_running(concerns) and service.config["merge_when_green"]["automatic"]
+    problem = service.merge_problem(merge_concerns.summary(service, concerns),
+                                    merge_when_green.CHECKS_RUNNING if waits else merge_concerns.NEEDS_REASON, state=OPEN)
     service._record_merge_result(SERVICE_CALLER, job, problem, raise_on_failure=False)
 
 

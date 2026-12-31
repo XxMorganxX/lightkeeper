@@ -6,7 +6,7 @@ import { count, filtered } from './dashboard.js';
 import { splitIdeas } from './ideas.js';
 import { isStalled, waitsFor } from './job_states.js';
 import { jobPhrase, recoveryWords } from './job_words.js';
-import { inTheWay, stopWord } from './merge_stops.js';
+import { inTheWay, mergesByItself, stopWord } from './merge_stops.js';
 import { groupJobs } from './plan_press.js';
 import { cannotApproveWhy } from './scout_words.js';
 import { taskDecisions } from './task_decisions.js';
@@ -82,11 +82,12 @@ export function todayLists({ tasks, jobs, decisions = [], proposals = [], lake =
   const proposed = proposals.map(proposal => ({ proposal, title: proposal.title, repo: proposal.repo || proposal.project, ref: proposal.ref }));
   const stopped = groups.read.filter(job => !isResult(job));
   const results = jobs.filter(job => isResult(job) && job.status !== 'merging' && job.status !== 'delivering').slice().reverse();
-  const open = results.filter(job => !job.fix_job);
+  const goesOn = job => job.fix_job || mergesByItself(job) && !job.openActions;
+  const open = results.filter(job => !goesOn(job));
   const blocked = open.filter(job => job.openActions || blockers(job).length);
   const review = open.filter(job => job.status === 'in_review' && !blocked.includes(job));
   const merge = open.filter(job => job.status === 'pr_open' && !blocked.includes(job));
-  const onTheWay = [...groups.leaving, ...results.filter(job => job.fix_job)];
+  const onTheWay = [...groups.leaving, ...results.filter(goesOn)];
   const held = groups.begin;
   const needs = [...stopped, ...held.filter(needsLook), ...unresolved, ...held.filter(job => !needsLook(job)),
     ...groups.plan, ...proposed, ...lake, ...runnable];

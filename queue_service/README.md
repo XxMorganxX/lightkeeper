@@ -287,6 +287,11 @@ worker lacking `preflight_version: 1` cannot claim coding work while the model g
 Pre-flight evidence accompanies the sealed round report. Review of the delivered commit, its tests, open
 actions and ticket closure remains a separate decision.
 
+## A merge waits for GitHub's checks
+
+A merge you asked for while the checks still ran happens once they pass (`merge_when_green.py`; SPEC, A merge waits
+for its checks). `merge_when_green.automatic` and `merge_when_green.wait_seconds_max` govern it.
+
 ## Failed merges go to a session
 
 A merge you asked for that fails is handed over by the service itself (`merge_repair.py`; SPEC, A merge that fails

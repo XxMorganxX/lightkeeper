@@ -2,6 +2,8 @@
 // The service is still the judge (it answers 409 for a wrong state); this only decides which
 // buttons to show.
 
+import { mergesByItself } from './merge_stops.js';
+
 const CANCELLABLE = new Set(['parked', 'partial', 'disposition_pending', 'held', 'queued', 'claimed', 'running', 'failed', 'changes_requested']);
 const REQUEUEABLE = new Set(['parked', 'partial', 'disposition_pending', 'failed', 'rejected', 'cancelled']);
 
@@ -43,6 +45,7 @@ export function waitsFor(job) {
   // While a session is fixing its failed merge, it waits on that session.
   if (job.fix_job) return null;
   if (job.status === 'in_review') return 'read';
+  if (mergesByItself(job)) return null;
   return job.status === 'pr_open' ? 'merge' : null;
 }
 
@@ -56,7 +59,7 @@ export function actionsFor(job, ways = [], now = Date.now() / 1000) {
   // Approve plan goes through the UI server, so the job page offers only Dismiss, which is the service's reject.
   if (job.status === 'reported') actions.push('reject');
   if (job.status === 'in_review' && !job.fix_job) actions.push(...ways.map((how) => `accept_${how}`), 'send_back', 'reject');
-  if (job.status === 'pr_open' && !job.fix_job) actions.push('merge', 'send_back', 'reject');
+  if (job.status === 'pr_open' && !job.fix_job) actions.push('merge', ...(job.merges_when_green ? ['call_off'] : []), 'send_back', 'reject');
   // Once a machine began, nobody can say what has already left: there is nothing to take back then.
   if (job.status === 'delivering' && !wasTaken(job)) actions.push('withdraw');
   if (job.status === 'delivering' && wasTaken(job) && !leaseHolds(job, now)) actions.push('requeue');
@@ -93,7 +96,7 @@ const PLACES = {
 /** 'needs' (waits on a person), 'work' (a machine has it), 'queue' (waits on a machine) or 'finished'. */
 export function placeFor(job) {
   if (job.openActions) return 'needs';
-  if (job.fix_job && ['in_review', 'pr_open'].includes(job.status)) return 'work';
+  if (job.fix_job && ['in_review', 'pr_open'].includes(job.status) || mergesByItself(job)) return 'work';
   return PLACES[job.status] || 'finished';
 }
 

@@ -35,7 +35,8 @@ KINDS: Dict[str, Callable[[Detail], Optional[str]]] = {
     "graph.settled": lambda d: "graph_settled",
     "job.merged": _tries("merged"),
     "job.head_moved": lambda d: "head_moved" if d.get("found_by") else None,
-    "job.merge_failed": lambda d: "merge_waits" if d.get("problem") == "checks_running" else _tries("merge_failed")(d),
+    "job.merge_failed": lambda d: ("merge_waits.by_itself" if d.get("waits") else "merge_waits") if d.get("problem") == "checks_running"
+    else _tries("merge_failed")(d),
     # A merge that follows tells it itself.
     "job.delivered": lambda d: {"branch": "branch_made", "pull_request": "pr_opened"}.get(d.get("how")),
     "job.delivery_failed": lambda d: "delivery_failed",

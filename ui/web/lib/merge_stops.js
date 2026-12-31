@@ -27,6 +27,9 @@ export function stopsOf(job) {
 /** The stops something has to be done about before it can merge. */
 export const inTheWay = (job) => stopsOf(job).filter((one) => !NO_PRESS.has(one.kind));
 
+/** True while the merge you asked for only waits for GitHub's checks: it happens by itself, and waits on no press. */
+export const mergesByItself = (job) => Boolean(job?.status === 'pr_open' && !job.fix_job && job.merges_when_green) && !inTheWay(job).length;
+
 /** The first stop in a word or two, or '' when nothing stops it. A newer service may name one not known here. */
 export function stopWord(job) {
   const [first] = stopsOf(job);

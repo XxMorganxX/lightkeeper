@@ -105,6 +105,7 @@ The queue and the record, on the host. Set by the host.
 | `service.port` | The port on this machine where your own other software reaches Lightkeeper. null opens no port, and only Lightkeeper's own parts can reach the service. | Null, or a whole number from 1024 to 65535 | `8747` | `8750` |
 | `service.merge_method` | How GitHub merges a pull request when you say merge. | One of squash, merge, rebase | `"squash"` | `"rebase"` |
 | `service.repair_failed_merges` | When a merge you asked for cannot be made for a reason a session can put right, one starts by itself, and you read what it makes before it goes out. false waits for your press. | True or false | `true` | `false` |
+| `service.merge_when_checks_pass` | When GitHub's checks are still running after you pressed Accept and merge, the merge waits and happens by itself once every check passes. false leaves the pull request open for you to press Merge. | True or false | `true` | `false` |
 | `service.keep_copy_of_record_in` | A folder on another disk that gets a copy of the decision record. Nothing is written while that disk is not there. null keeps no copy. | Null, or a whole path, such as ~/code | `null` | `"/srv/backup/lightkeeper"` |
 
 ### page
@@ -345,6 +346,7 @@ Nobody needs all of this. Take the lines you want.
     "port": 8750,
     "merge_method": "rebase",
     "repair_failed_merges": false,
+    "merge_when_checks_pass": false,
     "keep_copy_of_record_in": "/srv/backup/lightkeeper"
   },
   "page": {"port": 8751, "draw_plans": true, "bundle_id": "local.lightkeeper.app"},

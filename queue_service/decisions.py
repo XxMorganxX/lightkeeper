@@ -72,6 +72,7 @@ KINDS: Dict[str, Tuple[str, str]] = {
     "job.plan_approved": ("plan", YES),
     "job.accepted": ("land", YES),
     "job.delivery_withdrawn": ("land", CHANGE),
+    "job.merge_called_off": ("land", CHANGE),
     "job.approved": ("land", YES),
     "job.sent_back": ("land", CHANGE),
     "job.rejected": ("land", NO),

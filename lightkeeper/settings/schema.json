@@ -123,6 +123,12 @@
       "example": false,
       "help": "When a merge you asked for cannot be made for a reason a session can put right, one starts by itself, and you read what it makes before it goes out. false waits for your press."
     },
+    "service.merge_when_checks_pass": {
+      "type": "yes_no", "from": "here", "to": ["service:merge_when_green.automatic"],
+      "default": true,
+      "example": false,
+      "help": "When GitHub's checks are still running after you pressed Accept and merge, the merge waits and happens by itself once every check passes. false leaves the pull request open for you to press Merge."
+    },
     "service.keep_copy_of_record_in": {
       "type": "path", "from": "here", "null": "none", "to": ["service:decisions.archive.path"],
       "default": null,
