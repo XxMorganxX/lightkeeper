@@ -30,7 +30,7 @@ const CHECKED = {
   unknown: ['bad', 'The run ended before its work was checked.'],
 };
 const CI_WORDS = { passed: ['good', 'Passed'], failed: ['bad', 'Failed'], failed_before: ['wait', 'Already broken'], not_run: ['wait', 'Not run'] };
-const GAP_WORDS = { done: 'done', not_needed: 'not needed', follow_up: 'proposed as a follow-up', unaccounted: 'not accounted for' };
+const GAP_WORDS = { done: 'done', not_needed: 'not needed', follow_up: 'proposed as a follow-up', unaccounted: 'not accounted for', owner: 'only you can do it' };
 const RESULT_WORDS = { met: ['good', 'Met'], unmet: ['bad', 'Not met'], unverified: ['wait', 'Could not test'] };
 
 /** What the run came to, in one sentence: `[tone, words]`. */

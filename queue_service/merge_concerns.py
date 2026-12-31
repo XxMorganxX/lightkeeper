@@ -48,6 +48,11 @@ def of_checks(service: Any, job: Any, by_itself: bool = False) -> List[Dict[str,
                  "text": render_template(words["review"], {"name": name})} for name in found.get("reviewers", [])]
     for check in found["checks"]:
         name = _cut(check["name"], words["text_max"])
+        if check.get("not_started"):  # no state: it says nothing about the work, and needs its reason read
+            concerns.append({"key": "check:%s/%s:not_started" % (check["workflow"], check["name"]), "kind": "check", "name": name,
+                             "state": None, "text": render_template(words["not_started"], {
+                                 "name": name, "why": _cut(check["not_started"], words["text_max"])})})
+            continue
         concerns.append({"key": "check:%s/%s:%s" % (check["workflow"], check["name"], check["state"]), "kind": "check",
                          "name": name, "state": check["state"], "text": render_template(words[check["state"]], {"name": name})})
     return concerns

@@ -236,6 +236,7 @@
     "settle_seconds": 20,
     "names_shown": 4,
     "failed": "{name} failed.",
+    "not_started": "GitHub did not run {name}, so it says nothing about this work. {why}",
     "pending": "{name} is still running.",
     "failed_one": "1 check failed: {names}.",
     "failed_many": "{count} checks failed: {names}.",
@@ -717,6 +718,9 @@
       "empty": "It had no title or no reason.",
       "repeats": "It repeats a task that is already listed or in hand.",
       "too_many": "Over the number of follow-ups one run may propose.",
+      "no_suite": "This repository has no CI, and nobody ran its own tests on this commit.",
+      "comes_first": "Still to be done before merging:",
+      "not_certified": "The last checks were not made, so nothing shows that this is ready to merge. Send it back to have them made.",
       "not_done": "The checks before handing in were not made in this run."
     }},
   "event_summaries": {

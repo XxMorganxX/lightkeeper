@@ -10,6 +10,8 @@ from .research import sha256_of
 
 FOLLOW_UP_KINDS = ("gap", "decision", "trade-off", "information")
 STATUSES = ("done", "not_needed", "follow_up")
+# Of a step that has to come before the merge: only the owner can take it. It stays in the way of the merge.
+OWNER = "owner"
 RESULTS = ("passed", "failed", "not_run")
 # Not one a session may answer: code alone says that a failed check was failing before the change.
 BEFORE = "failed_before"
@@ -35,17 +37,23 @@ def records(value):
     return [item for item in value if isinstance(item, dict)] if isinstance(value, list) else []
 
 
+def gap_id(kind, text, limit):
+    return sha256_of([kind, cut(text, limit)])[:12]
+
+
 def gaps_of(steps, limit):
     """[{id, kind, seq, text}] of everything the steps left open. None is dropped for its number; a long one is cut,
     and the whole of it stays in its step."""
     steps = [step for step in steps if step["node"] != "learn"]  # the look back leaves nothing open
     found = {}
 
-    def add(kind, step, text):
+    def add(kind, step, text, blocks=False):
         text = cut(text, limit)
         if text:
-            identity = sha256_of([kind, text])[:12]
-            found.setdefault(identity, dict(id=identity, kind=kind, seq=step["seq"], text=text))
+            identity = gap_id(kind, text, limit)
+            gap = found.setdefault(identity, dict(id=identity, kind=kind, seq=step["seq"], text=text))
+            if blocks:
+                gap["blocks"] = True
     for step in steps:
         if step["node"] != "implement":
             continue
@@ -54,7 +62,7 @@ def gaps_of(steps, limit):
             for text in texts(out.get(field)):
                 add(kind, step, text)
         for action in records(out.get("actions")):
-            add("action", step, action.get("instruction"))
+            add("action", step, action.get("instruction"), action.get("effect") == "blocks_merge")
     # A criterion that a later check met is no longer open: only the last word on each counts.
     check = next((step for step in reversed(steps) if step["node"] == "verify"), None)
     for one in records(check and check["output"].get("criteria")):
@@ -103,7 +111,8 @@ def assess(steps, answer, ci_files, changed, ran, known_titles, open_tasks, conf
     already listed or in hand for this repository, `open_tasks` the tasks it was shown, `before` the commands shown
     to fail on the base commit too."""
     words, limit = config["words"], config["gap_chars"]
-    problems, ci = [], []
+    # `unready`: what still has to be done before a merge, and an agent could do. With any, the run is not finished.
+    problems, unready, ci = [], [], []
     covered = set()
     for one in records(answer.get("ci")):
         command = str(one.get("command") or "").strip()
@@ -130,6 +139,12 @@ def assess(steps, answer, ci_files, changed, ran, known_titles, open_tasks, conf
             ci.append(dict(file=path, name=path, command="", result="not_run", why=words["not_looked_at"]))
             problems.append("%s: %s" % (path, words["not_looked_at"]))
 
+    # GitHub runs the checks of a CI file before a merge. Without one, what was not run here is run by nobody.
+    if not ci_files:
+        unready += ["%s: %s" % (one["name"], one["why"]) for one in ci if one["result"] == "not_run"]
+        if not ci and not idle:
+            unready.append(words["no_suite"])
+
     gaps = gaps_of(steps, limit)
     said = {one.get("id"): one for one in records(answer.get("gaps"))}
     proposed = records(answer.get("follow_ups"))
@@ -137,7 +152,14 @@ def assess(steps, answer, ci_files, changed, ran, known_titles, open_tasks, conf
     for gap in gaps:
         one = said.get(gap["id"], {})
         status, why = one.get("status"), cut(one.get("why"), limit)
-        if status not in STATUSES or not why or (status == "follow_up" and gap["id"] not in named):
+        if gap.get("blocks"):
+            # Somebody said that this comes first, so a word alone does not settle it.
+            command = str(one.get("command") or "").strip()
+            shown = command in before or (ran.get(command) is True and not changed)
+            if not why or not (status == OWNER or status == "done" and shown):
+                status, why = "unaccounted", ""
+                unready.append("%s %s" % (words["comes_first"], one_line(gap["text"], 200)))
+        elif status not in STATUSES or not why or (status == "follow_up" and gap["id"] not in named):
             status, why = "unaccounted", ""
             problems.append("%s %s: %s" % (gap["id"], words["unaccounted"], one_line(gap["text"], 200)))
         gap.update(status=status, why=why)
@@ -173,7 +195,8 @@ def assess(steps, answer, ci_files, changed, ran, known_titles, open_tasks, conf
             related[task["ref"]] = dict(ref=task["ref"], title=task["title"], revision=task["revision"],
                                         evidence=cut(one["evidence"], limit))
     return dict(ci=ci, ci_files_without_checks=idle, gaps=gaps, follow_ups=kept, dropped=dropped,
-                related=list(related.values()), problems=problems)
+                related=list(related.values()), unready=unready,
+                problems=problems + [one for one in unready if one not in problems])
 
 
 def not_done(steps, reason, config):

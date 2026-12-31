@@ -265,10 +265,12 @@ def route(job, steps, node, out, head, final=None):
         require(final is not None)
         if any(one["result"] == "failed" for one in final["ci"]):
             return "implement" if names.count("implement") < 3 else "partial"
-        # An account with holes, or a session that gave none, is asked for once more. Never a third time: the
-        # result was verified, and what is still missing is shown with it.
+        # An account with holes, or a session that gave none, is asked for once more, never a third time.
         if (final["problems"] or final.get("not_done")) and steps[-1]["node"] == "verify":
             return "finalize"
+        # What has to come before a merge and is not done means that the work is not finished.
+        if final.get("unready"):
+            return "implement" if names.count("implement") < 3 else "partial"
         return "deliver"
     if node == "research":
         findings = out.get("ticket_findings")

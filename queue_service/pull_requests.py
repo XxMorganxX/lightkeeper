@@ -32,6 +32,10 @@ _FACT_FIELDS = "latestReviews,statusCheckRollup,mergeable,mergeStateStatus,baseR
 # Whose review may reach a session: GitHub's word for the repo's own people.
 _INSIDERS = ("OWNER", "MEMBER", "COLLABORATOR")
 _ACTIONS_RUN = re.compile(r"/actions/runs/(\d+)")
+_ACTIONS_JOB = re.compile(r"/actions/runs/\d+/job/(\d+)")
+# GitHub's note on a job that it did not run at all, such as when the account's payment failed.
+_NOT_STARTED = re.compile(r"^The job was not started")
+_NOTES_READ_MAX = 5  # one call to GitHub for each failed check
 _GREEN = ("SUCCESS", "NEUTRAL", "SKIPPED")
 _VIEW_FIELDS = "state,headRefName,headRefOid,mergedAt,baseRefName,isCrossRepository,headRepository,headRepositoryOwner"
 _LOOK_FIELDS = _VIEW_FIELDS + ",isDraft,mergeable,mergeStateStatus,reviewDecision,latestReviews,statusCheckRollup,mergedBy"
@@ -113,7 +117,7 @@ class PullRequestHost:
 
     def checks(self, pr_url: str) -> Dict:
         """How the checks went: the pull request's `state` and `head_sha`, and in `checks` those that are not
-        green, each `{"name", "workflow", "state": "failed" or "pending"}`. `reviewers` are the repo's own people who
+        green, each `{"name", "workflow", "state": "failed" or "pending"}`, with `not_started` when GitHub never ran it. `reviewers` are the repo's own people who
         ask for changes."""
         raise NotImplementedError
 
@@ -362,11 +366,29 @@ class GhPullRequestHost(PullRequestHost):
         _require_pull_request_url(pr_url)
         try:
             data = json.loads(self._run(["pr", "view", "--json=" + _CHECK_FIELDS, "--", pr_url]))
-            checks = _not_green(data["statusCheckRollup"] or [])
+            rollup = data["statusCheckRollup"] or []
+            checks = _not_green(rollup)
+            for check in [one for one in checks if one["state"] == "failed"][:_NOTES_READ_MAX]:
+                why = self._not_started(pr_url, check, rollup)
+                if why:
+                    check["not_started"] = why
             return {"state": _GH_STATES[data["state"]], "head_sha": data["headRefOid"], "checks": checks,
                     "reviewers": _asking_for_changes(data.get("latestReviews"))}
         except (ValueError, KeyError, TypeError, AttributeError):
             raise PullRequestHostError(self.messages["bad_output"])
+
+    def _not_started(self, pr_url: str, check: Dict, rollup: List[Dict]) -> Optional[str]:
+        """GitHub's word on why a red check never ran, or None. What cannot be read leaves it a failed check."""
+        jobs = [_ACTIONS_JOB.search(one.get("detailsUrl") or "") for one in rollup
+                if one.get("name") == check["name"] and _verdict(one) == "failed"]
+        if not jobs or not jobs[-1]:
+            return None
+        path = "repos/%s/check-runs/%s/annotations" % (validation.pull_request_repo(pr_url), jobs[-1].group(1))
+        try:
+            return next((note["message"] for note in json.loads(self._run(["api", path]))
+                         if _NOT_STARTED.match(note["message"])), None)
+        except (PullRequestHostError, ValueError, KeyError, TypeError):
+            return None
 
     def delete_branch(self, repo: str, branch: str) -> None:
         if not validation.is_repo_slug(repo, _REPO_SLUG_MAX) or not _JOB_BRANCH.match(branch or ""):

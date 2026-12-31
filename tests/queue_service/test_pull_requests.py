@@ -91,6 +91,18 @@ class GhChecksTests(unittest.TestCase):
         self.assertEqual(self.states(self.of_run(1, 1, "SUCCESS", "2026-01-01T00:00:00Z"),
                                      self.of_run(1, 2, "", "0001-01-01T00:00:00Z", status="QUEUED")), [("lint", "pending")])
 
+    def test_a_check_that_github_never_started_says_why(self):
+        data = {"state": "OPEN", "headRefOid": "a" * 40, "statusCheckRollup": [
+            {"name": "ci", "workflowName": "ci", "conclusion": "FAILURE",
+             "detailsUrl": "https://github.com/octo/demo/actions/runs/1/job/22"}]}
+        why = "The job was not started because recent account payments have failed."
+        for notes, expected in (([{"message": why}], why), ([{"message": "exit 1"}], None), ("nonsense", None)):
+            with self.subTest(notes=notes):
+                host = make_host(RecordingRunner(json.dumps(data)))
+                read = host._run
+                host._run = lambda arguments: json.dumps(notes) if arguments[0] == "api" else read(arguments)
+                self.assertEqual(host.checks(URL)["checks"][0].get("not_started"), expected)
+
     def test_checks_that_cannot_be_told_apart_all_count(self):
         self.assertEqual(self.states({"name": "lint", "conclusion": "FAILURE", "startedAt": "2026-01-01T00:00:00Z"},
                                      {"name": "lint", "conclusion": "SUCCESS", "startedAt": "2026-01-02T00:00:00Z"}),

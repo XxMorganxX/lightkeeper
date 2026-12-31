@@ -59,7 +59,8 @@ def schema(config, node):
             ci=array(fields(file=TEXT, name=TEXT, command=words, result=dict(TEXT, enum=["passed", "failed", "not_run"]),
                             why=words)),
             ci_files_without_checks=array(fields(file=TEXT, why=TEXT)),
-            gaps=array(fields(id=TEXT, status=dict(TEXT, enum=["done", "not_needed", "follow_up"]), why=TEXT)),
+            gaps=array(fields(id=TEXT, status=dict(TEXT, enum=["done", "not_needed", "follow_up", "owner"]), why=TEXT,
+                              command=words)),
             follow_ups=array(fields(title=TEXT, kind=dict(TEXT, enum=["gap", "decision", "trade-off", "information"]),
                                     reason=TEXT, evidence=words, gaps=array(TEXT))),
             related=array(fields(ref=TEXT, evidence=TEXT)), summary=TEXT)
@@ -693,7 +694,7 @@ class GraphRunner:
         note = None
         if node == "partial" and meta.get("candidate"):
             note = ("Candidate %s retained on the worker until cleanup or a new attempt. "
-                    "It is no result, because it was not verified." % meta["candidate"])
+                    "It is no result, because the work is not finished." % meta["candidate"])
         body = dict(outcome=node, note=note, run=self.worker.run_facts(run.kind, turn),
                     **self.worker._cost(turn))
         self.worker._report(run.job_id, body, prepared=run)

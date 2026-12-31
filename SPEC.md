@@ -485,6 +485,11 @@ folder or words from your notes give no result, whatever was refused before.
   exactly that command and the copy's tracked files were still the commit's. A check that needs a secret, a
   service or another system is `not_run`, with the reason, and is shown as such. A failed check sends the run
   back to implement, within its three codings; after them it is `partial`.
+- **No CI.** Without a CI file nothing tests the commit later, so the session runs the project's own tests here. One
+  that was not run, or no word on them at all, leaves the work unfinished. A project without tests says so.
+- **Before merging.** An action that an agent marked `blocks_merge` is settled only by a command that the transcript
+  shows to have worked, or that fails in the same way on the base. Then it no longer holds the merge. `owner` is for what
+  no agent may have: a secret, a permission, a live system, a CI file. That is handed to you and holds the merge.
 - **Already broken.** Before that, a second session runs each failed command on the base commit, in a copy of
   its own and in the same sandbox. It is `failed_before` only when its sealed transcript shows exactly that
   command failing there, it changed no tracked file, and it says nothing that fails on the new commit passes on
@@ -503,8 +508,10 @@ folder or words from your notes give no result, whatever was refused before.
   data. One it names as wholly resolved, with its evidence, is shown where you accept, unticked. Accepting
   closes it only when you ticked it, and only if its text is still the one that was read.
 
-An account with holes is asked for once more, then shown with the holes. When the session gives no answer, or
-no budget is left for it, the verified result is still handed in, and says that these checks were not made. A
+**Finished means ready to merge.** An account with holes is asked for once more. When something that has to come before
+a merge is still open, the run goes back to implement, within its three codings, and after them it is `partial`: it is
+never handed to you as finished with a test left to run. Other holes are shown. When the session gives no answer, or
+no budget is left for it, the verified result is kept, but it cannot be merged until you send it back for these checks. A
 machine that was cut off while this step ran, or before it handed in, keeps its attempt for as long as a run may take
 (`graph.max_seconds`), so that it can hand in what it verified when it is back; a run is not given up as lost
 before that. A job that was cancelled, started again or given up takes no report, here as anywhere.
@@ -549,7 +556,8 @@ yourself.
 | The service routes, by code. | A session cannot decide to skip its own examination. |
 | The commands a step really ran are kept beside its answer. | "The tests pass" is a claim until you can see the call that ran them. |
 | A check that failed is not a verdict. | It says something about a network or a limit, nothing about the work. |
-| A job keeps the version of the steps it was made with. | An update must not change the rules in the middle of a job. |
+| A job keeps the version of the steps it was made with. Run again puts a job from before the steps through them. | An update must not change the rules in the middle of a job. A new attempt is not the middle. |
+| Work with a check left to run is not finished. | Otherwise every merge starts with your doing what the agent left. |
 | A follow-up is a proposal, never a job. | What an agent noticed must not become work that nobody asked for. |
 | The look back comes after the ending, not before it. | Failed and partial runs teach most, and none may end differently because somebody looked back. |
 
@@ -752,6 +760,7 @@ send those back instead.
 | A result is one commit. | A key added in one commit and removed in the next would be published otherwise, and no diff would show it. |
 | It is kept as a bundle outside the agent's reach. | What an agent does to its copy afterwards changes nothing. |
 | CI files are refused, not only marked. | GitHub runs them as soon as they arrive, with the repository's secrets. |
+| A check that GitHub never started says so, with GitHub's reason. | An unpaid bill looks like broken code otherwise, and no agent can put it right. |
 | A check that is not green asks for a reason and does not forbid. | Some checks are broken for everyone. It is your call, and the trace says you made it. |
 | Accept and merge never merges over a check nobody saw. | Your yes was to the work, not to checks that did not exist when you gave it. |
 | It waits for checks that run, and stops at one that failed. | You asked for the work to land, and green checks add nothing to decide. A red one does. |

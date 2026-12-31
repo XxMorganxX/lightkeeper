@@ -77,7 +77,8 @@ JSON_COLUMNS = ("ticket_refs", "context_refs", "note_paths", "targets", "prerequ
 # What a job is and was given never changes after it is added.
 FIXED_COLUMNS = {"id", "created_at", "source", "kind", "ticket_refs", "context_refs", "note_paths", "watch_id",
                  "input_key", "parent_job", "block", "targets", "prerequisite_refs", "premise", "origin"}
-UPDATABLE_COLUMNS = frozenset(JOB_COLUMNS + ("graph_started", "preflight", "recovery")) - FIXED_COLUMNS
+# `graph_version` and `source_keys` are given once: by a new attempt of a job that had no steps (`_new_attempt`).
+UPDATABLE_COLUMNS = frozenset(JOB_COLUMNS + ("graph_started", "preflight", "recovery", "graph_version", "source_keys")) - FIXED_COLUMNS
 RESEARCH_ONLY_FIELDS = ("ticket_refs", "context_refs", "prerequisite_refs", "note_paths", "watch_id", "input_key")
 RESEARCH_CAP_WINDOW_SECONDS = 24 * 3600
 
@@ -621,6 +622,10 @@ class JobService:
         if wrong:
             raise self._bad(wrong, "premise")
 
+    def _goes_in_steps(self, repo: str) -> bool:
+        repos = self.config["graph"]["repos"]
+        return repos == ["*"] or any(repo.lower() == one.lower() for one in repos)
+
     def _insert_job(self, connection: sqlite3.Connection, caller: Caller, now: float, status: str,
                     **values: Any) -> sqlite3.Row:
         """One new job row. A job that does not start held was released by whoever added it."""
@@ -628,8 +633,7 @@ class JobService:
             values["base_branch"] = merge_watch.base_for(self.config, values["repo"], values.get("base_branch"))
         keys = values.pop("source_keys", None)
         checks = values.pop("required_checks", None) or []
-        repos = self.config["graph"]["repos"]
-        enabled = repos == ["*"] or any(values["repo"].lower() == r.lower() for r in repos)
+        enabled = self._goes_in_steps(values["repo"])
         if values["kind"] == KIND_FIX:
             enabled = False  # one session over several pull requests is not a graph (SPEC, Results and delivery)
         if values.get("parent_job"):
@@ -2745,7 +2749,12 @@ class JobService:
         job_id = abandoned["id"]
         status = status or (QUEUED if abandoned["released_at"] is not None else HELD)
         rebased = self._base_now(dict(abandoned, branch=None))
-        job = self._update(connection, job_id, now, **rebased, status=status, attempt=abandoned["attempt"] + 1,
+        # A job from before its repository was checked in steps is not finished in the old way when it starts over.
+        steps = {}
+        if (not retry and not abandoned["graph_version"] and abandoned["kind"] == KIND_CODE and not abandoned["parent_job"]
+                and self._goes_in_steps(abandoned["repo"])):
+            steps = dict(graph_version=graph.LATEST, source_keys=abandoned["source_keys"] or "{}")
+        job = self._update(connection, job_id, now, **rebased, **steps, status=status, attempt=abandoned["attempt"] + 1,
                            round=0, machine=None, lease_until=None, branch=None, head_repo=None,
                            session_id=None, pr_url=None, head_sha=None, base_sha=None, delivered_sha=None, how=None, change=None,
                            finishes=None, feedback=None, pin_machine=plan_outcomes.pin_of_new_attempt(

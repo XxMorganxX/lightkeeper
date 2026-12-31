@@ -267,6 +267,84 @@ class GapTests(FinalizeCase):
         self.assertEqual(said[:2], ["the second half", "no database here"])
 
 
+class ReadyTests(FinalizeCase):
+    """A run is finished only when nothing has to be done before the merge that an agent could have done."""
+    TEST = "python3 -m unittest"
+    FIRST = dict(id="t", ref="", instruction="Run the tests outside the sandbox.", owner="owner", timing="before merge",
+                 effect="blocks_merge", reason="not run here")
+
+    def said(self, **fields):
+        return [dict(dict(id=self.step["gaps"][0]["id"], why="seen", command=""), **fields)]
+
+    def merge_blockers(self):
+        self.ready()
+        return self.packet()["merge_blockers"]
+
+    def test_a_step_before_merging_that_a_command_settled_no_longer_holds_the_merge(self):
+        self.to_finalize(actions=[self.FIRST])
+        self.assertEqual(self.account(gaps=self.said(status="done", command=self.TEST)), "deliver")
+        self.assertEqual(self.merge_blockers(), [])
+        self.assertEqual(self.packet()["actions"][0]["state"], "resolved")
+
+    def test_a_word_alone_does_not_settle_it_and_the_work_goes_back(self):
+        for fields in (dict(status="done"), dict(status="done", command="make test"), dict(status="not_needed"),
+                       dict(status="follow_up")):
+            with self.subTest(fields=fields):
+                self.tearDown()
+                self.setUp()
+                self.to_finalize(actions=[self.FIRST])
+                self.assertEqual(self.account(gaps=self.said(**fields)), "finalize")
+                self.assertEqual(self.account(gaps=self.said(**fields)), "implement")
+
+    def test_work_that_never_gets_ready_ends_unfinished(self):
+        self.to_finalize(actions=[self.FIRST])
+        for ending in ("implement", "implement", "partial"):
+            self.assertEqual(self.account(gaps=self.said(status="done")), "finalize")
+            self.assertEqual(self.account(gaps=self.said(status="done")), ending)
+            if ending == "implement":
+                self.assertEqual(self.advance(ANSWER, HEAD), "verify")
+                self.assertEqual(self.verify(), "finalize")
+        self.assertEqual(self.report("partial")["status"], "partial")
+
+    def test_what_only_the_owner_can_do_is_handed_over_and_holds_the_merge(self):
+        self.to_finalize(actions=[self.FIRST])
+        self.assertEqual(self.account(gaps=self.said(status="owner", why="It needs the live key.")), "deliver")
+        self.assertEqual(self.merge_blockers(), [self.FIRST["instruction"]])
+
+    def test_a_repository_without_ci_needs_its_own_tests_run(self):
+        self.to_finalize()
+        self.assertEqual(self.account(ci=(), ran=(), ci_files=()), "finalize")
+        self.assertEqual(self.account(ci=(), ran=(), ci_files=()), "implement")
+
+    def test_tests_that_were_not_run_count_as_open_only_where_github_will_not_run_them(self):
+        left = dict(CI, result="not_run", why="no time")
+        self.to_finalize()
+        self.assertEqual(self.account(ci=(left,), ran=()), "deliver")
+        self.tearDown()
+        self.setUp()
+        self.to_finalize()
+        self.assertEqual(self.account(ci=(left,), ran=(), ci_files=()), "finalize")
+
+    def test_a_repository_that_has_no_tests_says_so(self):
+        self.to_finalize()
+        self.assertEqual(self.account(ci=(), ran=(), ci_files=(), idle=[dict(file="README.md", why="It has no tests.")]), "deliver")
+
+    def test_a_result_whose_last_checks_were_not_made_is_kept_but_not_merged(self):
+        self.to_finalize()
+        self.skip()
+        self.skip()
+        self.assertEqual(self.merge_blockers(), [self.jobs.config["graph"]["words"]["not_certified"]])
+        self.assertEqual(self.packet()["accept_blockers"], [])
+
+    def test_run_again_puts_a_job_from_before_through_the_steps(self):
+        self.jobs.config["graph"]["repos"] = []
+        job = self.f.add_job(title="old")
+        self.assertNotIn("graph_version", job)
+        self.jobs.cancel(self.f.approver, job["id"], {})
+        self.jobs.config["graph"]["repos"] = ["*"]
+        self.assertEqual(self.jobs.requeue(self.f.approver, job["id"])["graph_version"], execution_graph.LATEST)
+
+
 class FollowUpTests(FinalizeCase):
     FOLLOW = dict(title="Add a cache", kind="gap", reason="reads are slow", evidence="app.py:9", gaps=[])
 

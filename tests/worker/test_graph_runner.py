@@ -19,7 +19,7 @@ UNDERSTOOD = dict(CONFIRMED, **ORDER)
 HOLDS = dict(CONFIRMED, order_holds=True)
 READY = [("relevance", CONFIRMED), ("challenge", CONFIRMED), ("define", ORDER)]
 BUILD = [("implement", IMPLEMENT), ("verify", PASS), ("deliver", None)]
-FINAL = dict(ci=[], ci_files_without_checks=[], gaps=[], follow_ups=[], related=[], summary="checked")
+FINAL = dict(ci=[], ci_files_without_checks=[dict(file="README.md", why="It has no tests.")], gaps=[], follow_ups=[], related=[], summary="checked")
 SUCCESS = READY + BUILD  # version 1
 SUCCESS_2 = [("understand", UNDERSTOOD), ("cross_check", HOLDS)] + BUILD
 SUCCESS_3 = SUCCESS_2[:-1] + [("finalize", FINAL), ("deliver", None)]

@@ -87,7 +87,7 @@ class PlanTests(GraphCase):
             self.advance(dict(status="done", tests=["unit"], explanation="fixed"), HEAD)
             self.advance(dict(summary="ok", high_alert=False, criteria=[
                 dict(id=c["id"], result="met", evidence="tests") for c in checks]), HEAD)
-            self.advance(dict(ci=[], ci_files_without_checks=[], gaps=[], follow_ups=[], related=[], summary="ok"), HEAD)
+            self.advance(dict(ci=[], ci_files_without_checks=[dict(file="README.md", why="It has no tests.")], gaps=[], follow_ups=[], related=[], summary="ok"), HEAD)
             self.ready()
         check = next(j for j in self.jobs.list_jobs() if j["kind"] == "check")
         self.claim(check)

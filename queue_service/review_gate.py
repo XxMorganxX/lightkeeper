@@ -1,7 +1,7 @@
 """Rebuild a human review packet from sealed evidence, never from a worker recommendation."""
 import json
 
-from . import execution_graph as graph, modules
+from . import execution_graph as graph, finalize, modules
 from .errors import ServiceError, missing_field
 from .final_reports import KEY, evidence, identity
 from .research import canonical_json, sha256_of
@@ -38,7 +38,8 @@ def latest(db, job, *kinds):
 
 def actions(db, job):
     items = {}
-    for r in db.execute("SELECT body FROM graph_steps WHERE job_id=? ORDER BY attempt, round, seq", (job["id"],)):
+    for r in db.execute("SELECT body FROM graph_steps WHERE job_id=? AND attempt=? ORDER BY round, seq",
+                        (job["id"], job["attempt"])):
         step = json.loads(r[0])
         if step["node"] != "implement":
             continue
@@ -73,6 +74,14 @@ def packet(db, job, now, config, assessed=None):
         changed = {}
     if changed:
         blockers.append(TASK_CHANGED)
+    final, related = None, []
+    if job["graph_version"] >= 3:
+        final = next((step["final"] for step in reversed(report.get("steps", [])) if step["node"] == "finalize"), None) \
+            or {"not_done": config["words"]["not_done"], "ci": [], "gaps": report.get("gaps", []), "follow_ups": [],
+                "related": [], "dropped": [], "ci_files_without_checks": []}
+        _settle(items, final, config)
+        if not landed:
+            blockers += ([config["words"]["not_certified"]] if final.get("not_done") else []) + final.get("unready", [])
     excluded |= {ref for ref in graph.refs(job) if not modules.tasks_of(db, ref)}  # nowhere to close it
     for item in items:
         if item["state"] in ("resolved", "superseded"):
@@ -81,16 +90,11 @@ def packet(db, job, now, config, assessed=None):
             blockers.append(item["instruction"])
         if item["effect"] == "blocks_closure":
             excluded.update([item["ref"]] if item.get("ref") in graph.refs(job) else graph.refs(job))
-    final, related = None, []
-    if job["graph_version"] >= 3:
-        final = next((step["final"] for step in reversed(report.get("steps", [])) if step["node"] == "finalize"), None) \
-            or {"not_done": config["words"]["not_done"], "ci": [], "gaps": report.get("gaps", []), "follow_ups": [],
-                "related": [], "dropped": [], "ci_files_without_checks": []}
-        for task in final["related"]:
-            now_is = modules.tasks_of(db, task["ref"])
-            now_is = now_is and now_is.revision(db, task["ref"])
-            if now_is and now_is["open"] and now_is["revision"] == task["revision"]:
-                related.append(task)
+    for task in final["related"] if final else []:
+        now_is = modules.tasks_of(db, task["ref"])
+        now_is = now_is and now_is.revision(db, task["ref"])
+        if now_is and now_is["open"] and now_is["revision"] == task["revision"]:
+            related.append(task)
     parent = None
     verified_base = report.get("base_sha")
     if job["parent_job"] and job["kind"] == "code" and not landed:
@@ -129,6 +133,15 @@ def packet(db, job, now, config, assessed=None):
     return dict(core, packet_digest=digest, actions=items, parent=parent, summary=report["run"].get("final_response"),
                 authorized_refs=sorted(chosen_refs(db, job).intersection(core["eligible_refs_after_merge"])),
                 lifted_by_reading=[blocker for blocker in blockers if blocker in ANSWERED_BY_READING])
+
+
+def _settle(items, final, config):
+    """A step before the merge that the last session took, with a command its transcript shows, is done."""
+    done = {gap["id"]: gap["why"] for gap in final["gaps"] if gap.get("blocks") and gap.get("status") == "done"}
+    for item in items:
+        why = done.get(finalize.gap_id("action", item["instruction"], config["gap_chars"]))
+        if why and item["state"] == "open":
+            item.update(state="resolved", resolution=why)
 
 
 def _open_first(final, related, words):
