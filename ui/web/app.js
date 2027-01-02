@@ -27,6 +27,7 @@ import { byId } from './lib/dom.js';
 import { icon } from './lib/icons.js';
 import { createLivingShore } from './lib/shore/living_shore.js';
 import { keepSideFitted } from './lib/side_room.js';
+import { setUpScenery } from './lib/scenery/scenery.js';
 import { setUpSidePanel } from './lib/side_panel.js';
 
 function setUpShore(page) {
@@ -59,7 +60,9 @@ async function main() {
   }
   const { page, messages } = state.config;
   setPageMessages(messages);
+  document.documentElement.dataset.scenery = page.scenery || 'off'; // Before anything is drawn: pictures ask it.
   setUpShore(page);
+  parts.scenery = setUpScenery({ lamp: () => parts.shore?.lamp?.() ?? null });
   checkLook();
 
   setUpSetup();

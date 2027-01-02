@@ -27,3 +27,5 @@
 .bell-facts, .bell-none { color: var(--muted); font-size: 12px; }
 .bell-none { margin-top: 14px; }
 .bell-more { display: inline-flex; margin-top: 8px; font-size: 12.5px; }
+/* The night accent and red are light: white figures on them cannot be read. */
+:root[data-theme="night"] .bell-count { color: #10182a; }

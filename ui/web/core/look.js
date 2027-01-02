@@ -9,6 +9,7 @@ export function setUpLook() {
     const look = window.lightkeeperDaylight.lookAt(new Date());
     if (document.documentElement.dataset.theme !== look) document.documentElement.dataset.theme = look;
     parts.shore?.show(look);
+    parts.scenery?.look();
   };
   setInterval(check, LOOK_CHECK_MS);
   // A computer that slept through sundown catches up when it is looked at again.

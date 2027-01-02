@@ -264,6 +264,13 @@ what each folder holds.
 - Behind the page, `server.js` passes on only the calls in `server/`'s list, and
   `server/action_diagnostics.js` explains a failed press when that setting is on.
 
+**The scenery** (`page.scenery`, SPEC under The page) is decoration that nothing depends on. `lib/scenery/scenery.js`
+starts one part each for the coast, the seam, the fog, the lamp and the haze, and drops a part that fails.
+`lib/scenery/loop.js` is the one loop they and the harbour lights move by. `lib/scenery/place.js` reads where
+cards and bare words are, after a redraw, scroll or resize. The rules are pure and tested (`fog_height.js`,
+`news.js`, `torn.js`); the other files draw. The page's colours and grounds with scenery on are in `scenery.css`.
+A part that fails says so only at debug level in the browser's console, so look there if a picture is missing.
+
 ## The tests
 
 ```sh

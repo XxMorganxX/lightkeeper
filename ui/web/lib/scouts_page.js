@@ -406,10 +406,11 @@ export function createScouts({ api, presets, machines, toast, onError, onJobMade
 
   /** What waits on you, for Today: the same proposals the Scouts page shows, and the same pane for one. */
   const proposals = () => (held.error ? [] : waiting());
+  const wasRead = () => held.agents !== null && !held.error;
   function proposalPane(n) {
     const task = waiting().find((one) => one.n === n);
     return task ? paneOf(task) : null;
   }
 
-  return { proposals, proposalPane, rankFacts, startOf, load, draw, show, light, registry, anyScout: () => Boolean(held.agents?.length) };
+  return { wasRead, proposals, proposalPane, rankFacts, startOf, load, draw, show, light, registry, anyScout: () => Boolean(held.agents?.length) };
 }

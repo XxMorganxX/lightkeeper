@@ -8,6 +8,7 @@ import { glide, mayMove, positions } from './flow_motion.js';
 import { repoName, shortDuration, statusLabel } from './format.js';
 import { morphChildren } from './reconcile.js';
 import { flowModel, stepName, whyBack } from './run_flow.js';
+import { glideTitles } from './title_glide.js';
 import { plural } from './today_words.js';
 
 // How many rows a list shows before it only counts the rest.
@@ -43,6 +44,7 @@ const tip = ([x, y]) => `M${x - 8} ${y - 4}L${x} ${y}L${x - 8} ${y + 4}Z`;
  * @param {object} given.limits See session_state.js.
  */
 export function createFlowPage({ root, about, feed, read, limits }) {
+  glideTitles(root);
   let chosen = null; // the id of the agent whose way is shown
   const choose = (id) => { chosen = chosen === id ? null : id; draw(); };
 

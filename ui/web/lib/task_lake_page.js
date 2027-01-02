@@ -35,6 +35,8 @@ export function createTaskLake({ api, toast, onError, onJobMade, onQueueChange =
   /** The ideas one press would start, for Today. Nothing while the last read failed. */
   const queueItems = () => (held.error ? [] : held.ideas.map(lakeQueueItem).filter(Boolean));
 
+  const wasRead = () => held.counts !== null && !held.error;
+
   function refresh() {
     draw();
     onQueueChange();
@@ -273,5 +275,5 @@ export function createTaskLake({ api, toast, onError, onJobMade, onQueueChange =
     ].filter(Boolean));
   }
 
-  return { load, draw, queueItems, renderQueuePane, anyDump: () => held.dumps.length > 0 };
+  return { load, draw, wasRead, queueItems, renderQueuePane, anyDump: () => held.dumps.length > 0 };
 }

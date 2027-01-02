@@ -28,6 +28,12 @@ export function renderSidebar() {
   byId('nav-merges-count').title = quantity(mergeDecisions, 'result') + ' waiting for you';
   byId('nav-merges-count').textContent = mergeDecisions ? String(mergeDecisions) : '';
 
+  parts.scenery?.waiting(totals.needs);
+  // What newly asks for the owner besides a run, each list only once it has been read.
+  if (state.sourcesLoaded && !state.sourcesError) parts.scenery?.asks('task', state.tasks.filter((task) => task.state === 'open').map((task) => task.id));
+  if (parts.scouts?.wasRead()) parts.scenery?.asks('proposal', parts.scouts.proposals().map((one) => one.ref?.url || one.ref || one.n || one.title));
+  if (parts.taskLake?.wasRead()) parts.scenery?.asks('idea', parts.taskLake.queueItems().map((item) => item.id ?? item.title));
+
   const items = liveSources(state.sources).map((source) => sourceLink(source, tasks.filter((task) => task.source === source.id && task.can_start).length));
   if (parts.scouts) {
     const scouts = parts.scouts.light();

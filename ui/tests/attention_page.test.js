@@ -145,3 +145,41 @@ test('a job with a stop has the same presses beside Review & merge, and running 
   assert.deepEqual(sent, [['jb_1', 'requeue', undefined]]);
   assert.equal(attention.forJob('jb_2'), null);
 });
+
+const scenery = (value) => { document.documentElement = { dataset: { scenery: value } }; };
+const inBody = (match) => all(byId('attention-body')).filter(match);
+const tide = () => inBody((node) => node.getAttribute?.('class') === 'low-tide')[0];
+
+test('an empty list is the low tide, with the way to what waits on Today', async () => {
+  scenery('full');
+  byId('nav-today-count').textContent = '3';
+  byId('nav-today-count').title = '3 run requests';
+  await page([]);
+  assert.match(tide().textContent, /Nothing needs your attention.*tried again by themselves.*View 3 run requests/);
+  const link = inBody((node) => node.nodeName === 'A')[0];
+  assert.equal(link.getAttribute('href'), '#today');
+  assert.equal(inBody((node) => node.getAttribute?.('data-lifting') !== null && node.nodeName === 'SECTION').length, 0);
+  delete document.documentElement;
+});
+
+test('the fog lifts when the list empties, not on the first look', async () => {
+  scenery('full');
+  byId('nav-today-count').textContent = '';
+  const { list, attention } = await page([item()]);
+  assert.equal(tide(), undefined);
+  list.items = [];
+  await attention.load();
+  assert.equal(tide().getAttribute('data-lifting'), '');
+  assert.match(tide().textContent, /View Today/);
+  for (const listener of tide().listeners.animationend) listener();
+  assert.equal(tide().getAttribute('data-lifting'), null);
+  delete document.documentElement;
+});
+
+test('with scenery off an empty list is the one line it was', async () => {
+  scenery('off');
+  await page([]);
+  assert.equal(tide(), undefined);
+  assert.match(byId('attention-body').textContent, /^Nothing needs you\./);
+  delete document.documentElement;
+});

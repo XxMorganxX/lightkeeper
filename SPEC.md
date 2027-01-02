@@ -1885,6 +1885,18 @@ or a bird is out over the page. With reduced motion it is a still picture. Flow 
 | The keys stay in the server. | A page can be tricked. It cannot give away what it does not have. |
 | The page does not decide what is allowed. The service answers `can_start`, `why_not` and `ways`. | A rule that is written twice is soon two rules. |
 
+**Scenery.** `page.scenery` is `full`, `calm` or `off`. With it on, a coast lies behind every page and cloud
+along the sidebar's edge. What waits on you stands as fog in the margins, never over words, and is gone at
+zero. The lighthouse's beam rests on the first waiting row of Today and sweeps once for real news between two
+reads: green for a merge, red for a failed run, amber for what newly needs you (a run, an open task, a
+scout's proposal or a Task Lake idea). Nothing is news on the first read of each. An open dialog lies in haze. Flow has only a faint coast. Terminals has harbour lights,
+Activity a shoreline, and an empty Needs attention a low tide. Pictures show only what the page already holds.
+
+They are decoration only: hidden from screen readers, taking no pointer, focus or scroll, and the page works
+without them. Words keep a solid ground or stay readable on the coast. One loop moves what moves, a few frames
+a second, and not at all while the page is hidden or unfocused or motion is to be spared. `calm` halves the
+coast and beam and keeps the fog along the foot. `off` adds nothing.
+
 ## What is not here yet
 
 **Nobody has tried** these. The code is there, and tests cover it with stand-ins on one Mac:

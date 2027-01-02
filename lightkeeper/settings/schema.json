@@ -141,6 +141,12 @@
       "example": "/srv/backup/lightkeeper",
       "help": "A folder on another disk that gets a copy of the decision record. Nothing is written while that disk is not there. null keeps no copy."
     },
+    "page.scenery": {
+      "type": "one_of", "from": "here", "options": ["full", "calm", "off"], "to": ["ui:page.scenery"],
+      "default": "full",
+      "example": "calm",
+      "help": "The coast behind the page: full, calm (half the coast and beam, fog only along the foot) or off."
+    },
     "page.port": {
       "type": "whole", "from": "own", "min": 1024, "max": 65535, "to": ["ui:ui_port"],
       "default": 8748,

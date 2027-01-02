@@ -26,4 +26,5 @@ export function renderAll(force = false) {
   drawNewPage();
   renderFlow();
   parts.bell?.draw();
+  parts.scenery?.redrawn();
 }

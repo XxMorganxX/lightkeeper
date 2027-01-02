@@ -13,3 +13,17 @@
 @media (max-width: 760px) { .attention-row { grid-template-columns: minmax(0, 1fr); } .attention-buttons { justify-content: flex-start; } }
 .attention-reason { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; margin-top: 6px; }
 .attention-reason .field { width: min(100%, 420px); }
+
+/* Nothing on the list (lib/low_tide.js). The words stand on their own ground, clear of any scenery. */
+.low-tide { margin-top: 16px; padding-top: clamp(16px, 6vh, 72px); border-top: 1px solid var(--line-soft); text-align: center; }
+.low-tide-picture { position: relative; aspect-ratio: 900 / 400; pointer-events: none; }
+.low-tide-picture canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+.low-tide-bank { opacity: 0; }
+@media (prefers-reduced-motion: no-preference) {
+  .low-tide[data-lifting] .low-tide-bank { animation: low-tide-lift .85s ease-in-out; }
+}
+@keyframes low-tide-lift { from { opacity: 1; transform: none; } to { opacity: 0; transform: translate(7%, -20%); } }
+:root[data-scenery=calm] .low-tide-picture { opacity: .6; }
+.low-tide-words { display: inline-flex; flex-direction: column; align-items: center; gap: 6px; margin-top: 20px; padding: 16px 28px; background: var(--ground); border: 1px solid var(--line); border-radius: 14px; box-shadow: var(--shadow); }
+.low-tide-words h2 { font-size: 22px; font-weight: 600; letter-spacing: -.035em; }
+.low-tide-words a { color: var(--accent); font-weight: 500; }

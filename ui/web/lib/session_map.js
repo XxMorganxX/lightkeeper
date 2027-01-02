@@ -7,6 +7,7 @@
 // Positions are set through .style, which the page's CSP allows; a style attribute it does not.
 import { el, svg } from './dom.js';
 import { icon } from './icons.js';
+import { createHarbourLights } from './harbour_lights.js';
 import { visibleText } from './visible_text.js';
 import { repoName, nowSeconds, shortDuration } from './format.js';
 import { createSessionFeed } from './session_feed.js';
@@ -42,6 +43,7 @@ export function createSessionMap({ read, ended, open, onError, onDraw, limits, p
   const names = el('div', { class: 'map-names' });
   const world = el('div', { class: 'map-world' }, svg('svg', { class: 'map-lines', width: 1, height: 1, 'aria-hidden': 'true' }, wires), names, live);
   const view = el('div', { class: 'map-view', role: 'group', 'aria-label': 'Sessions at work' }, world);
+  const harbour = createHarbourLights(view);
   const filters = el('div', { class: 'map-filters', role: 'group', 'aria-label': 'Show' });
   const counts = new Map(FILTERS.map(([key, word]) => {
     const number = el('strong', { text: '0' });
@@ -115,7 +117,7 @@ export function createSessionMap({ read, ended, open, onError, onDraw, limits, p
     // The order of the nodes is the order of the Tab key.
     live.replaceChildren(...[...map.cards.keys()].map((id) => nodes.get(id).button));
     names.replaceChildren(...map.labels.map((label) => {
-      const name = el('h2', { title: label.project || '' }, label.project ? repoName(label.project) : 'No project');
+      const name = el('h2', { title: label.project || '' }, el('span', {}, label.project ? repoName(label.project) : 'No project'));
       place(name, label.x, label.y, label.width);
       return name;
     }), ...map.plans.map((plan) => {
@@ -153,6 +155,18 @@ export function createSessionMap({ read, ended, open, onError, onDraw, limits, p
     setText(note, feed.problem() || (feed.answer() === null ? 'Reading sessions\u2026' : ''));
     onDraw();
     if (!node.hidden) arrange();
+    light();
+  }
+
+  /** The water under the map is told where each card stands now, from the layout: nothing is measured. */
+  function light() {
+    if (!map || node.hidden) return;
+    const { scale, x, y } = camera || fitted();
+    harbour.set(shown.filter((card) => map.cards.has(card.id)).map((card) => {
+      const at = map.cards.get(card.id);
+      return { id: card.id, state: card.state, lines: (card.lines || []).map((line) => line.text), dim: filter !== 'all' && BUCKETS[card.state] !== filter,
+        x: x + at.x * scale, width: CARD.w * scale, foot: y + (at.y + map.cardHeight) * scale };
+    }));
   }
 
   // ---------- moving about ----------
@@ -169,6 +183,7 @@ export function createSessionMap({ read, ended, open, onError, onDraw, limits, p
     world.toggleAttribute('data-near', scale >= READABLE);
     zoom.value = String(Math.round(100 * Math.log(scale / SCALE.min) / Math.log(SCALE.max / SCALE.min)));
     fit.disabled = !camera;
+    light();
   }
   function zoomTo(wanted, px, py) {
     if (!map) return;
@@ -223,6 +238,7 @@ export function createSessionMap({ read, ended, open, onError, onDraw, limits, p
       visible = Boolean(on);
       if (visible) draw();
       feed.setVisible(visible);
+      harbour.setVisible(visible);
     },
   };
 }

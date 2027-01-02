@@ -115,6 +115,7 @@ The page on this machine. Set by each machine or the host.
 
 | Setting | What it does | Allowed | Default | Example |
 |---|---|---|---|---|
+| `page.scenery` | The coast behind the page: full, calm (half the coast and beam, fog only along the foot) or off. | One of full, calm, off | `"full"` | `"calm"` |
 | `page.port` | The port on this machine where the page is. | A whole number from 1024 to 65535 | `8748` | `8751` |
 | `page.draw_plans` | Have Claude draw each research plan: a picture for each run and its text in plainer words. One model call for each plan, on your Claude sign-in. | True or false | `false` | `true` |
 | `page.bundle_id` | The macOS bundle id of the desktop app, if you build one. macOS asks about notifications again when it changes. | Null, or a macOS bundle id, such as local.lightkeeper.app | the app's own | `"local.lightkeeper.app"` |
@@ -351,7 +352,7 @@ Nobody needs all of this. Take the lines you want.
     "merge_when_checks_pass": false,
     "keep_copy_of_record_in": "/srv/backup/lightkeeper"
   },
-  "page": {"port": 8751, "draw_plans": true, "bundle_id": "local.lightkeeper.app"},
+  "page": {"scenery": "calm", "port": 8751, "draw_plans": true, "bundle_id": "local.lightkeeper.app"},
   "machine_order": ["buildbox", "desk"],
   "machines": {
     "buildbox": {

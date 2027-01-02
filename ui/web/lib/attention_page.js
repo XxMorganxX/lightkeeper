@@ -6,6 +6,8 @@ import { whyNotRead } from './api.js';
 import { byId, el } from './dom.js';
 import { ago, nowSeconds, repoName } from './format.js';
 import { concernList, mayMerge, mergeAnyway, needsReason, REASON_MAX } from './merge_concerns.js';
+import { createLowTide } from './low_tide.js';
+import { sceneryOn } from './picture.js';
 import { morphChildren } from './reconcile.js';
 import { tags } from './tags.js';
 
@@ -65,12 +67,16 @@ export function createAttention({ api, toast, onError, onChanged, onDraw = () =>
   const refused = new Map(); // item key: why the last press did not work, kept until the next one
   const asked = new Map(); // item key: a merge that wants a reason, `{name, concerns, reason}`
   let armed = null;
+  let lifting = false; // The last item has just gone.
+  const lowTide = createLowTide(() => { lifting = false; draw(); });
 
   async function load() {
+    const had = held.items.length > 0;
     try {
       Object.assign(held, await api.attention(), { error: null, loaded: true });
       for (const key of refused.keys()) if (!held.items.some((item) => item.key === key)) refused.delete(key);
       for (const key of asked.keys()) if (!held.items.some((item) => item.key === key)) asked.delete(key);
+      lifting = !held.items.length && (had || lifting);
     } catch (err) {
       // An old list is not shown as if it were the present one.
       held.error = whyNotRead(err, (plain) => `This list could not be refreshed. ${plain}`);
@@ -157,8 +163,15 @@ export function createAttention({ api, toast, onError, onChanged, onDraw = () =>
     morphChildren(byId('attention-body'), items.length
       ? [el('ul', { class: 'attention-list', dataset: { key: 'attention-list' } }, items.map(row)),
         count > items.length ? el('p', { class: 'quiet', dataset: { key: 'attention-more' }, text: `${count - items.length} more are not shown.` }) : null].filter(Boolean)
-      : [error || !loaded ? null : el('p', { class: 'quiet', dataset: { key: 'attention-none' }, text: 'Nothing needs you. Runs that fail for a passing reason are tried again by themselves.' })].filter(Boolean));
+      : [error || !loaded ? null : none()].filter(Boolean));
     onDraw();
+  }
+
+  function none() {
+    if (!sceneryOn()) return el('p', { class: 'quiet', dataset: { key: 'attention-none' }, text: 'Nothing needs you. Runs that fail for a passing reason are tried again by themselves.' });
+    // The count and its words are the sidebar's, beside Today.
+    const today = byId('nav-today-count');
+    return lowTide({ lifting, waiting: today.textContent ? today.title : '' });
   }
 
   /** A job's item as the pane of Review & merge shows it: the same presses, in the same state. */
@@ -189,5 +202,5 @@ export function createAttention({ api, toast, onError, onChanged, onDraw = () =>
     return listed ? 'See Needs attention for what you can do.' : '';
   }
 
-  return { load, draw, afterRefusedMerge, quick, forJob, items: () => held.items };
+  return { load, draw, afterRefusedMerge, quick, forJob, items: () => held.items, wasRead: () => held.loaded && !held.error };
 }

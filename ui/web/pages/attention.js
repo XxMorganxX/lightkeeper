@@ -14,6 +14,8 @@ function setUp() {
   byId('nav-attention').dataset.waiting = 'false';
   parts.attention = createAttention({ api, toast, onError: reportFailure, onChanged: loadBoard, onDraw: () => {
     parts.bell?.draw();
+    // What an agent asks that is about no run: a run's own news comes from the board.
+    if (parts.attention?.wasRead()) parts.scenery?.asks('need', parts.attention.items().filter((item) => !item.job).map((item) => item.key));
     if (onBoard()) renderToday();
   } });
 }

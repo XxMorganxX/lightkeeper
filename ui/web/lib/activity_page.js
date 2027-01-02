@@ -11,6 +11,9 @@ import { ticketLine } from './plan_blocks.js';
 import { proposalRows, shortResearchTitle } from './research_view.js';
 import { stageWord } from './waiting_tasks.js';
 import { LANES, activityModel, findProject } from './activity.js';
+import { CUTS, paintWater } from './activity_water.js';
+import { sceneryOn, stillPicture } from './picture.js';
+import { activeByDay, strokes } from './reflections.js';
 import { createScoutRuns } from './scout_runs.js';
 
 // What an opened row shows of each list; the project's own page has the rest.
@@ -28,36 +31,77 @@ const weekday = start => new Date(start * 1000).toLocaleDateString([], { weekday
 
 const outcomeWords = { accepted: 'Accepted', rejected: 'Rejected', failed: 'Failed' };
 
-function chart(days) {
+// In the water the bars stand on the inlet's horizon. Across, everything is in percent, so the words keep
+// their size at any width.
+const WATERLINE = 96;
+
+/** One project's stroke in the water under a day. */
+function reflection({ name, depth, width, height, flip, shift, cut }, x, wide, water) {
+  const mark = svg('path', { class: 'project-cut', d: CUTS[cut], transform: `translate(${shift} 0) scale(${flip * width} ${height})`,
+    'data-key': name, 'data-traced': water.traced === name ? '' : null });
+  mark.addEventListener('pointerenter', () => water.trace(name));
+  mark.addEventListener('pointerleave', () => water.trace(null));
+  return svg('svg', { x: `${x - wide / 2}%`, y: WATERLINE + depth - 6, width: `${wide}%`, height: 12, viewBox: '-60 -6 120 12',
+    preserveAspectRatio: 'none', overflow: 'visible', 'data-key': name }, mark);
+}
+
+/** @param {object} [water] With scenery on: who ran on each day, which project is traced, and how to say which is. */
+function chart(days, water) {
   const peak = Math.max(1, ...days.map(d => d.accepted + d.rejected + d.failed));
-  const step = 350 / days.length;
-  const width = step * (days.length <= 7 ? .54 : .74);
+  const across = water ? 100 : 350;
+  const base = water ? WATERLINE : 56;
+  const tall = water ? 84 : 54;
+  const step = across / days.length;
+  const width = step * (days.length <= 7 ? water ? .5 : .54 : .74);
+  const place = value => (water ? `${value}%` : value);
   const dateFormat = new Intl.DateTimeFormat(undefined, days.length <= 7 ? { weekday: 'short' } : { day: 'numeric', month: 'short' });
   const bars = days.map((day, index) => {
     const date = new Date(day.start * 1000);
     const x = (index + .5) * step;
     const group = svg('g', {}, svg('title', {}, date.toLocaleDateString() + ' · ' + outcomes.map(k => day[k] + ' ' + k).join(', ')));
-    let y = 56;
+    let y = base;
     for (const k of outcomes) {
       if (!day[k]) continue;
-      const height = 54 * day[k] / peak;
+      const height = tall * day[k] / peak;
       y -= height;
-      group.append(svg('rect', { class: 'bar ' + k, x: x - width / 2, y, width, height: Math.max(1, height - 1), rx: 2 }));
+      group.append(svg('rect', { class: 'bar ' + k, x: place(x - width / 2), y, width: place(width), height: Math.max(1, height - 1), rx: 2 }));
     }
-    if (days.length <= 7 || index % 6 === 3) group.append(svg('text', { x, y: 74 }, dateFormat.format(date)));
+    if (water) group.append(...strokes(water.active[index].map(project => project.name)).map(one => reflection(one, x, width * 1.4, water)));
+    if (days.length <= 7 || index % 6 === 3) group.append(svg('text', { x: place(x), y: water ? 191 : 74 }, dateFormat.format(date)));
     return group;
   });
-  return svg('svg', { class: 'chart', viewBox: '0 0 350 80', role: 'img', 'aria-label': 'Daily outcomes, oldest first' }, bars);
+  return svg('svg', { class: 'chart', viewBox: water ? null : '0 0 350 80', 'data-tracing': water?.traced ? '' : null, role: 'img', 'aria-label': 'Daily outcomes, oldest first' }, bars);
 }
 
-function summary({ figures, days }) {
+/** What the strokes are, or which days the traced project ran. It repeats what its row says. */
+function waterKey(days, active, traced) {
+  const project = active.flat().find(one => one.name === traced);
+  const ran = days.filter((day, index) => active[index].some(one => one.name === traced)).map(day => weekday(day.start));
+  return el('div', { class: 'activity-key', 'aria-hidden': 'true' },
+    el('strong', { text: traced ? project?.label || traced : 'Project reflections' }),
+    el('span', { text: !traced ? 'One stroke per active project each day' : ran.join(' · ') || 'No runs on these days' }));
+}
+
+let pool = null; // The inlet, painted once and kept between drawings.
+function chartParts(days, projects, water) {
+  if (!sceneryOn()) return [chart(days)];
+  pool ||= el('div', { class: 'activity-water' });
+  const active = activeByDay(days.map(day => day.start), projects);
+  const picture = pool.childNodes[0] || stillPicture('activity-picture', paintWater);
+  morphChildren(pool, [picture, chart(days, { ...water, active })]);
+  return [waterKey(days, active, water.traced), pool];
+}
+
+function summary({ figures, days }, projects, water) {
   const stats = outcomes.map(k => el('li', { class: k },
     el('span', {}, icon(glyphs[k], 16), outcomeWords[k]), el('b', { text: figures[k] })));
   stats.push(el('li', { title: 'Median time from release to a result' },
     el('span', {}, icon('log', 16), 'Median to a result'), el('b', { text: shortDuration(figures.medianToResult) || '–' })));
   morphChildren(byId('activity-stats'), stats);
   byId('activity-chart').hidden = !days;
-  morphChildren(byId('activity-chart'), days ? [chart(days)] : []);
+  if (sceneryOn()) byId('activity').setAttribute('data-water', '');
+  else byId('activity').removeAttribute('data-water');
+  morphChildren(byId('activity-chart'), days ? chartParts(days, projects, water) : []);
 }
 
 // ---------- seven days ----------
@@ -131,6 +175,10 @@ export function createActivityPage({ defaultDays, api, read, onError }) {
   let held = { runs: null, error: null, of: null };
   let revision = 0;
   let input = null;
+  // The project whose strokes are picked out: the one under the pointer, else the one whose row has focus.
+  let pointed = null;
+  let focused = null;
+  let drawing = false;
   range.value = defaultDays === null ? 'all' : Number(defaultDays) === 30 ? '30' : '7';
 
   const scouts = createScoutRuns({ read: api.scoutTranscript, intentionName: key => input.intentionName(key), redraw: () => draw() });
@@ -183,6 +231,14 @@ export function createActivityPage({ defaultDays, api, read, onError }) {
 
   // ---------- the list ----------
 
+  const traced = () => pointed || focused;
+  /** A change of which project is traced draws the page again; one said while it is drawn waits for the next. */
+  function trace(change) {
+    const before = traced();
+    change();
+    if (sceneryOn() && traced() !== before && !drawing) draw();
+  }
+
   const rangeWords = () => ({ 7: 'Runs in the last 7 days', 30: 'Runs in the last 30 days' })[range.value] || 'Every run';
 
   function toggle(name) {
@@ -196,8 +252,10 @@ export function createActivityPage({ defaultDays, api, read, onError }) {
     const open = project.found || opened.has(name);
     const count = (value, tone) => el('span', { class: 'activity-count', dataset: { tone: value ? tone : 'none' }, text: String(value) });
     const more = (all, words) => all.length > ROWS_SHOWN ? el('a', { href: activityLink(name), text: `${words} ${all.length}` }) : null;
+    const traces = { pointerenter: () => trace(() => { pointed = name; }), pointerleave: () => trace(() => { pointed = null; }),
+      focus: () => trace(() => { focused = name; }), blur: () => trace(() => { focused = null; }) };
     return el('section', { class: 'activity-project', dataset: { key: name } },
-      el('button', { type: 'button', class: 'activity-row', 'aria-expanded': String(open), on: { click: () => toggle(name) } },
+      el('button', { type: 'button', class: 'activity-row', 'aria-expanded': String(open), dataset: { traced: sceneryOn() && traced() === name ? '' : null }, on: { click: () => toggle(name), ...traces } },
         el('span', { class: 'activity-name' }, icon('folder', 18), el('strong', { text: project.label })),
         strip(project), count(project.accepted), count(project.failed, 'bad'), count(project.openCount),
         el('span', { class: 'activity-last', dataset: { live: project.live || null }, text: project.last || '–' }),
@@ -249,13 +307,21 @@ export function createActivityPage({ defaultDays, api, read, onError }) {
 
   function draw() {
     if (byId('activity').hidden) return;
+    drawing = true;
+    try { drawPage(); } finally { drawing = false; }
+  }
+
+  function drawPage() {
     const model = modelOf();
     const now = input.now;
     byId('activity').setAttribute('data-page', target ? 'project' : 'list');
     byId('activity-back').hidden = byId('activity-settings').hidden = !target;
     byId('activity-order').hidden = byId('activity-search').hidden = Boolean(target);
     const project = target && findProject(model.projects, target);
-    summary(target ? project?.log || { figures: { accepted: 0, rejected: 0, failed: 0 }, days: null } : model.total);
+    // The chart counts every project, whatever the search shows of the list.
+    const ran = target ? project ? [project] : [] : sceneryOn() && search.value.trim() ? modelOf({ query: '' }).projects : model.projects;
+    summary(target ? project?.log || { figures: { accepted: 0, rejected: 0, failed: 0 }, days: null } : model.total, ran,
+      { traced: traced(), trace: name => trace(() => { pointed = name; }) });
     // A project's own page reads that project's list, which the note about the list of all is not about.
     const listed = model.listedSince && !(target && held.own) ? `The oldest scout run listed is from ${whenLabel(model.listedSince, now)}. A project's own page goes further back.` : '';
     byId('activity-note').textContent = held.error || listed;
@@ -272,6 +338,7 @@ export function createActivityPage({ defaultDays, api, read, onError }) {
     route({ project = null, run = null, only = '', days = null }) {
       target = project;
       wanted = run;
+      pointed = focused = null;
       lane.value = only;
       // The run a link names may be older than the range in use.
       if (rangeBefore) range.value = rangeBefore;

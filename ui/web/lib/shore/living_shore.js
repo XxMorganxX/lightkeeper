@@ -484,6 +484,11 @@ export function createLivingShore(container, { sceneMinutes, rareBirdChance, ove
 
   return {
     extend,
+    /** Where the lamp of the scene shown is in the window, and its beam's angles; null when no scene shows. */
+    lamp() {
+      if (!current?.shore.lamp || !stage.getClientRects().length) return null;
+      return lampIn({ left: 0, top: 0 });
+    },
     earned(next) {
       points = next;
     },

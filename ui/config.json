@@ -69,6 +69,7 @@
     "log_default_days": 7,
     "sources_refresh_seconds": 30,
     "pane_event_count": 3,
+    "scenery": "full",
     "shore_scene_minutes": 60,
     "shore_rare_bird_chance": 0.002,
     "shore_outing_minutes": 3,

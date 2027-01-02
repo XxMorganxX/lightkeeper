@@ -39,6 +39,7 @@ async function readBoard() {
       if (job.status === 'reported' || job.id === state.flow?.id) loadVisual(job.id, state.reports.get(job.id));
     }
     renderAll();
+    parts.scenery?.news(jobs);
     if (parts.lantern.jobId) {
       const shown = jobs.find((j) => j.id === parts.lantern.jobId);
       if (shown) parts.lantern.jobUpdated(shown);

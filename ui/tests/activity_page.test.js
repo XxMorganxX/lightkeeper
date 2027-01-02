@@ -92,3 +92,41 @@ test('an older service without scouts still shows the jobs, and says why there a
   assert.match(byId('activity-note').textContent, /older than this page/);
   assert.match(list.textContent, /Web/);
 });
+
+const scenery = (value) => { if (value) document.documentElement = { dataset: { scenery: value } }; else delete document.documentElement; };
+const chart = () => all(byId('activity-chart')).find(node => node.nodeName === 'SVG' && node.getAttribute('role') === 'img');
+const cuts = () => all(byId('activity-chart')).filter(node => node.getAttribute?.('class') === 'project-cut').map(node => node.getAttribute('data-key'));
+
+test('with scenery off the chart is the plain one: no water, no strokes', async () => {
+  scenery('off');
+  const { page } = setUp();
+  page.route({});
+  await page.load();
+  assert.equal(chart().getAttribute('viewBox'), '0 0 350 80');
+  assert.deepEqual(cuts(), []);
+  assert.equal(all(byId('activity-chart')).some(node => node.nodeName === 'CANVAS'), false);
+  assert.equal(byId('activity').getAttribute('data-water'), null);
+  scenery();
+});
+
+test('with scenery on each project leaves a stroke per day it ran, and the chart reads as before', async () => {
+  const plain = setUp();
+  plain.page.route({});
+  await plain.page.load();
+  const words = chart().textContent;
+  const said = chart().getAttribute('aria-label');
+  scenery('full');
+  const { page } = setUp({ jobs: [job('jb_1', 'merged'), job('jb_2', 'merged', { repo: 'octo/cli' }), job('jb_3', 'merged')] });
+  page.route({});
+  await page.load();
+  assert.equal(byId('activity').getAttribute('data-water'), '');
+  // The scout ran for Web too, and one project has one stroke a day.
+  assert.deepEqual(cuts().sort(), ['Web', 'octo/cli']);
+  assert.equal(chart().getAttribute('aria-label'), said);
+  assert.ok(words.includes('accepted'));
+  // A row and its strokes are shown together.
+  for (const listener of find(node => node.nodeName === 'BUTTON')[0].listeners.focus) listener();
+  assert.equal(all(byId('activity-chart')).filter(node => node.getAttribute?.('data-traced') !== null && node.getAttribute?.('class') === 'project-cut').length, 1);
+  assert.match(byId('activity-chart').textContent, /(Web|octo\/cli)/);
+  scenery();
+});

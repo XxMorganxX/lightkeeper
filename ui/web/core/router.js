@@ -60,6 +60,7 @@ function showScreen(name) {
   tabs.focusFor(name)?.focus({ preventScroll: true });
   // Live output is read only while Terminals is the page on screen.
   if (parts.terminals) parts.terminals.setWatching(name === 'terminals');
+  parts.scenery?.page(name);
   renderAll(true);
   window.scrollTo(0, 0);
 }
