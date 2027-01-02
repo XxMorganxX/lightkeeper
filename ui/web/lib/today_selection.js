@@ -1,6 +1,7 @@
 // A selection records the action the user saw. A refresh must never move a merge or an approval to a
 // different commit or report. A result is accepted from a list only to be merged, and only when nothing about it
 // has to be opened first (acceptNeedsLook).
+import { mergeSaid } from './merge_stops.js';
 import { displayTitle, keyOf, quantity } from './dashboard.js';
 import { acceptBody, acceptNeedsLook, changeFacts, mergeBody, mergeNeedsLook } from './accepting.js';
 import { waitsFor } from './job_states.js';
@@ -131,8 +132,7 @@ export async function applyDecision(row, api) {
       await api.act(id, 'accept', row.body);
       return 'Accepted. It is merged once its machine has sent it to GitHub.';
     case 'merge':
-      await api.act(id, 'merge', row.body);
-      return 'Merged.';
+      return mergeSaid(await api.act(id, 'merge', row.body));
     default:
       throw new Error('Unavailable selection');
   }

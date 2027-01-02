@@ -11,7 +11,7 @@ import json
 import sqlite3
 from typing import Any, Dict, List, Optional, Tuple
 
-from queue_service import (execution_graph as graph, fixes, merge_concerns, merge_repair, merge_watch, merge_when_green, modules, results,
+from queue_service import (execution_graph as graph, fixes, merge_concerns, merge_repair, merge_watch, merge_when_green, modules, refresh, results,
                            review_gate, validation)
 from queue_service.errors import ServiceError, missing_field, render_template
 from queue_service.states import (BRANCH, DELIVERED, DELIVERING, IN_REVIEW, LANDED, MERGE, MERGED, MERGING, PR_OPEN,
@@ -198,7 +198,7 @@ def accept(service: Any, caller: Any, job_id: Any, body: Any) -> Dict[str, Any]:
         raise service._bad("how", "one_of", values=", ".join(WAYS))
     # Accepting it to be merged asks for a reason over what the run itself said. There is no pull request yet whose
     # checks could be read: they are read when it is open, before the merge.
-    looked_at, merge_anyway = None, None
+    looked_at, merge_anyway, moved = None, None, False
     if how == MERGE:
         with service.store.reading() as connection:
             job = service._load(connection, job_id)
@@ -207,6 +207,7 @@ def accept(service: Any, caller: Any, job_id: Any, body: Any) -> Dict[str, Any]:
                 looked_at = job
         if looked_at is not None:
             merge_anyway = merge_concerns.require_reason(service, looked_at, body.get("merge_anyway"))
+            moved = looked_at["graph_version"] and refresh.base_moved(service, looked_at)
     with service.store.transaction() as connection:
         job = service._load(connection, job_id)
         service._require_status(job, [IN_REVIEW])
@@ -230,6 +231,14 @@ def accept(service: Any, caller: Any, job_id: Any, body: Any) -> Dict[str, Any]:
                                 **({"merge_anyway": merge_anyway} if merge_anyway else {}),
                                 **_changes_seen(connection, body, job, packet, refs)},
                         fields={"how_words": service.config["delivery"]["how_words"][how]})
+        if moved and not (refs and _changes_seen(connection, body, job, packet, refs)):
+            # Put on the branch first: GitHub's checks would run twice otherwise, once for a commit that cannot land.
+            waiting = service._update(connection, job["id"], now, status=resting(job))
+            if refresh.possible(service.config, connection, waiting) and not graph.changed(connection, waiting) \
+                    and not refresh.ahead(service, connection, waiting):
+                job = refresh.start(service, connection, waiting, now, ["base_moved"], asked=True)
+            else:
+                job = service._update(connection, job["id"], now, status=DELIVERING)
         return service._job_dict(job, now)
 
 
@@ -240,7 +249,8 @@ def withdraw(service: Any, caller: Any, job_id: Any, body: Any) -> Dict[str, Any
     now = service.clock()
     with service.store.transaction() as connection:
         job = service._load(connection, job_id)
-        if merge_when_green.waiting(service.config, connection, job) is not None:
+        if merge_when_green.waiting(service.config, connection, job) is not None or (
+                job["status"] == PR_OPEN and merge_repair.in_line(service, connection, job) is not None):
             # It is on GitHub and stays there. Only the merge that waits for the checks is taken back.
             service._record(connection, caller, "job.merge_called_off", job, now,
                             detail={"head_sha": job["head_sha"], "pr_url": job["pr_url"]})
@@ -305,6 +315,9 @@ def merge(service: Any, caller: Any, job_id: Any, body: Any) -> Dict[str, Any]:
         return service.carry_out_merge(caller, job["id"], raise_on_failure=True, stop=stop)
     except ServiceError as error:
         done = merge_repair.after_refusal(service, job["id"]) if error.code == "merge_failed" else None
+        now_is = service.get_job(job["id"])
+        if now_is.get("refresh") or now_is.get("lands_in_turn"):
+            return now_is  # the press holds: it lands once it is on the branch as it is now
         if done is None:
             raise
         raise ServiceError(error.status, error.code, {"reason": "%s %s" % (error.details["reason"], done)},

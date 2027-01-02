@@ -6,7 +6,7 @@ api.py joins these to its own table, so the order of checks there holds for them
 are what stands between an agent's work and the world."""
 from __future__ import annotations
 
-from queue_service import deliveries, results
+from queue_service import deliveries, refresh, results
 from queue_service.keys import APPROVER, READER, WORKER
 
 JOB = r"/v1/jobs/(?P<job_id>[^/]+)"
@@ -19,6 +19,8 @@ DELIVERY_ROUTES = [
     ("POST", JOB + r"/withdraw", (APPROVER,), "withdraw"),
     ("POST", JOB + r"/merge", (APPROVER,), "merge"),
     ("POST", r"/v1/deliveries", (WORKER,), "claim_delivery"),
+    ("POST", r"/v1/base_looks", (WORKER,), "base_looks"),
+    ("POST", JOB + r"/base_conflicts", (WORKER,), "base_conflicts"),
     ("POST", JOB + r"/delivery/renew", (WORKER,), "renew_delivery"),
     ("POST", JOB + r"/delivery/report", (WORKER,), "report_delivery"),
 ]
@@ -45,6 +47,13 @@ class DeliveryHandlers:
     def h_claim_delivery(self, request):
         request.json_body()
         return 200, deliveries.claim(self.jobs, request.caller)
+
+    def h_base_looks(self, request):
+        request.json_body()
+        return 200, refresh.to_look_at(self.jobs, request.caller)
+
+    def h_base_conflicts(self, request):
+        return 200, refresh.conflicts(self.jobs, request.caller, request.params["job_id"], request.json_body())
 
     def h_renew_delivery(self, request):
         return 200, deliveries.renew(self.jobs, request.caller, request.params["job_id"], request.json_body())

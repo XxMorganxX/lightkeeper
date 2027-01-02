@@ -59,7 +59,7 @@ export function actionsFor(job, ways = [], now = Date.now() / 1000) {
   // Approve plan goes through the UI server, so the job page offers only Dismiss, which is the service's reject.
   if (job.status === 'reported') actions.push('reject');
   if (job.status === 'in_review' && !job.fix_job) actions.push(...ways.map((how) => `accept_${how}`), 'send_back', 'reject');
-  if (job.status === 'pr_open' && !job.fix_job) actions.push('merge', ...(job.merges_when_green ? ['call_off'] : []), 'send_back', 'reject');
+  if (job.status === 'pr_open' && !job.fix_job) actions.push('merge', ...(job.merges_when_green || job.lands_in_turn ? ['call_off'] : []), 'send_back', 'reject');
   // Once a machine began, nobody can say what has already left: there is nothing to take back then.
   if (job.status === 'delivering' && !wasTaken(job)) actions.push('withdraw');
   if (job.status === 'delivering' && wasTaken(job) && !leaseHolds(job, now)) actions.push('requeue');

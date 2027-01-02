@@ -16,6 +16,7 @@ ANSWER = dict(status="done", summary="done", explanation="all", tests=["unit"], 
 
 class FinalizeCase(GraphCase):
     version = 3
+    head = HEAD
 
     def to_finalize(self, **implement):
         self.start_graph()
@@ -28,7 +29,7 @@ class FinalizeCase(GraphCase):
 
     def verify(self):
         return self.advance(dict(criteria=[dict(id="A", result="met", evidence="seen")], high_alert=False,
-                                 summary="ok"), HEAD)
+                                 summary="ok"), self.head)
 
     def account(self, ran=("python3 -m unittest",), ci=(CI,), ci_files=(".github/workflows/ci.yml",), gaps=None,
                 follow_ups=(), related=(), failed=False, changed=False, shown=None, idle=(), base=None):
@@ -40,7 +41,7 @@ class FinalizeCase(GraphCase):
                       related=list(related), summary="checked")
         raw = json.dumps({"structured_output": output}).encode()
         self.jobs.put_answer(self.f.buildbox, self.id, step["seq"],
-                             dict(attempt=1, round=0, session_id=sid, offset=0, total=len(raw),
+                             dict(attempt=1, round=self.round, session_id=sid, offset=0, total=len(raw),
                                   data=base64.b64encode(raw).decode(), sha256=hashlib.sha256(raw).hexdigest()))
         rows = []
         for number, command in enumerate(ran):
@@ -52,10 +53,10 @@ class FinalizeCase(GraphCase):
         commands = []
         if ran:
             with self.f.store.transaction() as db:
-                execution_graph.store_stream(db, self.jobs._load(db, self.id), step["seq"], 1, 0, sid, log, None, 65536)
+                execution_graph.store_stream(db, self.jobs._load(db, self.id), step["seq"], 1, self.round, sid, log, None, 65536)
             commands = [dict(tool_use_id="c0", failed=failed, transcript_sha256=hashlib.sha256(log).hexdigest())]
         body = {k: step[k] for k in ("attempt", "round", "seq", "node", "assignment_id", "input_digest")}
-        body.update(output=output, base_sha=BASE, head_sha=HEAD, session_id=sid, cost_usd=self.cost,
+        body.update(output=output, base_sha=self.base, head_sha=self.head, session_id=sid, cost_usd=self.cost,
                     duration_ms=200, commands=commands, ci_files=list(ci_files), changed=changed,
                     shown=shown if shown is not None else {t["ref"]: t["revision"] for t in step["open_tasks"]})
         if base is not None:

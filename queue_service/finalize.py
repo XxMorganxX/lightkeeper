@@ -55,9 +55,9 @@ def gaps_of(steps, limit):
             if blocks:
                 gap["blocks"] = True
     for step in steps:
-        if step["node"] != "implement":
+        if step["node"] not in ("implement", "refresh"):
             continue
-        out = step["output"]
+        out = step.get("implementation") or step["output"]
         for field, kind in SAID_BY_IMPLEMENT:
             for text in texts(out.get(field)):
                 add(kind, step, text)

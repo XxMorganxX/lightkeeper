@@ -719,6 +719,41 @@ is not among what waits for you, and has a press that calls the merge off (`with
 - Sending the work back, calling the merge off, or pressing **Merge** ends the wait. A merge that was held up while the
   setting was off does not start when it is turned on.
 
+### Finished work follows its branch
+
+Checked work is bound to the base it was verified on, and every merge into that branch moves it. The work is then not
+made again. A later round of the same job puts the same change on the branch as it is now and checks it
+(`refresh.automatic`, the setting `service.keep_results_up_to_date`, on as shipped; `queue_service/refresh.py`). It is
+for coding jobs of version 3 of the steps that are in no plan, and only for a worker that says `refreshes` in its claim.
+
+- **The round.** Its first step is `refresh`, and no session runs in it: the worker merges the result and the branch in
+  its own clone. When they fit, `verify` and `finalize` check the new commit as they would any other. When they do
+  not, `implement` gets the files in conflict first. The order and the account of the round before are carried over, so
+  the checks are held to the same criteria. The result before it stays as it is until the new one is there, and a round
+  that fails leaves it. Meanwhile the job says `refresh: {cause, asked}`.
+- **After your press.** A base that moved, a branch that is behind, and a conflict start such a round, in place of a
+  refusal (`job.refresh_started`). **Accept and merge** looks at the base first, so no pull request is opened for
+  a commit that cannot land. Your press holds for the change you read. The new result is accepted and merged without
+  another one (`job.accepted_unchanged`, which names the commit you accepted) only when all of this is true: no session
+  wrote code in the round, both results add and remove the same lines in the same files, the review packet has no
+  blocker and no changed task, and the last checks found nothing open that you had not seen. The service compares the
+  lines itself, from the changes it keeps. A change that was cut to fit cannot be compared. In every other case the
+  result waits for you, its note says why, and you press once more.
+- **Before your press.** The machine that holds a result nobody has read asks for such results every
+  `base_look_seconds` (`POST /v1/base_looks`) and tries each on its branch, with git objects alone. A conflict is told
+  (`POST /v1/jobs/{id}/base_conflicts`) and starts a round, once for a commit. For an open pull request the look at
+  GitHub says it. A base that only moved starts nothing before you press: checking every waiting result after every
+  merge would cost sessions for work you may not take, and would change what you are reading. A conflict that comes up
+  while a run is at work does not fail it: it is handed in and then put right.
+- **One at a time.** Each merge moves the branch under the others. A round for a merge you asked for starts only while
+  no other job of the same repository and branch is on its way to a merge. Until then the job says
+  `lands_in_turn: {since}`, does not wait for you, and can be called off. One that has not moved for
+  `refresh.line_seconds` holds nobody up.
+- **Limits.** At most `refresh.rounds_max` rounds for an attempt (5 as shipped), counted from the trace. After that,
+  and with the setting off, the section below applies. What a round can put right is marked `by_itself` among the stops
+  of a pull request, and is not something to attend to.
+- A reason you gave for merging over a failed check is for that commit, and is not carried to the next.
+
 ### A merge that fails is put right
 
 Your **Merge**, or **Accept and merge**, asked for the work to land. When it does not, and a session can put right
@@ -729,9 +764,9 @@ say is acted on, also after a restart.
 
 | What is in the way | Work not checked in steps | Checked work |
 |---|---|---|
-| A conflict | A session | Starts over from the current base |
-| GitHub says the branch is behind, where it must be up to date to merge | A session: the worker merges the base in | Starts over from the current base |
-| A base that moved | (does not stop it, unless GitHub says behind) | Starts over from the current base |
+| A conflict | A session | [Follows its branch](#finished-work-follows-its-branch), or else starts over from the current base |
+| GitHub says the branch is behind, where it must be up to date to merge | A session: the worker merges the base in | The same |
+| A base that moved | (does not stop it, unless GitHub says behind) | The same |
 | Another base branch, changes requested by a required review, a failed required check | A session | Stays under *Needs attention* |
 | Checks still running | Waited for | Waited for |
 | Closed, commits no result of the job made, a check that only needs your reason, a missing review, a draft, a block or refusal no look explains, checks that never ran | Never by itself | Never by itself |
@@ -889,6 +924,8 @@ rows the worker must hold the job or run. What each role is for is in [API keys]
 | `POST /v1/jobs/{id}/disposition` | approver | A run that found nothing to do: `{state: "accept" or "keep_open", packet_digest}` → `{job}` |
 | `POST /v1/jobs/{id}/closure_intents` | approver | After it landed: `{refs, packet_digest}` finishes those tasks → `{job}` |
 | `POST /v1/deliveries` | worker | `{}` → `{delivery}`: the oldest accepted result of this machine, with a claim on it, or null |
+| `POST /v1/base_looks` | worker | `{}` → `{results: [{job_id, attempt, repo, head_sha, base_branch, base_sha}]}`: the results on this machine that wait to be read, for it to try on their branch as it is now |
+| `POST /v1/jobs/{id}/base_conflicts` | worker | `{head_sha}` → `{started}`: that result conflicts with its branch now. `409 stale_head_sha` when it is not the one that waits |
 | `POST /v1/jobs/{id}/delivery/renew` | worker | `{head_sha}` → `{lease_until}` |
 | `POST /v1/jobs/{id}/delivery/report` | worker | `{head_sha, outcome: "delivered", where, base_branch, pr_url}` or `{head_sha, outcome: "failed", problem, reason}` → `{job}` |
 

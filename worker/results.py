@@ -105,7 +105,8 @@ def commit_leftovers(worker: Any, prepared: Any, record: WorktreeRecord, message
     return sha
 
 
-def freeze(worker: Any, prepared: Any, answer: Any = None, allow_unchanged: bool = False) -> Tuple[str, bool]:
+def freeze(worker: Any, prepared: Any, answer: Any = None, allow_unchanged: bool = False,
+           even_unchanged: bool = False) -> Tuple[str, bool]:
     """(the result's commit, whether this round changed anything)."""
     from .loop import RoundFailed
     worker.check_workspace(prepared)
@@ -118,7 +119,7 @@ def freeze(worker: Any, prepared: Any, answer: Any = None, allow_unchanged: bool
         if sha:
             worker.record("worker.committed_leftovers", prepared.job_id, sha=sha, round=prepared.round_number)
         work = for_run(worker, prepared)
-        made = one_commit(worker, work, message_of(worker, work), identity)
+        made = one_commit(worker, work, message_of(worker, work), identity, even_unchanged=even_unchanged)
         if not made.changed:
             if not allow_unchanged:
                 raise RoundFailed(worker.no_commit_note(answer))

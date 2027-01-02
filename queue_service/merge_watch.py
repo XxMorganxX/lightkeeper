@@ -133,6 +133,11 @@ def stops_of(service: Any, job: Any, look: PullRequestLook, ask: Asked) -> List[
         verified = verified_base(service, job)
         if verified and ask("branch_head", job["repo"], base) != verified:
             found.append(_stop(service, "base_moved", base=base))
+    from queue_service import refresh  # here, as the store reads this file before there are callers
+    if refresh.fits([one["kind"] for one in found]):
+        with service.store.reading() as db:
+            if refresh.possible(service.config, db, job):  # a merge gets past these without anything from the owner
+                found = [dict(one, by_itself=True) if one["kind"] in refresh.CAUSES else one for one in found]
     return sorted(found, key=lambda one: KINDS.index(one["kind"]))
 
 

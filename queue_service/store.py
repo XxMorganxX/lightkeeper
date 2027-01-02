@@ -68,7 +68,8 @@ CREATE TABLE IF NOT EXISTS jobs (
     premise TEXT,
     recovery TEXT,
     origin TEXT,
-    manual_release INTEGER
+    manual_release INTEGER,
+    refresh TEXT
 );
 CREATE INDEX IF NOT EXISTS jobs_by_status ON jobs (status, created_at);
 
@@ -332,7 +333,7 @@ def make_private_dir(path: str) -> None:
 
 
 # Columns that came after a database may have been made. Tables and indexes are made when missing; a column is not.
-ADDED_COLUMNS = (("jobs", "manual_release", "INTEGER"),)
+ADDED_COLUMNS = (("jobs", "manual_release", "INTEGER"), ("jobs", "refresh", "TEXT"))
 
 
 def _add_missing_columns(connection: sqlite3.Connection) -> None:

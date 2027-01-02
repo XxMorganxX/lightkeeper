@@ -177,6 +177,7 @@ anything looser: `check_not_looser` in `worker/config.py` and
 | Learnings | `learnings/` | `learnings.py` | Asked for in every session's answer, and of one more at the end of a coding run, and taken out again. Listed for you. Given to no session; you may make a held job from one |
 | Research, and the plan it makes | `research.py`, `plan_outcomes.py` | `research.py`, `plan_check.py` | Each block of an approved plan becomes a coding job, all on one machine |
 | Repairing pull requests | `fixes.py`, `merge_repair.py` | `fixes.py` | A session for merges that failed. A merge you asked for is handed over by the service itself |
+| Finished work follows its branch | `refresh.py` | `base_looks.py`, `refresh` in `graph_runner.py` | Puts a finished change on its branch as it is now, and lets your press hold for it when it stayed the same |
 | Merging once the checks pass | `merge_when_green.py` | none | A merge you asked for waits for GitHub's checks, and each look at GitHub carries it on |
 | Films | `films.py` | `films.py`, `storyboard.py`, `film_slides.py` | Off as shipped |
 | Triage, the research proposer | Limits in `jobs.py` | none: `ui/triage/`, `ui/research/` | Call a model without tools. Off as shipped. The second also draws plans, with the setting `page.draw_plans` |

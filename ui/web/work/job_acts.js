@@ -1,5 +1,6 @@
 // Presses on a job from Today: release, and the merge of an open pull request. A result is accepted on the job's
 // own page, where its change is read, or with others in a batch (lib/today_batch.js).
+import { mergeSaid } from '../lib/merge_stops.js';
 import { loadBoard } from '../core/board.js';
 import { reportFailure } from '../core/connection.js';
 import { renderAll } from '../core/draw.js';
@@ -56,8 +57,8 @@ export async function merge(jobId) {
   renderAll();
   try {
     const body = mergeBody(job);
-    await api.act(jobId, 'merge', body);
-    toast(`Merged: ${job.title}.${body.refs?.length ? ` It finished ${body.refs.join(', ')}.` : ''}`);
+    const said = mergeSaid(await api.act(jobId, 'merge', body));
+    toast(said !== 'Merged.' ? `${job.title}: ${said}` : `Merged: ${job.title}.${body.refs?.length ? ` It finished ${body.refs.join(', ')}.` : ''}`);
   } catch (err) {
     reportFailure(err);
     if (needsReason(err)) {

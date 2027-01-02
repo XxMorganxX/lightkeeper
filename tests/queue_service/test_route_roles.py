@@ -56,6 +56,8 @@ POST  J/report                                    W
 POST  J/node_result                               W
 PUT   J/result                                    W
 POST  /v1/deliveries                              W
+POST  /v1/base_looks                              W
+POST  J/base_conflicts                            W
 POST  J/delivery/renew                            W
 POST  J/delivery/report                           W
 POST  J/live                                      W

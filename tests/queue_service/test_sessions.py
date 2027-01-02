@@ -266,7 +266,7 @@ class SessionsHttpTests(ServerTestCase):
             for node, ways in steps.items():
                 if node != "learn":
                     self.assertEqual(set(ways) - {"learn"}, found[node], node)
-            self.assertEqual(execution_graph.first_node({"kind": kind, "graph_version": execution_graph.LATEST}), next(iter(steps)))
+            self.assertEqual(execution_graph.first_node({"kind": kind, "graph_version": execution_graph.LATEST, "refresh": None}), next(iter(steps)))
             for ways in steps.values():
                 self.assertTrue(set(ways) <= set(steps) | set(execution_graph.TERMINALS))
         self.assertEqual(self.request("GET", "/v1/sessions", self.approver)[1]["graph"], execution_graph.told())

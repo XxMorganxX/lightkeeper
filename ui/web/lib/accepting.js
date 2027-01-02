@@ -2,7 +2,7 @@
 //
 // The service is the judge. This decides which ways to offer, says why the others are not there, and
 // makes sure that a press names the exact commit, and for checked work the exact packet, that was read.
-import { inTheWay, mergesByItself } from './merge_stops.js';
+import { inTheWay, mergesByItself, waitsFor } from './merge_stops.js';
 import { shellWord } from './commands.js';
 import { pullRequestNumber, shortSha } from './format.js';
 
@@ -120,7 +120,7 @@ export function decisionBody(job, { how = 'merge', headSha = job.head_sha, packe
 /** Why an open pull request cannot be merged from a list, or null when it can. */
 export function mergeNeedsLook(job) {
   if (job.status !== 'pr_open' || job.fix_job) return 'It has no open pull request.';
-  if (mergesByItself(job)) return 'It merges by itself once GitHub’s checks pass.';
+  if (mergesByItself(job)) return `It merges by itself ${waitsFor(job)}.`;
   if (!job.head_sha) return 'No commit to merge.';
   const stops = inTheWay(job);
   if (stops.length) return stops.map((one) => one.text).join(' ');
@@ -199,7 +199,7 @@ export function standingWords(job, { online = null, now = 0, left = null } = {})
       return `Accepted. ${machine} takes it in a moment.`;
     case 'pr_open':
       if (job.fix_job) return FIXING;
-      if (mergesByItself(job)) return `${number ? `Pull request ${number}` : 'The pull request'} is open. It merges by itself once GitHub’s checks pass.`;
+      if (mergesByItself(job)) return `${number ? `Pull request ${number}` : 'The pull request'} is open. It merges by itself ${waitsFor(job)}.`;
       return `${number ? `Pull request ${number}` : 'The pull request'} is open and not merged.`;
     case 'merging':
       return 'GitHub is merging it.';
@@ -208,7 +208,9 @@ export function standingWords(job, { online = null, now = 0, left = null } = {})
     case 'delivered':
       return `The branch is in ${job.repo} on ${machine}, and nowhere else.`;
     default:
-      return '';
+      if (!job.refresh) return '';
+      return job.refresh.asked ? 'The branch it goes into moved. The change is put on it as it is now and checked again. If it stays the same it merges by itself, or else you read it once more.'
+        : 'The branch it goes into moved. The change is put on it as it is now and checked again before you read it.';
   }
 }
 
@@ -227,7 +229,7 @@ export function branchCommands({ branch, base, folder }) {
 
 // What can have happened to a result since it was made. Only the newest of them still counts.
 const TOLD = new Set(['run.ready', 'run.failed', 'job.accepted', 'job.approved', 'job.round_stopped', 'job.delivery_failed', 'job.delivery_withdrawn',
-  'job.delivered', 'job.merge_failed', 'job.merge_called_off', 'job.head_moved', 'job.fix_ended', 'job.sent_back']);
+  'job.delivered', 'job.merge_failed', 'job.merge_called_off', 'job.head_moved', 'job.fix_ended', 'job.sent_back', 'job.accepted_unchanged']);
 
 /** `{text, tone}`: what went wrong last with a result that waits for you, or null when nothing did. */
 export function lastTrouble(job, events) {
@@ -244,6 +246,9 @@ export function lastTrouble(job, events) {
       return detail.problem === 'checks_running' ? { tone: 'wait', text: 'GitHub is still running its checks. Merge it once they pass.' }
         : { tone: 'bad', text: `The merge did not happen${because(detail.reason)}` };
     case 'run.failed':
+      if (events.some((event) => event.kind === 'job.refresh_started' && event.attempt === newest.attempt && event.round === newest.round)) {
+        return { tone: 'bad', text: `The branch it goes into moved, and it could not be put on top of it${because(detail.note || job.note)}` };
+      }
       return { tone: 'bad', text: `The changes you asked for were not made, so this is the result from before${because(detail.note || job.note)}` };
     case 'job.fix_ended':
       return detail.result === 'updated' ? null : { tone: 'bad', text: `A session looked at the refused merge and changed nothing${because(detail.note)}` };

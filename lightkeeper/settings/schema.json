@@ -123,6 +123,12 @@
       "example": false,
       "help": "When a merge you asked for cannot be made for a reason a session can put right, one starts by itself, and you read what it makes before it goes out. false waits for your press."
     },
+    "service.keep_results_up_to_date": {
+      "type": "yes_no", "from": "here", "to": ["service:refresh.automatic"],
+      "default": true,
+      "example": false,
+      "help": "When the branch that finished work goes into moves, the work is put on it as it is now and checked again. A merge you asked for goes on by itself if the change stayed the same. false has the work start over instead."
+    },
     "service.merge_when_checks_pass": {
       "type": "yes_no", "from": "here", "to": ["service:merge_when_green.automatic"],
       "default": true,

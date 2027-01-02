@@ -120,6 +120,7 @@
       "run_failed.result_refused": {"what": "The run finished, but its change was not taken in.", "next": "Look at the reason, then run it again.", "actions": ["requeue", "open", "dismiss"]},
       "run_failed.report_refused": {"what": "The run finished, but its result was not accepted.", "next": "Look at the reason, then run it again.", "actions": ["open", "requeue", "dismiss"]},
       "run_failed.invalid_job": {"what": "{machine} cannot run this job.", "next": "Fix what the reason names, or dismiss it.", "actions": ["dismiss", "requeue"]},
+      "round_failed.refresh": {"what": "The branch it goes into moved, and it could not be put on top of it.", "next": "Look at the reason, then accept it again, or send it back.", "actions": ["open"]},
       "round_failed": {"what": "The changes you asked for were not made. The result before them is as it was.", "next": "Send it back again, or accept it as it is.", "actions": ["open"]},
       "delivery_failed": {"what": "You accepted it, but {machine} could not deliver it. The work is safe.", "next": "Look at the reason, then accept it again.", "actions": ["open"]},
       "delivery_failed.result_missing": {"what": "{machine} no longer has the work you accepted.", "next": "Run it again, or reject it.", "actions": ["open", "requeue"]},
@@ -272,12 +273,25 @@
     "wait_seconds_max": 86400,
     "gave_up": "GitHub's checks did not finish in time, so it was not merged. {what}"
   },
+  "refresh": {
+    "automatic": true,
+    "rounds_max": 5,
+    "line_seconds": 10800,
+    "looks_max": 20,
+    "feedback": "The branch this work goes into has moved since the work was verified. Nothing else is asked for. Keep the change as it is. Incorporate the latest base commit, resolve any conflict so that both sides keep what they do, and change nothing beyond that.",
+    "to_read": {
+      "changed": "The branch it goes into moved, and the change had to be altered to fit. Read it, then accept it once more.",
+      "blocked": "The branch it goes into moved, and it was put on top of it. Something has to be settled before it can merge.",
+      "findings": "The branch it goes into moved, and it was put on top of it. The last checks found something you have not seen. Read it, then accept it once more."
+    }
+  },
   "fixes": {
     "automatic": true,
     "automatic_tries_max": 2,
     "automatic_said": {
       "fix": "A session is on it, and what it makes comes back to you to read.",
       "held": "It was handed to a session, which waits for your release.",
+      "refresh": "It is being put on that branch as it is now and checked again. An unchanged change then merges by itself.",
       "run_again": "It is starting over from the current code, and the new result comes back to you to read."
     },
     "targets_max": 10,
@@ -767,6 +781,9 @@
     "run.failed": "Run of {job_id} on {machine} failed in round {round}: {note}",
     "transcript.stored": "Transcript of {job_id} attempt {attempt} round {round} stored ({bytes} bytes)",
     "job.sent_back": "{actor} sent {job_id} back for round {round}: {note}",
+    "job.refresh_started": "The branch that {job_id} goes into moved. Lightkeeper is putting the change on it as it is now",
+    "job.refresh_started.asked": "The branch that {job_id} goes into moved. Lightkeeper is putting the change on it as it is now, and merges it if it stays the same",
+    "job.accepted_unchanged": "The change of {job_id} is the one that was accepted, now at {short_sha}. Lightkeeper merges it, as it was asked to",
     "job.accepted": "{actor} accepted {job_id} at {short_sha} as {how_words}",
     "job.accepted.waits": "{actor} accepted {job_id} at {short_sha} as {how_words}. It waits for {machine}, which is off",
     "job.delivery_started": "{machine} is delivering {job_id} at {short_sha}",

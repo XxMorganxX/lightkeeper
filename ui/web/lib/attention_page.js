@@ -1,6 +1,7 @@
 // Needs attention (SPEC, When something fails): what failed and waits on the owner, each with what happened, why, and the
 // one press that deals with it. The service makes the list and its words; `why` can quote an agent, so all of
 // it goes through el() as text.
+import { mergeSaid } from './merge_stops.js';
 import { whyNotRead } from './api.js';
 import { byId, el } from './dom.js';
 import { ago, nowSeconds, repoName } from './format.js';
@@ -45,7 +46,7 @@ function actionFor(name, item, { api }) {
       return session.status === 'held' ? 'Handed to a session, which waits for your release.' : 'A session is on it. What it makes comes back to you to read.';
     } };
     case 'accept_base': return { label: `Accept ${item.base}`, twice: `Press again to settle ${String(item.head_sha).slice(0, 7)} into ${item.base}. This cannot be undone.`,
-      run: async (anyway = {}) => { await api.act(item.job, 'merge', { head_sha: item.head_sha, base_branch: item.base, ...anyway }); return 'Merged.'; } };
+      run: async (anyway = {}) => mergeSaid(await api.act(item.job, 'merge', { head_sha: item.head_sha, base_branch: item.base, ...anyway })) };
     default: return null;
   }
 }

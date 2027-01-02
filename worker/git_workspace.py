@@ -327,6 +327,17 @@ class Git:
             merged.append(block)
         return {"combined": current, "merged": merged, "conflicts": conflicts}
 
+    def conflicts_in(self, git_dir: str, first: str, second: str) -> bool:
+        """Whether two commits conflict, tried with objects alone in a git folder the worker made."""
+        for sha in (first, second):
+            if not SHA_PATTERN.match(sha):
+                raise ValueError("not a commit")
+        tried = self.run(git_dir, git_dir, ["merge-tree", "--write-tree", "--name-only", "--no-messages", first, second],
+                         check=False, isolated=True)
+        if tried.returncode not in (0, 1) or not tried.stdout.strip():
+            raise GitError("git merge-tree failed (%d): %s" % (tried.returncode, tried.stderr.strip()[-500:]))
+        return tried.returncode == 1
+
     def default_branch(self, clone: str) -> str:
         """Asked of the remote, not read from refs/remotes/origin/HEAD, which a run can move."""
         if not self.builds_on_origin(clone):

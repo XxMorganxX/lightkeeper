@@ -24,6 +24,7 @@ class GraphCase(OutcomeTestCase):
     config_overrides = {"graph": {"repos": [REPO]}}
     version = 1
     cost = 0.1
+    round, base = 0, BASE
 
     def start_graph(self, **fields):
         self.job = self.f.add_released_job(**fields)
@@ -41,28 +42,28 @@ class GraphCase(OutcomeTestCase):
         sid = str(uuid.uuid4())
         raw = json.dumps({"structured_output": output}).encode()
         self.jobs.put_answer(self.f.buildbox, self.id, step["seq"],
-                             dict(attempt=1, round=0, session_id=sid, offset=0, total=len(raw),
+                             dict(attempt=1, round=self.round, session_id=sid, offset=0, total=len(raw),
                                   data=base64.b64encode(raw).decode(), sha256=hashlib.sha256(raw).hexdigest()))
-        self.body = dict(step, output=output, base_sha=BASE, head_sha=head, session_id=sid,
+        self.body = dict(step, output=output, base_sha=self.base, head_sha=head, session_id=sid,
                          cost_usd=self.cost, duration_ms=200)
         if step["node"] == "verify" and observed:
             with self.f.store.transaction() as db:
                 job = self.jobs._load(db, self.id)
                 raw_log = json.dumps(dict(sessionId=sid, type="user", message=dict(content=[
                     dict(type="tool_result", tool_use_id="test", is_error=False)]))).encode()
-                execution_graph.store_stream(db, job, step["seq"], 1, 0, sid, raw_log, None, 4096)
+                execution_graph.store_stream(db, job, step["seq"], 1, self.round, sid, raw_log, None, 4096)
                 self.body["commands"] = [dict(tool_use_id="test", failed=False,
                                               transcript_sha256=hashlib.sha256(raw_log).hexdigest())]
         self.step = self.jobs.node_result(self.f.buildbox, self.id, self.body)
         return self.step["node"]
 
     def report(self, outcome, **fields):
-        return self.jobs.report(self.f.buildbox, self.id, dict(outcome=outcome, attempt=1, round=0,
+        return self.jobs.report(self.f.buildbox, self.id, dict(outcome=outcome, attempt=1, round=self.round,
                                                                session_id=SESSION_A, **fields))
 
     def ready(self, head=HEAD):
         """The verified commit is handed in."""
-        results.put(self.jobs, self.f.buildbox, self.id, result_of(self.jobs.get_job(self.id), head, base_sha=BASE))
+        results.put(self.jobs, self.f.buildbox, self.id, result_of(self.jobs.get_job(self.id), head, base_sha=self.base))
         return self.report("ready", head_sha=head)
 
     def define(self):

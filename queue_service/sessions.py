@@ -16,7 +16,7 @@ from queue_service import execution_graph, live_digest, preflight
 
 AT_WORK = """
 SELECT j.id, j.title, j.repo, j.machine, j.status, j.lease_until, j.started_at, j.attempt, j.round, j.block, j.parent_job,
-       j.kind, j.graph_version, j.graph_started, p.title AS parent_title,
+       j.kind, j.graph_version, j.graph_started, j.refresh, p.title AS parent_title,
        (SELECT MAX(c.claimed_at) FROM claims c WHERE c.job_id = j.id AND c.attempt = j.attempt AND c.round = j.round) AS claimed_at
   FROM jobs j LEFT JOIN jobs p ON p.id = j.parent_job
  WHERE j.status IN ('claimed', 'running') ORDER BY j.created_at, j.rowid"""

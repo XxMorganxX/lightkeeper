@@ -21,11 +21,13 @@ READ_ONLY = {"understand", "cross_check", "relevance", "challenge", "reinvestiga
 # The coding steps that are told to read the repository's own instruction files (SPEC, Learnings).
 FOLLOWS_THE_REPOSITORY = ("understand", "cross_check", "implement", "verify", "finalize")
 NODES = {"code": {"understand", "cross_check",
-                  "relevance", "challenge", "reinvestigate", "define", "implement", "verify", "finalize", "learn"},
+                  "relevance", "challenge", "reinvestigate", "define", "implement", "verify", "finalize", "learn", "refresh"},
          "check": {"check"}, "research": {"research", "plan_challenge"}}
 # The steps that judge whether the problem is still there: they are told where to look first.
 PREMISE_NODES = ("relevance", "challenge", "reinvestigate", "understand", "cross_check")
-ORDER_NODES = ("define", "understand")
+# The first step of a round that puts a finished result on its branch as it is now. It carries the order.
+REFRESH = "refresh"
+ORDER_NODES = ("define", "understand", REFRESH)
 # What the service refuses a step's receipt for when the answer did not hold what was asked.
 EVIDENCE_ERRORS = ("invalid_node_result", "duplicate_criterion", "missing_ticket_coverage", "omitted_requirement",
                    "missing_criteria")
@@ -156,7 +158,8 @@ class GraphRunner:
             self.assigned = assignment
             if node not in NODES[run.kind]:
                 return self.finish(assignment)
-            body = self.learn(assignment) if node == "learn" else self.execute(assignment)
+            body = (self.learn(assignment) if node == "learn" else self.refresh(assignment) if node == REFRESH
+                    else self.execute(assignment))
             if run.stop_turn.is_set():
                 break
             self.worker.flush()
@@ -213,9 +216,11 @@ class GraphRunner:
             return
         if not self.git.has_commit(run.record.clone, now):
             self.git.fetch_base(run.record.clone, source, run.base_branch)
-        if self.git.merge_in_order(run.record.clone, now, [(1, candidate)])["conflicts"]:
+        conflicts = self.git.merge_in_order(run.record.clone, now, [(1, candidate)])["conflicts"]
+        if conflicts and (self.job.get("graph_version") or 0) < 3:
             raise RoundFailed(self.worker.note("base_changed"))
-        self.worker.record("worker.base_moved", run.job_id, base_sha=now, was=self.base, candidate=candidate)
+        # Finished work of today's steps is handed in all the same: a round of its own puts it on the branch.
+        self.worker.record("worker.base_conflicts" if conflicts else "worker.base_moved", run.job_id, base_sha=now, was=self.base, candidate=candidate)
 
     def require_clean(self, run, sha):
         self.worker.check_workspace(run)
@@ -509,6 +514,33 @@ class GraphRunner:
         finally:
             self.remove_disposable(record)
 
+    def refresh(self, assignment):
+        """Puts the result on its branch as it is now, without a session: the same change, or the files in which the two
+        do not fit. Done again after a restart it starts from the same commits."""
+        run = self.run_info
+        folder = RunFolder(self.root.path / (self.prefix + "node-%d" % assignment["seq"]))
+        receipt = folder.path / "node-result.json"
+        if receipt.exists():
+            return json.loads(receipt.read_text())
+        self.worker.check_workspace(run)
+        results.go_back_to(self.worker, run.record, self.root, self.job, run.since_sha)
+        merge = self.git.merge_in_order(run.record.clone, self.base, [(1, run.since_sha)])
+        files, head = [path for one in merge["conflicts"] for path in one["files"]], None
+        if merge["conflicts"]:
+            files = files or ["-"]
+        else:
+            self.git.put_back(run.record, merge["combined"])
+            head, _ = results.freeze(self.worker, run, even_unchanged=True)
+            self.require_clean(run, head)
+        self.root.update_meta(candidate=head)
+        self.worker.record("worker.base_merged", run.job_id, base_sha=self.base, was=run.since_sha, head_sha=head,
+                           conflicts=files[:50], conflict_count=len(files))
+        body = {k: assignment[k] for k in ("attempt", "round", "seq", "node", "assignment_id", "input_digest")}
+        body.update(session_id=str(uuid.uuid4()), base_sha=self.base, head_sha=head, conflicts=files)
+        folder.create()
+        folder.write_text(receipt, json.dumps(body))
+        return body
+
     def skip(self, assignment, folder, session, reason, run=None, cost=None):
         """The receipt of a last step that gave nothing. The service asks once more, then hands in what was verified
         and says that this was not done."""
@@ -679,7 +711,8 @@ class GraphRunner:
         worked = [h for h in history if h["node"] != "learn"]
         if len(worked) != len(history):
             self.renew()  # the report needs a live lease, and the look back took its time
-        implementation = next((h["output"] for h in reversed(history) if h["node"] == "implement"), None)
+        implementation = next((h.get("implementation") or h["output"] for h in reversed(history)
+                               if h["node"] in ("implement", REFRESH)), None)
         turn = self.report_turn(implementation, meta)
         if node == "deliver" and run.kind == "code":
             if (not meta["candidate"] or meta["verified"] != meta["candidate"] or not implementation

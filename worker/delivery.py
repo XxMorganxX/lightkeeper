@@ -20,6 +20,7 @@ import time
 from typing import Any, Dict, List, Optional
 
 from . import again, bundles, results
+from .base_looks import BaseLooks
 from .git_workspace import (JOB_BRANCH_PATTERN, SHA_PATTERN, GitError, PushRejected, is_safe_branch_name)
 from .pull_requests import PullRequestError, as_code_block, as_code_span, is_pull_request_url
 from .repos import github_slug_from_url, is_github, same_slug, ways_out
@@ -48,6 +49,7 @@ class Deliveries:
         self.worker = worker
         self.config = worker.config
         self.at_work = False  # a worker that finishes waits for the delivery under way
+        self.base_looks = BaseLooks(worker)
         self._unreachable = False
         self._gh_asked: Optional[float] = None
         self._gh_works = False
@@ -70,6 +72,8 @@ class Deliveries:
             worked, self.at_work = False, True
             try:
                 worked = self.run_one()
+                if not worked:
+                    self.base_looks.when_due()
             except Exception:  # noqa: BLE001 - one odd delivery must not end the thread
                 log.exception("a delivery failed")
             finally:

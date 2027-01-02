@@ -11,7 +11,7 @@ import re
 import sqlite3
 from typing import Any, Dict, Iterator, List, Mapping, Optional
 
-from queue_service import background, fixes, merge_repair, merge_watch, modules, owner_settings, places, preflight
+from queue_service import background, fixes, merge_repair, merge_watch, modules, owner_settings, places, preflight, refresh
 from queue_service.errors import render_template
 from queue_service.states import MERGED, RESTING
 
@@ -104,7 +104,7 @@ class _Reader:
     def results(self) -> Iterator[Item]:
         for job in self.db.execute("SELECT * FROM jobs WHERE status IN (?, ?) AND fix_job IS NULL", RESTING).fetchall():
             look = merge_watch.kept(self.db, job)
-            stops = [one for one in look["stops"] if one["kind"] != "checks_pending"] if look else []
+            stops = [one for one in look["stops"] if one["kind"] != "checks_pending" and not one.get("by_itself")] if look else []
             if stops:
                 yield self.repaired(job, self.stopped(job, look, stops))
                 continue
@@ -135,7 +135,11 @@ class _Reader:
                 yield self.item(words if words in self.settings["words"] else "delivery_failed", "delivery_failed:%d" % event["seq"],
                                 event["received_at"], seen["reason"], job, kind="delivery_failed", branch=job["branch"])
             elif event and event["kind"] == "run.failed" and event["round"] == job["round"]:
-                yield self.item("round_failed", "round_failed:%d" % event["seq"], event["received_at"], job["note"], job)
+                yield self.item("round_failed.refresh" if refresh.of(job) else "round_failed", "round_failed:%d" % event["seq"],
+                                event["received_at"], job["note"], job, kind="round_failed")
+            elif event and event["kind"] == "graph.settled" and event["round"] == job["round"] and refresh.of(job):
+                yield self.item("round_failed.refresh", "round_failed:%d" % event["seq"], event["received_at"], job["note"], job,
+                                kind="round_failed")
 
     def stopped(self, job: sqlite3.Row, look: Mapping[str, Any], stops: List[Dict[str, Any]]) -> Item:
         """What stands in the way of its merge, pressed or not. The first stop has the first press."""

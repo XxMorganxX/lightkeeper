@@ -21,7 +21,7 @@ import threading
 import time
 from typing import Any, Callable, Dict, Iterable, List, Optional, Set
 
-from queue_service import attention, background, decisions, deliveries, fixes, links, merge_concerns, merge_repair, merge_watch, merge_when_green, modules, premise as premises, preflight, trash, execution_graph as graph, final_reports, results, review_gate, plan_outcomes, task_dispositions, live_output, model_calls, notifications, research, run_outcomes, trace, transcripts, validation
+from queue_service import attention, background, decisions, deliveries, fixes, links, merge_concerns, merge_repair, merge_watch, merge_when_green, modules, premise as premises, preflight, refresh, trash, execution_graph as graph, final_reports, results, review_gate, plan_outcomes, task_dispositions, live_output, model_calls, notifications, research, run_outcomes, trace, transcripts, validation
 from queue_service.decision_archive import DecisionArchive
 from queue_service.errors import ServiceError, missing_field, render_template
 from queue_service.owner_settings import OwnerSettings
@@ -78,7 +78,7 @@ JSON_COLUMNS = ("ticket_refs", "context_refs", "note_paths", "targets", "prerequ
 FIXED_COLUMNS = {"id", "created_at", "source", "kind", "ticket_refs", "context_refs", "note_paths", "watch_id",
                  "input_key", "parent_job", "block", "targets", "prerequisite_refs", "premise", "origin"}
 # `graph_version` and `source_keys` are given once: by a new attempt of a job that had no steps (`_new_attempt`).
-UPDATABLE_COLUMNS = frozenset(JOB_COLUMNS + ("graph_started", "preflight", "recovery", "graph_version", "source_keys")) - FIXED_COLUMNS
+UPDATABLE_COLUMNS = frozenset(JOB_COLUMNS + ("graph_started", "preflight", "recovery", "graph_version", "source_keys", "refresh")) - FIXED_COLUMNS
 RESEARCH_ONLY_FIELDS = ("ticket_refs", "context_refs", "prerequisite_refs", "note_paths", "watch_id", "input_key")
 RESEARCH_CAP_WINDOW_SECONDS = 24 * 3600
 
@@ -205,6 +205,9 @@ class JobService:
             job["preflight"] = preflight.state(row)
         if row["manual_release"]:
             job["manual_release"] = True
+        following = refresh.said_of(row)
+        if following:
+            job["refresh"] = following
         if row["recovery"] and not row["round"]:
             job["recovery"] = json.loads(row["recovery"])
         if row["required_checks"] or row["graph_version"]:
@@ -386,6 +389,7 @@ class JobService:
         if row["status"] == PR_OPEN and row["pr_url"]:
             job["merge_look"] = merge_watch.kept(connection, row)
             job["merges_when_green"] = merge_when_green.waiting(self.config, connection, row)
+            job["lands_in_turn"] = merge_repair.in_line(self, connection, row)
         return job
 
     def require_seen_by(self, job_id: Any, machine: str) -> None:
@@ -1598,7 +1602,8 @@ class JobService:
                 "SELECT * FROM jobs WHERE status = ? AND machine = ? ORDER BY created_at, rowid",
                 (CHANGES_REQUESTED, machine)) if KIND_CODE in kinds and open_here(job)
                 and preflight.state(job).get("not_before", 0) <= now
-                and (not job["graph_version"] or job["graph_version"] in capable)), None)
+                and (not job["graph_version"] or job["graph_version"] in capable)
+                and (not refresh.of(job) or (body or {}).get("refreshes") is True)), None)
             resume = job is not None
             if job is None:
                 job = self._first_claimable_queued_job(connection, machine, now, kinds, capable, open_here)
@@ -1624,7 +1629,8 @@ class JobService:
                 job = preflight.screen(self, connection, job, caller, now)
                 if preflight.state(job).get("held"):
                     return {"job": None}
-                if mode != "off" and "preflight_result" not in (body or {}):
+                # Whether the work is needed was settled before it was made.
+                if mode != "off" and not refresh.of(job) and "preflight_result" not in (body or {}):
                     return preflight.offer(self, connection, job, caller, now) if p1 else {"job": None}
             # The branch is fixed once per attempt. The fork it may go to is chosen when it is accepted.
             branch = job["branch"] or self.config["branch_template"].format(job_id=job["id"], attempt=job["attempt"])
@@ -1948,11 +1954,14 @@ class JobService:
                 detail.update(head_sha=head_sha, base_sha=made["base_sha"], change=results.change_of(made))
                 # What the last step proposes waits for the owner's yes, like any task a source offers.
                 modules.propose(connection, self, job, graph.proposals(assessment.get("steps")), now)
+                follows = refresh.of(job)
             else:
                 return self._job_dict(self._run_failed(connection, caller, job, now, note, detail, cleaned, body,
                                                        assessment.get("steps"), leave_outcome), now)
             self._record(connection, caller, kind, job, now, detail=detail, fields={"note": note or "-"})
             leave_outcome(connection, job)
+            if kind == "run.ready" and follows:
+                job = refresh.go_on(self, connection, job, now)
             # A run of a plan just stopped moving: it may have been the last one.
             self._queue_plan_check(connection, job, now)
             return self._job_dict(job, now)
@@ -2385,6 +2394,10 @@ class JobService:
         default. `ask` remembers what it was told within one look at several pull requests."""
         named = merge_watch.base_for(self.config, job["repo"], job["base_branch"])
         return named or (ask("default_branch", job["repo"]) if ask else self.pull_request_host.default_branch(job["repo"]))
+
+    def expected_base_named(self, job: sqlite3.Row) -> str:
+        """The same without asking GitHub: '' stands for the repo's default branch."""
+        return merge_watch.base_for(self.config, job["repo"], job["base_branch"]) or ""
 
     def _base_now(self, job: sqlite3.Row) -> Dict[str, Any]:
         """For a job added before its repo had a work branch: what changes when it starts from nothing."""

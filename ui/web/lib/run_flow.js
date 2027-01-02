@@ -10,6 +10,7 @@ import { verdict } from './session_state.js';
 const WORDS = {
   understand: ['Understand', 'Finds the cause, writes the order'], cross_check: ['Cross-check', 'Tries to prove that wrong'],
   implement: ['Implement', 'Writes the code'], verify: ['Verify', 'Checks it in a fresh copy'], finalize: ['Finalize', 'Runs the CI checks, accounts for what is open'],
+  refresh: ['Update', 'Puts the finished change on its branch as it is now'],
   learn: ['Learn', 'Looks back over the whole run for what others should know. Changes nothing'],
   research: ['Research', 'Reads the code, writes a plan'], plan_challenge: ['Challenge', 'Tries to prove the plan wrong'],
 };
@@ -35,7 +36,7 @@ export function tracksOf(graph) {
 export const SINGLES = Object.freeze({ code: 'Coding in one step', check: 'Plan check', fix: 'Merge repair', scout: 'Scouts' });
 
 // The steps of version 1 of the coding graph, at the step of today's that does the same.
-const EARLIER = { relevance: 'understand', reinvestigate: 'understand', challenge: 'cross_check', define: 'cross_check' };
+const EARLIER = { relevance: 'understand', reinvestigate: 'understand', challenge: 'cross_check', define: 'cross_check', refresh: 'implement' };
 // What the service names as the next step of a run that has none left: its machine is handing the result in.
 const OVER = { deliver: 'code', no_change: 'code', partial: 'code', parked: null, research_report: 'research' };
 
@@ -103,7 +104,7 @@ export function whyWaiting(job, workers, now) {
   const only = job.status === 'changes_requested' ? job.machine : job.pin_machine;
   if (!only) return '';
   const off = workers.some((worker) => worker.machine === only && !worker.online);
-  return `${job.status === 'changes_requested' ? 'Sent back, for' : 'For'} ${only}${off ? ', which is off' : ''}`;
+  return `${job.status === 'changes_requested' ? (job.refresh ? 'Update, for' : 'Sent back, for') : 'For'} ${only}${off ? ', which is off' : ''}`;
 }
 
 /** Oldest first, as the service hands them out (JobService.claim): what was sent back before what is new. */

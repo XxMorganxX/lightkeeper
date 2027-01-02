@@ -25,13 +25,29 @@ export function stopsOf(job) {
 }
 
 /** The stops something has to be done about before it can merge. */
-export const inTheWay = (job) => stopsOf(job).filter((one) => !NO_PRESS.has(one.kind));
+export const inTheWay = (job) => stopsOf(job).filter((one) => !NO_PRESS.has(one.kind) && !one.by_itself);
 
-/** True while the merge you asked for only waits for GitHub's checks: it happens by itself, and waits on no press. */
-export const mergesByItself = (job) => Boolean(job?.status === 'pr_open' && !job.fix_job && job.merges_when_green) && !inTheWay(job).length;
+/** True while the merge you asked for waits for GitHub's checks or for its turn: it happens by itself, and waits on no press. */
+export const mergesByItself = (job) => Boolean(job?.status === 'pr_open' && !job.fix_job && (job.merges_when_green || job.lands_in_turn)) && !inTheWay(job).length;
+
+/** What a merge that happens by itself waits for. */
+export const waitsFor = (job) => (job.lands_in_turn ? 'once it is its turn' : 'once GitHub’s checks pass');
+
+/** What is being done with finished work whose branch moved, or '' for any other job (SPEC, Finished work follows its branch). */
+export function followsBranch(job) {
+  if (!job?.refresh) return '';
+  return job.refresh.asked ? 'Updating to the latest code, then it merges' : 'Updating to the latest code';
+}
+
+/** What to say once a press on Merge was answered with this job: a merge can go on by itself from there. */
+export function mergeSaid(job) {
+  if (job?.refresh) return 'Its branch moved. The change is put on it as it is now, and merges by itself if it stays the same.';
+  return mergesByItself(job) ? `It merges by itself ${waitsFor(job)}.` : 'Merged.';
+}
 
 /** The first stop in a word or two, or '' when nothing stops it. A newer service may name one not known here. */
 export function stopWord(job) {
-  const [first] = stopsOf(job);
+  // What a merge gets past by itself is no news for a row.
+  const [first] = stopsOf(job).filter((one) => !one.by_itself);
   return first ? SHORT[first.kind] || 'Cannot merge yet' : '';
 }

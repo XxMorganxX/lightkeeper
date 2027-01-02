@@ -39,6 +39,10 @@ BASE_SEQ = 10000
 # it and stands, whatever the step gives: nothing of its answer is read here. A run that failed has no place for it in
 # the graph, so its session's transcript is kept under a number of its own.
 LEARN = "learn"
+# The first step of a round that puts a finished result on its branch as it is now (refresh.py). No session runs: the
+# machine merges, and says whether the two fit. So it is no place an agent can stand, and WAYS does not name it. The
+# step carries the order and the account of the round before, which the checks after it are held to.
+REFRESH = "refresh"
 ENDINGS = ("deliver", "parked", "partial", "no_change")
 AFTER_SEQ = 2 * BASE_SEQ
 
@@ -105,12 +109,19 @@ def changed(db, job, tickets=None):
     return found
 
 
+def refreshes(job):
+    said = json.loads(job["refresh"]) if job["refresh"] else None
+    return bool(said and said["round"] == job["round"])
+
+
 def history(db, job):
     return [json.loads(row[0]) for row in db.execute(
         "SELECT body FROM graph_steps WHERE " + KEY + " ORDER BY seq", identity(job))]
 
 
 def first_node(job):
+    if refreshes(job):
+        return REFRESH
     return {"research": "research", "check": "check"}.get(
         job["kind"], "relevance" if job["graph_version"] == 1 else "understand")
 
@@ -172,7 +183,7 @@ def criteria_for(order, job):
 
 def work_order(steps):
     """The latest order: the define step's in version 1, the understanding's in version 2."""
-    return next((s["output"] for s in reversed(steps) if s["node"] == "define" or (
+    return next((s["output"] for s in reversed(steps) if s["node"] in ("define", REFRESH) or (
         s["node"] == "understand" and s["output"]["verdict"] in ACTIONABLE)), None)
 
 
@@ -303,7 +314,7 @@ def route(job, steps, node, out, head, final=None):
 
 def retry_verification(job, steps):
     """One verifier that starts fresh, for a commit whose check proved nothing either way."""
-    return "verify" if job["graph_version"] >= 2 and steps[-1]["node"] == "implement" else "partial"
+    return "verify" if job["graph_version"] >= 2 and steps[-1]["node"] in ("implement", REFRESH) else "partial"
 
 
 def advance(db, job, b, now, config):
@@ -322,6 +333,8 @@ def advance(db, job, b, now, config):
     sid = b.get("session_id")
     require(validation.is_session_id(sid) and not db.execute(
         "SELECT 1 FROM graph_steps WHERE session_id=?", (sid,)).fetchone(), "session_mismatch")
+    if a["node"] == REFRESH:
+        return _refreshed(db, job, steps, b, request_digest, now, config), True
     if a["node"] == LEARN:
         return _learned(db, job, steps, b, request_digest, now, config), True
     # The last step before handing in may be given up: the work is verified by then, and must not be lost to it.
@@ -400,6 +413,25 @@ def _record(db, job, steps, item, request_digest, now, config):
     db.execute("INSERT INTO graph_steps VALUES(?,?,?,?,?,?,?,?)",
                (*identity(job), item["seq"], item["session_id"], now, request_digest, canonical_json(item)))
     return assignment(db, job, steps+[item], config)
+
+
+def _refreshed(db, job, steps, b, request_digest, now, config):
+    """The change on the branch as it is now, or that the two do not fit: then a session puts that right."""
+    base, head, files = b.get("base_sha"), b.get("head_sha"), b.get("conflicts")
+    require(validation.is_head_sha(base) and isinstance(files, list) and all(words(path) for path in files))
+    require(bool(files) != validation.is_head_sha(head))
+    earlier = [json.loads(row[0]) for row in db.execute(
+        "SELECT body FROM graph_steps WHERE job_id=? AND attempt=? AND round<? ORDER BY round, seq",
+        (job["id"], job["attempt"], job["round"]))]
+    order = work_order(earlier)
+    implementation = next((s.get("implementation") or s["output"] for s in reversed(earlier)
+                           if s["node"] in ("implement", REFRESH)), None)
+    require(order and implementation, "no_graph")
+    item = dict(seq=1, commands=[], missing_evidence=[], node=REFRESH, output=order, implementation=implementation,
+                conflicts=[finalize.cut(path, 300) for path in files[:50]], next="implement" if files else "verify",
+                session_id=b["session_id"], base_sha=base, head_sha=head or None, cost_usd=0, duration_ms=0, at=now,
+                started_at=job["graph_started"], digest=None)
+    return _record(db, job, steps, item, request_digest, now, config)
 
 
 def _learned(db, job, steps, b, request_digest, now, config):
@@ -483,7 +515,7 @@ def settlement(db, job, body):
             require(done[-1]["head_sha"] == body.get("head_sha"), "stale_head_sha")
     order = work_order(steps)
     result = {"ready": "verified", "failed": "unknown", "research": "assessed", "check": "assessed"}.get(outcome, outcome)
-    implementation = next((s["output"] for s in reversed(steps) if s["node"] == "implement"), {})
+    implementation = next((s.get("implementation") or s["output"] for s in reversed(steps) if s["node"] in ("implement", REFRESH)), {})
     missing = [] if outcome != "parked" else [done[-1]["output"].get("evidence", "Required evidence unavailable")]
     if done:
         missing.extend(done[-1].get("missing_evidence", []))

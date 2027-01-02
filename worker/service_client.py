@@ -126,6 +126,12 @@ class ServiceClient:
     def put_result(self, job_id: str, body: Dict[str, Any]) -> Dict[str, Any]:
         raise NotImplementedError
 
+    def base_looks(self) -> Dict[str, Any]:
+        raise NotImplementedError
+
+    def base_conflicts(self, job_id: str, head_sha: str) -> Dict[str, Any]:
+        raise NotImplementedError
+
     def claim_delivery(self) -> Dict[str, Any]:
         raise NotImplementedError
 
@@ -282,7 +288,7 @@ class HttpServiceClient(ServiceClient):
         # Says which kinds of job this worker can run: the service gives a research job only to a
         # worker that names it, so an older worker never runs one as a coding job.
         body = {"kinds": list(JOB_KINDS), "graph_versions": [1, 2, 3], "preflight_version": 1,
-                "fix_moves_base": True}
+                "fix_moves_base": True, "refreshes": True}
         if preflight_result is not None:
             body["preflight_result"] = preflight_result
         return self._call("POST", "/v1/claims", body)
@@ -350,6 +356,12 @@ class HttpServiceClient(ServiceClient):
     def put_result(self, job_id: str, body: Dict[str, Any]) -> Dict[str, Any]:
         """The change of one finished commit, for whoever is to read it."""
         return self._call("PUT", self._job_path(job_id, "/result"), body)
+
+    def base_looks(self) -> Dict[str, Any]:
+        return self._call("POST", "/v1/base_looks", {})
+
+    def base_conflicts(self, job_id: str, head_sha: str) -> Dict[str, Any]:
+        return self._call("POST", self._job_path(job_id, "/base_conflicts"), {"head_sha": head_sha})
 
     def claim_delivery(self) -> Dict[str, Any]:
         return self._call("POST", "/v1/deliveries", {})

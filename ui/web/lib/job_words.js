@@ -1,7 +1,7 @@
 // A job's state said as a person would say it, and the small lamp that goes with it.
 // The lamp follows the page's one colour rule (SPEC, The page): the lamp colour waits on you
 // or is live, red is stalled or failed, green is merged or taken as a branch.
-import { mergesByItself, stopWord } from './merge_stops.js';
+import { followsBranch, mergesByItself, stopWord } from './merge_stops.js';
 import { isGoingOut, isStalled, placeFor } from './job_states.js';
 import { pullRequestNumber, statusLabel } from './format.js';
 
@@ -33,7 +33,7 @@ export function jobPhrase(job) {
       return prLabel(job) ? `A newer result than pull request ${prLabel(job)}, ready to read` : 'Result ready to read';
     case 'pr_open':
       if (job.fix_job) return 'It could not merge, a session is fixing it';
-      if (mergesByItself(job)) return `${prLabel(job) ? `Pull request ${prLabel(job)}` : 'It'} merges once its checks pass`;
+      if (mergesByItself(job)) return `${prLabel(job) ? `Pull request ${prLabel(job)}` : 'It'} merges ${job.lands_in_turn ? 'once it is its turn' : 'once its checks pass'}`;
       if (stopWord(job)) return prLabel(job) ? `Pull request ${prLabel(job)}: ${stopWord(job)}` : stopWord(job);
       return prLabel(job) ? `Pull request ${prLabel(job)} is open, not merged` : 'Pull request open, not merged';
     case 'delivering':
@@ -49,6 +49,7 @@ export function jobPhrase(job) {
       return 'Kept separate: research found no plan worth making';
     case 'claimed':
     case 'running':
+      if (followsBranch(job) && !isStalled(job)) return `${followsBranch(job)}, on ${machine}`;
       if (job.kind === 'research' && !isStalled(job)) return `Researching on ${machine}`;
       return isStalled(job) ? `Stalled on ${machine}` : `At work on ${machine}`;
     case 'merging':
@@ -56,7 +57,7 @@ export function jobPhrase(job) {
     case 'queued':
       return job.pin_machine ? `Queued, waits for ${job.pin_machine}` : 'Queued, waits for a machine';
     case 'changes_requested':
-      return `Sent back, waits for ${machine}`;
+      return followsBranch(job) ? `${followsBranch(job)}. Waits for ${machine}` : `Sent back, waits for ${machine}`;
     default:
       return statusLabel(job);
   }
@@ -91,7 +92,7 @@ export function jobMeta(job) {
     case 'queued':
       return { machine: job.pin_machine || null, word: 'queued', clock: false };
     case 'changes_requested':
-      return { machine, word: 'sent back', clock: false };
+      return { machine, word: followsBranch(job) ? 'to be updated' : 'sent back', clock: false };
     default:
       return { machine, word: statusLabel(job).toLowerCase(), clock: false };
   }
